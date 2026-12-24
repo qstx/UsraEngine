@@ -45,7 +45,7 @@ public sealed class GameObject : IEquatable<GameObject>
 		get => NativeRuntimeBindings.GetLayer(handle);
 		set
 		{
-			if (value < 0 || value > 31) throw new ArgumentOutOfRangeException(nameof(value));
+			if (value < 0 || value >= LayerMask.Count) throw new ArgumentOutOfRangeException(nameof(value));
 			NativeRuntimeBindings.SetLayer(handle, value);
 		}
 	}

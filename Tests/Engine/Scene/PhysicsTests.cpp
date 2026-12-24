@@ -1,6 +1,7 @@
 #include <Application/SceneFrameRunner.hpp>
 #include <Core/StringInterop.hpp>
 #include <Scene/PhysicsComponents.hpp>
+#include <Scene/LayerMask.hpp>
 #include <Serialization/PrefabAsset.hpp>
 #include <Serialization/ComponentRegistry.hpp>
 #include <Vfs/MemoryFileProvider.hpp>
@@ -64,6 +65,19 @@ void Tick(Scene& scene, SceneFrameRunner& runner, int frames, int hz = 60)
 	{
 		Done(runner.Tick(scene, 1.f / hz, nullptr, {}));
 	}
+}
+
+void TestLayerMask()
+{
+	constexpr LayerMask mask{LayerMask::FromLayer(0).value | LayerMask::FromLayer(31).value};
+	static_assert(mask.value == 0x80000001u && mask.Contains(0) && mask.Contains(31) && !mask.Contains(32));
+	static_assert(!LayerMask{}.Contains(0) && LayerMask{LayerMask::allLayers}.Contains(2));
+	static_assert(LayerMask::defaultRaycastLayers == 0xfffffffbu &&
+	              !LayerMask{LayerMask::defaultRaycastLayers}.Contains(2));
+	Scene scene;
+	auto object = At(scene, {});
+	Done(object->SetLayer(31));
+	Expect(!object->SetLayer(32) && mask.Contains(Take(object->Layer())), "Invalid layer changed the object");
 }
 
 Float32 Drop(int hz)
@@ -195,6 +209,7 @@ int main()
 		const auto low = Drop(30);
 		const auto high = Drop(120);
 		Expect(std::abs(low - high) < 0.0001f, "Simulation depends on render rate");
+		TestLayerMask();
 		TestLifetime();
 		TestReconfiguration();
 		TestPrefab();

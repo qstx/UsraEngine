@@ -1,4 +1,5 @@
 #include <Scene/GameObject.hpp>
+#include <Scene/LayerMask.hpp>
 #include <Scene/Scene.hpp>
 #include <algorithm>
 #include <cstring>
@@ -123,7 +124,7 @@ Result<UInt32> GameObject::Layer() const
 
 Result<void> GameObject::SetLayer(UInt32 value)
 {
-	if (!alive || value > 31)
+	if (!alive || value >= LayerMask::count)
 	{
 		return Result<void>::Failure("GameObject layer must be between 0 and 31 on a live object");
 	}

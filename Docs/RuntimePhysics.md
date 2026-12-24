@@ -41,11 +41,23 @@ public sealed class DropProbe : Behaviour
 
 场景与 Prefab 保存尺寸、质量、重力开关和启用状态。线速度属于运行状态，新实例速度从零开始。向刚体写入初速度可在实例化后执行。要在同一个物理步响应操作，在 FixedUpdate 中赋值。
 
+## LayerMask
+
+`GameObject.Layer` 是 0 到 31 的层号。查询使用 32 位掩码，位 n 对应第 n 层。下例选中默认层和第 31 层。
+
+```csharp
+LayerMask targets = LayerMask.GetMask(0, 31);
+LayerMask ground = LayerMask.FromLayer(0);
+bool selected = targets.Contains(ball.Layer);
+```
+
+掩码可与 C# 的 `int` 互转，第 31 位对应符号位。空集为 `LayerMask.None`，全集为 `LayerMask.All`。`Physics.DefaultRaycastLayers` 默认排除第 2 层（`Physics.IgnoreRaycastLayer`），显式传入 `Physics.AllLayers` 可包含它。构造时越界层号抛出异常，Contains 对越界层号返回 false。当前按层号选择，项目层名由编辑器管理。掩码不改变刚体间的碰撞规则。
+
 ## 调度和实现范围
 
 [Scene::FixedUpdate](../Engine/Scene/Scene.cpp) 在每个固定步执行脚本回调，提交场景结构修改，再调用 [PhysicsWorld](../Engine/Scene/PhysicsWorld.cpp)。物理世界同步变换、形状和刚体参数，按固定步长求解，按父节点优先的顺序回写位置和旋转，同时更新线速度。默认步长 1/60 秒，重力 (0, -9.81, 0)。暂停不会推进模拟。清空或替换场景会释放原物理世界。
 
-当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每步扫描组件。射线、LayerMask、触发器、碰撞事件、复合形状和角色控制仍待实现。尚未进行大规模场景性能测试。
+当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每步扫描组件。射线、触发器、碰撞事件、复合形状和角色控制仍待实现。尚未进行大规模场景性能测试。
 
 ## 构建与复测
 
@@ -55,7 +67,7 @@ public sealed class DropProbe : Behaviour
 
 ```powershell
 cmake --build . --config Debug --target UrsaPhysicsTests UrsaDotNetHostTests
-ctest -C Debug -R '^Ursa(Physics|ManagedPhysics)Tests$' --output-on-failure
+ctest -C Debug -R '^Ursa(Physics|ManagedPhysics|ManagedProtocol)Tests$' --output-on-failure
 ```
 
 - [原生测试](../Tests/Engine/Scene/PhysicsTests.cpp) 对比 30 与 120 FPS 下的自由落体，验证球体、盒体落地、暂停、禁用与重启、半径变更、缩放、父子变换、槽位复用、场景替换和 Prefab 克隆。

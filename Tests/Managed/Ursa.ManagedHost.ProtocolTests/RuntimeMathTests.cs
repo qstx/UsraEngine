@@ -51,6 +51,23 @@ internal static unsafe partial class Program
 		ExpectNear(projection.MultiplyPoint(new(2, 4, 2)), new(1, 2, 1), "Homogeneous divide");
 		ExpectNear(projection.Inverse.MultiplyPoint(new(1, 2, 1)), new(2, 4, 2), "Projective inverse");
 
+		LayerMask layers = LayerMask.GetMask(0, 31, 31);
+		int bits = layers;
+		Expect(bits == unchecked((int)0x80000001) && layers.Contains(31) && layers.Contains(0) &&
+			!layers.Contains(1) && !layers.Contains(32) && !layers.Contains(-1), "Layer mask bit range");
+		LayerMask defaults = Physics.DefaultRaycastLayers;
+		Expect(defaults.Value == -5 && !defaults.Contains(2) && defaults.Contains(31) &&
+			LayerMask.All.Contains(2) && LayerMask.GetMask() == LayerMask.None, "Default raycast mask");
+		foreach (int invalid in new[] { -1, 32 })
+		{
+			try
+			{
+				_ = LayerMask.FromLayer(invalid);
+				throw new InvalidOperationException("Invalid layer wrapped to another bit");
+			}
+			catch (ArgumentOutOfRangeException) { }
+		}
+
 		var box = new Bounds(Vector3.Zero, 2 * Vector3.One);
 		var ray = new Ray(new(1, 0, -4), Vector3.Forward * 2);
 		Expect(box.IntersectRay(ray, out float distance) && distance == 3 && box.Contains(ray.GetPoint(distance)),
