@@ -318,6 +318,18 @@ static_assert(offsetof(Value_Ursa_CameraRenderingSettings, F_CullingMask) == 32,
 static_assert(offsetof(Value_Ursa_CameraRenderingSettings, F_Viewport) == 36, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_CameraRenderingSettings, F_TargetWidth) == 52, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_CameraRenderingSettings, F_TargetHeight) == 56, "Wire field offset mismatch");
+struct Value_Ursa_CharacterSettings
+{
+	Float32 F_Height{};
+	Float32 F_Radius{};
+	Float32 F_StepOffset{};
+	Float32 F_SlopeLimit{};
+};
+static_assert(sizeof(Value_Ursa_CharacterSettings) == 16, "Wire type size mismatch");
+static_assert(offsetof(Value_Ursa_CharacterSettings, F_Height) == 0, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_CharacterSettings, F_Radius) == 4, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_CharacterSettings, F_StepOffset) == 8, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_CharacterSettings, F_SlopeLimit) == 12, "Wire field offset mismatch");
 struct Value_Ursa_ComputeThreadGroupSize
 {
 	UInt32 F_X{};
@@ -1441,6 +1453,14 @@ inline void Check_Wire_59e4658ce124f603(const Wire::Value_Ursa_CameraRenderingSe
 	Check_Wire_f6525fac47cb6899(value.F_Viewport);
 	Check_Wire_c3f2029bb0eab1c0(value.F_TargetWidth);
 	Check_Wire_c3f2029bb0eab1c0(value.F_TargetHeight);
+}
+inline void Check_Wire_892afe2f5814665f(const Wire::Value_Ursa_CharacterSettings& value)
+{
+	(void)value;
+	Check_Wire_76a7e234dc54e9c6(value.F_Height);
+	Check_Wire_76a7e234dc54e9c6(value.F_Radius);
+	Check_Wire_76a7e234dc54e9c6(value.F_StepOffset);
+	Check_Wire_76a7e234dc54e9c6(value.F_SlopeLimit);
 }
 inline void Check_Wire_0dd50d3c9bea593d(const DataView& value)
 {

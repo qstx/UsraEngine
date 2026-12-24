@@ -1,6 +1,7 @@
 #include <Scene/ComponentEditors.hpp>
 #include <Animation/AnimatorComponent.hpp>
 #include <Scene/PhysicsComponents.hpp>
+#include <Scene/CharacterControllerComponent.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
 #include <algorithm>
 #include <Scene/Lighting.hpp>
@@ -288,10 +289,22 @@ Result<void> RegisterBuiltinComponentEditors(ComponentEditors& editors)
 		result = editors.RegisterType(
 		    {"ursa.MeshFilter", "Mesh Filter", "Rendering", CreateBuiltinComponent<MeshFilterComponent>, {}, false, 1});
 	}
+	const ComponentAvailability motionAvailable = [](const ComponentInspectorContext& context) -> Result<void>
+	{
+		return context.object->FindComponent<RigidbodyComponent>() ||
+		               context.object->FindComponent<CharacterControllerComponent>()
+		           ? Result<void>::Failure("This GameObject already has a Rigidbody or Character Controller")
+		           : Result<void>{};
+	};
 	if (result)
 	{
-		result = editors.RegisterType(
-		    {"ursa.Rigidbody", "Rigidbody", "Physics", CreateBuiltinComponent<RigidbodyComponent>, {}, false});
+		result = editors.RegisterType({"ursa.CharacterController", "Character Controller", "Physics",
+		                               CreateBuiltinComponent<CharacterControllerComponent>, motionAvailable, false});
+	}
+	if (result)
+	{
+		result = editors.RegisterType({"ursa.Rigidbody", "Rigidbody", "Physics",
+		                               CreateBuiltinComponent<RigidbodyComponent>, motionAvailable, false});
 	}
 	const ComponentAvailability colliderAvailable = [](const ComponentInspectorContext& context) -> Result<void>
 	{

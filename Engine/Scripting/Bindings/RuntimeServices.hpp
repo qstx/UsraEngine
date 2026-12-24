@@ -58,6 +58,11 @@ struct RuntimeServices
 	using RaycastHitValue = Wire::Value_Ursa_RaycastHitValue;
 	static Result<RaycastHitValue> Raycast(BindingCall& call, const VectorValue& origin, const VectorValue& direction,
 	                                       Float32 maxDistance, Int32 layerMask);
+	using CharacterValue = Wire::Value_Ursa_CharacterSettings;
+	static Result<CharacterValue> GetCharacterSettings(BindingCall& call, const Handle& component);
+	static Result<void> SetCharacterSettings(BindingCall& call, const Handle& component, const CharacterValue& value);
+	static Result<bool> GetCharacterGrounded(BindingCall& call, const Handle& component);
+	static Result<UInt32> MoveCharacter(BindingCall& call, const Handle& component, const VectorValue& displacement);
 	static Result<Float32> GetRigidbodyMass(BindingCall& call, const Handle& component);
 	static Result<void> SetRigidbodyMass(BindingCall& call, const Handle& component, Float32 value);
 	static Result<bool> GetRigidbodyUseGravity(BindingCall& call, const Handle& component);

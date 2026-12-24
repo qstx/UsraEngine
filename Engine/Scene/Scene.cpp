@@ -1170,6 +1170,16 @@ Result<void> Scene::FixedUpdate(const FrameContext& context)
 	return SynchronizeLifecycle(context);
 }
 
+Result<UInt32> Scene::MoveCharacter(CharacterControllerComponent& controller, Vec3 displacement)
+{
+	const auto colliders = PreparePhysics(true);
+	if (!physics)
+	{
+		physics = std::make_unique<PhysicsWorld>();
+	}
+	return physics->MoveCharacter(colliders, controller, displacement);
+}
+
 Result<RaycastHit> Scene::Raycast(Vec3 origin, Vec3 direction, Float32 maxDistance, LayerMask mask)
 {
 	if (mask.value == 0 || !(maxDistance > 0))
@@ -1195,7 +1205,10 @@ Vector<ColliderComponent*> Scene::PreparePhysics(bool forQuery)
 	}
 	if (colliders.empty())
 	{
-		physics.reset();
+		if (!forQuery)
+		{
+			physics.reset();
+		}
 		return {};
 	}
 	if (!physics)

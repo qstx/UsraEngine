@@ -3,6 +3,7 @@
 #include <Scripting/ManagedSceneApi.hpp>
 #include <Mesh/Primitive.hpp>
 #include <Scene/PhysicsComponents.hpp>
+#include <Scene/CharacterControllerComponent.hpp>
 #include <Serialization/PrefabAsset.hpp>
 #include <Animation/AnimatorComponent.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
@@ -292,6 +293,11 @@ Result<RuntimeServices::Handle> RuntimeServices::AddComponent(BindingCall& call,
 	else if (type == "ursa.SkinnedMeshRenderer")
 	{
 		auto value = object->AddComponent<SkinnedMeshRendererComponent>();
+		added = value ? Result<Component*>::Success(value.value) : Result<Component*>::Failure(value.error);
+	}
+	else if (type == "ursa.CharacterController")
+	{
+		auto value = object->AddComponent<CharacterControllerComponent>();
 		added = value ? Result<Component*>::Success(value.value) : Result<Component*>::Failure(value.error);
 	}
 	else if (type == "ursa.Rigidbody")

@@ -1,6 +1,7 @@
 #include <Application/SceneFrameRunner.hpp>
 #include <Core/StringInterop.hpp>
 #include <Scene/PhysicsComponents.hpp>
+#include <Scene/CharacterControllerComponent.hpp>
 #include <Scene/PhysicsContact.hpp>
 #include <Scene/LayerMask.hpp>
 #include <Serialization/PrefabAsset.hpp>
@@ -372,6 +373,132 @@ void TestTriggers()
 	Expect(fresh->events.empty(), "Replaced scene leaked trigger events");
 }
 
+struct WalkProbe final : Component
+{
+	int steps = 0;
+
+	Result<void> FixedUpdate(const FrameContext& context) override
+	{
+		++steps;
+		const auto result = GetGameObject()->FindComponent<CharacterControllerComponent>()->Move(
+		    {3 * context.fixedDeltaSeconds, -0.01f, 2 * context.fixedDeltaSeconds});
+		return result ? Result<void>{} : Result<void>::Failure(result.error);
+	}
+};
+
+Vec3 Walk(int hz)
+{
+	Scene scene;
+	SceneFrameRunner runner;
+	Floor(scene);
+	auto* wall = Take(At(scene, {2, 1, 0})->AddComponent<BoxColliderComponent>());
+	Done(wall->SetSize({0.2f, 4, 12}));
+	auto* gate = Take(At(scene, {0.8f, 1, 0})->AddComponent<BoxColliderComponent>());
+	gate->isTrigger = true;
+	auto player = At(scene, {0, 2, 0});
+	auto* controller = Take(player->AddComponent<CharacterControllerComponent>());
+	Expect(!player->AddComponent<RigidbodyComponent>() && !player->AddComponent<CharacterControllerComponent>(),
+	       "Conflicting motion components");
+	Expect(!controller->SetSettings({1, 1, 0, 40}) && !controller->SetSettings({2, 0.5f, -1, 40}) &&
+	           !controller->SetSettings({2, 0.5f, 0, 90}) && !controller->Move({0, NAN, 0}),
+	       "Invalid character input accepted");
+	Expect(!controller->IsGrounded(), "New controller retained ground state");
+	const auto land = Take(controller->Move({0, -4, 0}));
+	Expect((land & CharacterControllerComponent::below) && controller->IsGrounded() && std::abs(Height(player)) < 0.03f,
+	       "Capsule did not land");
+	auto* walk = Take(player->AddComponent<WalkProbe>());
+	Tick(scene, runner, hz, hz);
+	auto position = Take(player->GetLocalTransform()).position;
+	Expect(walk->steps == 60 && controller->IsGrounded() && std::abs(position.x - 1.5f) < 0.05f &&
+	           std::abs(position.z - 2) < 0.03f,
+	       "Character did not slide along the wall");
+	Expect((Take(controller->Move({1, 0, 0})) & CharacterControllerComponent::sides) != 0, "Missing side flag");
+	auto* roof = Take(At(scene, {1, 2.25f, 2})->AddComponent<BoxColliderComponent>());
+	Done(roof->SetSize({3, 0.1f, 4}));
+	Expect((Take(controller->Move({0, 2, 0})) & CharacterControllerComponent::above) && !controller->IsGrounded() &&
+	           Height(player) < 0.45f,
+	       "Missing ceiling flag or stale ground");
+	Done(controller->SetEnabled(false));
+	Expect(!controller->Move({1, 0, 0}), "Disabled controller moved");
+	return position;
+}
+
+void TestCharacterLifetime()
+{
+	Scene scene;
+	Floor(scene);
+	auto parent = At(scene, {});
+	LocalTransform pose;
+	pose.position = {1, 2, 3};
+	pose.rotation = Quat::FromAxisAngle({0, 1, 0}, 0.5f);
+	pose.scale = {2, 1, 3};
+	Done(parent->SetLocalTransform(pose));
+	auto player = Take(scene.CreateGameObject("Child", parent));
+	auto* controller = Take(player->AddComponent<CharacterControllerComponent>());
+	Take(player->AddComponent<SphereColliderComponent>());
+	Take(controller->Move({1, -4, 0}));
+	const auto world = Take(player->WorldTransform());
+	Expect(controller->IsGrounded() && std::abs(world.At(0, 3) - 2) < 0.01f && std::abs(world.At(1, 3)) < 0.03f &&
+	           std::abs(world.At(2, 3) - 3) < 0.01f,
+	       "Parent transform or self collision corrupted character motion");
+	Scene next;
+	auto target = At(next, {});
+	auto* fresh = Take(target->AddComponent<CharacterControllerComponent>());
+	Done(scene.ReplaceGraph(next));
+	Expect(!fresh->IsGrounded() && Take(fresh->Move({0, -1, 0})) == 0 && Height(target) == -1,
+	       "Replaced scene retained character support");
+}
+
+void TestStairsAndSlope()
+{
+	for (float height : {0.2f, 0.75f})
+	{
+		Scene scene;
+		Floor(scene);
+		auto* step = Take(At(scene, {3, height / 2, 0})->AddComponent<BoxColliderComponent>());
+		Done(step->SetSize({4, height, 3}));
+		auto player = At(scene, {});
+		auto* controller = Take(player->AddComponent<CharacterControllerComponent>());
+		for (int i = 0; i < 50; ++i)
+		{
+			Take(controller->Move({0.04f, -0.005f, 0}));
+		}
+		const auto position = Take(player->GetLocalTransform()).position;
+		Expect(height < 0.3f ? position.x > 1.8f && std::abs(position.y - height) < 0.03f : position.x < 1.f,
+		       "Character failed step height test");
+	}
+	for (float slope : {25.f, 65.f})
+	{
+		Scene scene;
+		const float angle = slope * 0.01745329252f;
+		auto ramp = At(scene, {});
+		LocalTransform pose;
+		pose.rotation = Quat::FromAxisAngle({0, 0, 1}, angle);
+		pose.position = {3 * std::cos(angle) + 0.1f * std::sin(angle), 3 * std::sin(angle) - 0.1f * std::cos(angle), 0};
+		Done(ramp->SetLocalTransform(pose));
+		Done(Take(ramp->AddComponent<BoxColliderComponent>())->SetSize({6, 0.2f, 4}));
+		Floor(scene);
+		auto player = At(scene, {-1, 0, 0});
+		auto* controller = Take(player->AddComponent<CharacterControllerComponent>());
+		for (int i = 0; i < 75; ++i)
+		{
+			Take(controller->Move({0.04f, -0.005f, 0}));
+		}
+		const auto top = Take(player->GetLocalTransform()).position;
+		if (slope > 45)
+		{
+			Expect(top.x < 0.1f && top.y < 0.1f, "Character climbed a steep slope");
+			continue;
+		}
+		Expect(top.x > 1 && top.y > 0.5f && controller->IsGrounded(), "Character could not climb a walkable slope");
+		for (int i = 0; i < 75; ++i)
+		{
+			Take(controller->Move({-0.04f, 0, 0}));
+		}
+		Expect(std::abs(Height(player)) < 0.03f && controller->IsGrounded(), "Character lost ground on descent");
+	}
+}
+
 void TestPrefab()
 {
 	VirtualFileSystem files;
@@ -392,10 +519,16 @@ void TestPrefab()
 	auto* box = Take(child->AddComponent<BoxColliderComponent>());
 	box->isTrigger = true;
 	Done(box->SetSize({2, 3, 4}));
+	auto* controller = Take(child->AddComponent<CharacterControllerComponent>());
+	Done(controller->SetSettings({2.2f, 0.5f, 0.25f, 35}));
 	PrefabAsset prefab(ResourceId::Generate(), root);
 	Scene scene;
 	ComponentLoadContext context(*resources);
 	const auto clone = Take(prefab.Instantiate(scene, codecs, context));
+	auto* copiedController = clone->Children()[0]->FindComponent<CharacterControllerComponent>();
+	Expect(copiedController && copiedController->Settings().slopeLimit == 35 &&
+	           copiedController->Settings().height == 2.2f && !copiedController->IsGrounded(),
+	       "Controller prefab state");
 	auto* copy = clone->FindComponent<RigidbodyComponent>();
 	Expect(copy && copy->Mass() == 2 && !copy->useGravity && copy->LinearVelocity().x == 0 &&
 	           clone->FindComponent<SphereColliderComponent>()->Radius() == 0.25f &&
@@ -419,6 +552,11 @@ int main()
 		TestRaycast();
 		TestCollisions();
 		TestTriggers();
+		const auto slow = Walk(30);
+		const auto fast = Walk(120);
+		Expect(Dot(slow - fast, slow - fast) < 1.e-8f, "Character displacement depends on render rate");
+		TestStairsAndSlope();
+		TestCharacterLifetime();
 		TestPrefab();
 		return 0;
 	}

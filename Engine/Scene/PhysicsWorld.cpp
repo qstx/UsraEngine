@@ -6,6 +6,8 @@
 #include <Jolt/Core/JobSystemSingleThreaded.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/CastResult.h>
@@ -193,6 +195,27 @@ struct RayLayerFilter final : JPH::BodyFilter
 
 	const Map<UInt32, Body>& bodies;
 	LayerMask mask;
+};
+
+// Move sweeps against a snapshot. It neither advances other bodies nor pushes them.
+struct CharacterFilter final : JPH::BodyFilter, JPH::CharacterContactListener
+{
+	explicit CharacterFilter(ComponentId own) : own(own)
+	{
+	}
+
+	bool ShouldCollideLocked(const JPH::Body& body) const override
+	{
+		return !body.IsSensor() && body.GetUserData() != own.index;
+	}
+
+	void OnAdjustBodyVelocity(const JPH::CharacterVirtual*, const JPH::Body&, JPH::Vec3& linear,
+	                          JPH::Vec3& angular) override
+	{
+		linear = angular = JPH::Vec3::sZero();
+	}
+
+	ComponentId own;
 };
 
 struct Writeback
@@ -417,6 +440,81 @@ PhysicsWorld::PhysicsWorld()
 }
 
 PhysicsWorld::~PhysicsWorld() = default;
+
+Result<UInt32> PhysicsWorld::MoveCharacter(const Vector<ColliderComponent*>& colliders,
+                                           CharacterControllerComponent& controller, Vec3 displacement)
+{
+	auto synced = state->Synchronize(colliders, nullptr);
+	if (!synced)
+	{
+		return Result<UInt32>::Failure(synced.error);
+	}
+	const auto owner = controller.GetGameObject();
+	const auto transform = owner->WorldTransform().value;
+	const JPH::Vec3 origin(transform.At(0, 3), transform.At(1, 3), transform.At(2, 3));
+	if (!Finite(origin))
+	{
+		return Result<UInt32>::Failure("Invalid character position");
+	}
+	auto* own = owner->FindComponent<ColliderComponent>();
+	CharacterFilter filter(own ? own->Id() : ComponentId{});
+	const auto& config = controller.Settings();
+	JPH::CharacterVirtualSettings settings;
+	const auto half = config.height * 0.5f;
+	settings.mShape = new JPH::CapsuleShape(half - config.radius, config.radius);
+	settings.mShapeOffset = JPH::Vec3(0, half, 0);
+	settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -config.radius);
+	settings.mMaxSlopeAngle = JPH::DegreesToRadians(config.slopeLimit);
+	settings.mMaxStrength = 0;
+	settings.mCharacterPadding = std::min(0.01f, config.radius * 0.1f);
+	JPH::CharacterVirtual character(&settings, origin, JPH::Quat::sIdentity(), &state->system);
+	character.SetListener(&filter);
+	character.RefreshContacts({}, {}, filter, {}, state->scratch);
+	// One unit interval turns a world displacement into the exact requested sweep without integrating gravity.
+	character.SetLinearVelocity(ToJolt(displacement));
+	JPH::CharacterVirtual::ExtendedUpdateSettings step;
+	step.mWalkStairsStepUp = JPH::Vec3(0, config.stepOffset, 0);
+	step.mStickToFloorStepDown = -step.mWalkStairsStepUp;
+	character.ExtendedUpdate(1.f, JPH::Vec3::sZero(), step, {}, {}, filter, {}, state->scratch);
+
+	UInt32 flags = 0;
+	for (const auto& contact : character.GetActiveContacts())
+	{
+		if (!contact.mHadCollision || contact.mWasDiscarded)
+		{
+			continue;
+		}
+		const float up = contact.mSurfaceNormal.GetY();
+		if (up < -0.5f)
+		{
+			flags |= CharacterControllerComponent::above;
+		}
+		else if (character.IsSlopeTooSteep(contact.mSurfaceNormal))
+		{
+			flags |= CharacterControllerComponent::sides;
+		}
+	}
+	if (character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround)
+	{
+		flags |= CharacterControllerComponent::below;
+	}
+	auto local = owner->GetLocalTransform().value;
+	local.position = FromJolt(character.GetPosition());
+	if (auto parent = owner->Parent())
+	{
+		try
+		{
+			const Mat4 relative = parent->WorldTransform().value.InverseAffine() * Mat4::Translation(local.position);
+			local.position = {relative.At(0, 3), relative.At(1, 3), relative.At(2, 3)};
+		}
+		catch (const std::invalid_argument&)
+		{
+			return Result<UInt32>::Failure("Cannot move a character under a singular parent transform");
+		}
+	}
+	auto result = owner->SetLocalTransform(local);
+	return result ? Result<UInt32>::Success(flags) : Result<UInt32>::Failure(result.error);
+}
 
 Result<RaycastHit> PhysicsWorld::Raycast(const Vector<ColliderComponent*>& colliders, Vec3 origin, Vec3 direction,
                                          Float32 maxDistance, LayerMask mask)

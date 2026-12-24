@@ -15,7 +15,7 @@ public:
 
 	const char* UniquenessGroup() const override
 	{
-		return "Rigidbody";
+		return "Motion";
 	}
 
 	Result<void> Serialize(ArchiveWriter& writer) const override;

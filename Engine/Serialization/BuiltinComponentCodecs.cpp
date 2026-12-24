@@ -1,6 +1,7 @@
 #include <Serialization/ComponentRegistry.hpp>
 #include <Animation/AnimatorComponent.hpp>
 #include <Scene/PhysicsComponents.hpp>
+#include <Scene/CharacterControllerComponent.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
 
 namespace Ursa
@@ -51,6 +52,12 @@ Result<void> RegisterBuiltinComponents(ComponentRegistry& registry)
 		result = registry.RegisterSerializable<Scripting::ScriptBehaviourComponent>(
 		    "ursa.ScriptBehaviour", 1, [](const GameObject::Ptr& owner, ComponentLoadContext&)
 		    { return owner->AddComponent<Scripting::ScriptBehaviourComponent>(String{}); });
+	}
+	if (result)
+	{
+		result = registry.RegisterSerializable<CharacterControllerComponent>(
+		    "ursa.CharacterController", 1, [](const GameObject::Ptr& owner, ComponentLoadContext&)
+		    { return owner->AddComponent<CharacterControllerComponent>(); });
 	}
 	if (result)
 	{

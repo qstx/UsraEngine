@@ -21,6 +21,7 @@ namespace Ursa
 {
 class PhysicsWorld;
 class ColliderComponent;
+class CharacterControllerComponent;
 
 class Scene final : public Serializable
 {
@@ -210,6 +211,9 @@ public:
 	Result<void> ReplaceGraph(Scene& candidate);
 
 private:
+	friend class CharacterControllerComponent;
+	Result<UInt32> MoveCharacter(CharacterControllerComponent& controller, Vec3 displacement);
+
 	Vector<ColliderComponent*> PreparePhysics(bool forQuery);
 
 	friend class GameObject;

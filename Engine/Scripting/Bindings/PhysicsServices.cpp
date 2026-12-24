@@ -3,6 +3,7 @@
 #include <Scripting/Bindings/BindingMath.hpp>
 #include <Scripting/ManagedSceneApi.hpp>
 #include <Scene/PhysicsComponents.hpp>
+#include <Scene/CharacterControllerComponent.hpp>
 
 namespace Ursa::Scripting::Bindings
 {
@@ -47,6 +48,32 @@ Result<RuntimeServices::RaycastHitValue> RuntimeServices::Raycast(BindingCall& c
 		result.F_Distance = hit.distance;
 	}
 	return Result<RaycastHitValue>::Success(result);
+}
+
+Result<RuntimeServices::CharacterValue> RuntimeServices::GetCharacterSettings(BindingCall& call,
+                                                                              const Handle& component)
+{
+	const auto& config = PhysicsComponent<CharacterControllerComponent>(call, component, false).Settings();
+	return Result<CharacterValue>::Success({config.height, config.radius, config.stepOffset, config.slopeLimit});
+}
+
+Result<void> RuntimeServices::SetCharacterSettings(BindingCall& call, const Handle& component,
+                                                   const CharacterValue& value)
+{
+	return PhysicsComponent<CharacterControllerComponent>(call, component, true)
+	    .SetSettings({value.F_Height, value.F_Radius, value.F_StepOffset, value.F_SlopeLimit});
+}
+
+Result<bool> RuntimeServices::GetCharacterGrounded(BindingCall& call, const Handle& component)
+{
+	return Result<bool>::Success(PhysicsComponent<CharacterControllerComponent>(call, component, false).IsGrounded());
+}
+
+Result<UInt32> RuntimeServices::MoveCharacter(BindingCall& call, const Handle& component,
+                                              const VectorValue& displacement)
+{
+	SceneApi(call).RequireGameExecution();
+	return PhysicsComponent<CharacterControllerComponent>(call, component, true).Move(ReadVector3(displacement));
 }
 
 Result<Float32> RuntimeServices::GetRigidbodyMass(BindingCall& call, const Handle& component)

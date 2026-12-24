@@ -71,6 +71,15 @@ internal static partial class NativeRuntimeBindings
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::Raycast")]
 	internal static partial RaycastHitValue Raycast(Vector3 origin, Vector3 direction, float maxDistance, int layerMask);
 
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetCharacterSettings")]
+	internal static partial CharacterSettings GetCharacterSettings([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetCharacterSettings")]
+	internal static partial void SetCharacterSettings([HandleKind(2)] NativeHandle component, CharacterSettings value);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetCharacterGrounded")]
+	internal static partial bool GetCharacterGrounded([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::MoveCharacter")]
+	internal static partial uint MoveCharacter([HandleKind(2)] NativeHandle component, Vector3 displacement);
+
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyMass")]
 	internal static partial float GetRigidbodyMass([HandleKind(2)] NativeHandle component);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyMass")]

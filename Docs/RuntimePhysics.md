@@ -1,4 +1,4 @@
-# 3D 物理 · B01
+# 3D 物理与角色控制 · B01、B02
 
 ## 在游戏里验证落地
 
@@ -143,11 +143,53 @@ public sealed class Checkpoint : Behaviour
 
 触发事件采用碰撞回调的时序和生命周期规则。参数为对方碰撞体，对方已被销毁时 OnTriggerExit 参数为空。重叠中改变 IsTrigger，若交互类型发生变化，下个固定步先退出旧类型，再进入新类型。当前使用离散检测，跨越整个触发区域的高速物体可能漏检。
 
+## 角色控制
+
+在空对象上添加 CharacterControllerComponent。对象原点位于脚底，胶囊始终沿世界 Y 轴直立，尺寸使用世界单位，与显示模型的缩放无关。建议将显示模型作为子对象放在合适的高度。
+
+```csharp
+using Ursa;
+
+public sealed class Walk : Behaviour
+{
+    private CharacterControllerComponent controller = null!;
+    private float vertical;
+
+    public override void Awake()
+    {
+        controller = GameObject.AddComponent<CharacterControllerComponent>();
+        var settings = controller.Settings;
+        settings.StepOffset = 0.3f;
+        settings.SlopeLimit = 45;
+        controller.Settings = settings;
+    }
+
+    public override void FixedUpdate()
+    {
+        float dt = Time.FixedDeltaTime;
+        vertical = controller.IsGrounded ? -0.5f : vertical - 9.81f * dt;
+        var flags = controller.Move(new Vector3(3, vertical, 2) * dt);
+        if ((flags & CollisionFlags.Above) != 0) vertical = 0;
+    }
+}
+```
+
+`Move` 立即应用一次世界空间位移，不自动积分重力或推进场景时间。返回值是可组合的 Sides、Above、Below 标志，IsGrounded 表示上次移动结束时是否有可行走的支撑面。未移动前为 false。修改设置会清空接地状态。接地前后可用不同的竖直速度控制下落、跳跃或贴地。
+
+| Settings 字段 | 默认值 | 范围 |
+|---|---|---|
+| Height | 1.8 | 胶囊总高度，大于直径 |
+| Radius | 0.4 | 半径，大于零 |
+| StepOffset | 0.3 | 0 到 Height，0 关闭自动跨阶和向下贴地 |
+| SlopeLimit | 45 | 可行走坡角，单位为度，至少 1 且小于 90 |
+
+设置按整体校验并保存到场景与 Prefab。移动时使用 Jolt CharacterVirtual 查询当前世界，跳过自身碰撞体和触发器，沿障碍滑动。控制器与刚体互斥。虚拟胶囊仅用于移动检测，不会推开刚体，也不会自动成为射线或接触事件的目标。可在同一对象上单独添加盒体或球体作为受击区域。尚未支持移动平台跟随、多个虚拟角色间的阻挡。
+
 ## 调度和实现范围
 
 [Scene::FixedUpdate](../Engine/Scene/Scene.cpp) 在每个固定步执行脚本回调，提交场景结构修改，再调用 [PhysicsWorld](../Engine/Scene/PhysicsWorld.cpp)。物理世界同步变换、形状和刚体参数，按固定步长求解，按父节点优先的顺序回写位置和旋转，同时更新线速度。默认步长 1/60 秒，重力 (0, -9.81, 0)。暂停不会推进模拟。清空或替换场景会释放原物理世界。
 
-当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每个固定步或射线查询会扫描组件并同步碰撞体。射线使用 Jolt 的场景查询，按游戏层过滤候选物体。高频批量查询尚未优化。复合形状和角色控制仍待实现。尚未进行大规模场景性能测试。
+当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每个固定步或射线查询会扫描组件并同步碰撞体。射线使用 Jolt 的场景查询，按游戏层过滤候选物体。高频批量查询尚未优化。复合形状仍待实现。尚未进行大规模场景性能测试。
 
 ## 构建与复测
 
@@ -162,5 +204,6 @@ ctest -C Debug -R '^Ursa(Physics|ManagedPhysics|ManagedProtocol|BindingSnapshot)
 
 - [原生测试](../Tests/Engine/Scene/PhysicsTests.cpp) 对比 30 与 120 FPS 下的自由落体，验证球体、盒体落地、暂停、禁用与重启、半径变更、缩放、父子变换、槽位复用、场景替换和 Prefab 克隆。射线用例覆盖最近命中、层过滤、最大距离端点、内部起点、旋转盒体的世界法线及即时变更。
 - [真实 .NET 宿主测试](../Tests/Integration/DotNetHost/Physics.cpp) 使用 [PhysicsProbe](../Tests/Managed/Ursa.SessionFixtures/PhysicsProbe.cs) 检查脚本创建组件、参数读写、FixedUpdate 写速度、同帧 Update 读位姿以及落地高度。另检查 Awake 和 Update 查询、命中对象与组件身份、静态物体空刚体以及未命中清空输出。碰撞测试检查双向法线、固定步事件顺序、禁用、槽位复用、回调内射线和销毁，以及 C# 在地板销毁后收到退出事件。触发用例覆盖无阻挡穿越、双向回调、模式切换、禁用、场景替换和 Prefab 配置。
+- 角色测试以 60 Hz 的固定步执行 60 次 (3/60, -0.01, 2/60) 位移，在 X=2 放置宽 0.2 的墙。分别以 30 和 120 FPS 驱动，最终 X 约为 1.5、Z 约为 2，两个终点距离小于 0.0001。另验证 0.2 与 0.75 高的台阶、25° 与 65° 坡面、头顶碰撞、父级变换、失去支撑、场景替换和 Prefab 参数。
 - 独立 Player 复测可沿用 [MaterialShowcase 临时项目](RuntimeGameplay.md#第三人称示例的-player-和-editor-play-验证)，保留材质引用字段，改用上面的落地逻辑。Update 记录是否曾有 Y 速度低于 -0.3，以及当前球心与 Y=0.5 的距离是否小于 0.03 且竖直速率小于 0.05。运行 121 帧，第 120 帧回放断言两项均为真。射线复测时将球放在第 31 层，另断言 Awake 从 Y=4 向下命中球体时距离为 1.5、刚体为该球的刚体，并在第 120 帧确认仅选第 0 层时命中地板，距离为 4、命中点 Y 为 0、法线朝上。距离和坐标误差小于 0.0001。
 - 回调复测让脚本对象自身作为球体。在 Y=1.3 处创建尺寸 (4, 0.1, 4) 的静态盒体，设为触发器并放到第 2 层。分别统计六种回调。第 120 帧应先后记录触发 Enter 一次、Stay 至少一次、Exit 一次，再记录地板碰撞 Enter 一次、Stay 多次、Exit 零次。球体应保持落地。
