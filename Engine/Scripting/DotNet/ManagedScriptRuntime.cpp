@@ -72,7 +72,7 @@ Result<void> ManagedScriptRuntime::AttachSerializedComponents()
 			return selected;
 		}
 	}
-	bool attachedAny = false;
+	Vector<ScriptBehaviourComponent*> attachedScripts;
 	Vector<GameObject::Ptr> pending = scene.RootGameObjects();
 	while (!pending.empty())
 	{
@@ -131,16 +131,20 @@ Result<void> ManagedScriptRuntime::AttachSerializedComponents()
 			{
 				return bound;
 			}
-			attachedAny = true;
 			boundHandles[token.value] = componentHandle.value;
-			auto restored = script->RestoreSerializedPayload();
-			if (!restored)
-			{
-				return restored;
-			}
+			attachedScripts.push_back(script);
 		}
 	}
-	return attachedAny && sessionId ? host.ValidateScriptSession(sessionId) : Result<void>{};
+	// A parent field may reference a child Behaviour that was visited later in the traversal.
+	for (auto* script : attachedScripts)
+	{
+		auto restored = script->RestoreSerializedPayload();
+		if (!restored)
+		{
+			return restored;
+		}
+	}
+	return !attachedScripts.empty() && sessionId ? host.ValidateScriptSession(sessionId) : Result<void>{};
 }
 
 ManagedScriptRuntime::~ManagedScriptRuntime()

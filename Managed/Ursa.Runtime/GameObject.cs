@@ -203,6 +203,14 @@ public sealed class GameObject : IEquatable<GameObject>
 		return found.ToArray();
 	}
 
+	/// <summary>Creates a new scene root from a prefab in the current resource session.</summary>
+	public static GameObject Instantiate(AssetReference prefab)
+	{
+		if (string.IsNullOrEmpty(prefab.Guid) || prefab.Guid == Guid.Empty.ToString("D"))
+			throw new ArgumentException("A prefab asset GUID is required.", nameof(prefab));
+		return FromHandle(NativeRuntimeBindings.InstantiatePrefab(prefab.Guid, prefab.LocalFileId));
+	}
+
 	public static GameObject CreatePrimitive(PrimitiveType type = PrimitiveType.Cube)
 	{
 		return FromHandle(NativeRuntimeBindings.CreatePrimitive(type));

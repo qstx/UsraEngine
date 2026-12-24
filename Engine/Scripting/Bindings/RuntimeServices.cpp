@@ -2,6 +2,7 @@
 #include <Scripting/Bindings/BindingHandles.hpp>
 #include <Scripting/ManagedSceneApi.hpp>
 #include <Mesh/Primitive.hpp>
+#include <Serialization/PrefabAsset.hpp>
 #include <Animation/AnimatorComponent.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
 #include <Core/CpuProfiler.hpp>
@@ -192,6 +193,38 @@ Result<void> RuntimeServices::SetLayer(BindingCall& call, const Handle& handle, 
 	auto& api = SceneApi(call);
 	api.RequireSceneMutation();
 	return TakeBindingResult(api.Resolve(ReadManagedHandle(handle)))->SetLayer(UInt32(layer));
+}
+
+Result<RuntimeServices::Handle> RuntimeServices::InstantiatePrefab(BindingCall& call, const Utf8View& guid,
+                                                                   UInt64 localFileId)
+{
+	URSA_PROFILE_SCOPE("Ursa.API.GameObject.Instantiate");
+	auto& api = SceneApi(call);
+	api.RequireGameExecution();
+	api.RequireSceneMutation();
+	auto* resources = api.Resources();
+	if (!resources)
+	{
+		return Result<Handle>::Failure("Prefab instantiation requires a ResourceSession");
+	}
+	const auto id = TakeBindingResult(ResourceId::Parse(ReadString(guid)));
+	const auto path = TakeBindingResult(resources->ResolveAsset(id, localFileId));
+	ComponentLoadContext load(*resources);
+	auto asset =
+	    TakeBindingResult(LoadPrefabAssetResource(resources->Index().Filesystem(), path, api.componentTypes, load));
+	if (!localFileId && asset.Id() != id)
+	{
+		return Result<Handle>::Failure("Prefab GUID does not match the requested asset");
+	}
+	ComponentLoadContext instance(*resources);
+	auto root = TakeBindingResult(asset.Instantiate(api.scene, api.componentTypes, instance));
+	auto handle = api.Register(root);
+	if (!handle)
+	{
+		api.scene.DestroyGameObject(root);
+		return Result<Handle>::Failure(handle.error);
+	}
+	return Result<Handle>::Success(WriteManagedHandle<Handle>(handle.value));
 }
 
 Result<RuntimeServices::Handle> RuntimeServices::CreatePrimitive(BindingCall& call, Int32 type)

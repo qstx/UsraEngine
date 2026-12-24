@@ -55,6 +55,34 @@ GameObject.Tag 沿用原生标签，默认值为 `Untagged`，长度 1 到 256 �
 
 GameObject 和 Component 都提供 TryGetComponent、GetComponent(s)InChildren 和 GetComponent(s)InParent。调用节点总是参与搜索。子树按深度优先遍历，父链由近到远，同节点按组件顺序返回。默认过滤其余未激活节点，传 true 可包含它们。高频使用的组件建议在初始化时缓存。
 
+## 运行时实例化 Prefab
+
+把已导入 Prefab 的资源引用赋给脚本字段。独立 .ursaprefab 的 GUID 来自同名 .meta 文件，localFileId 为 0。以下方法生成一个场景根对象，并在两秒后销毁它。
+
+```csharp
+public AssetReference projectilePrefab;
+
+public GameObject Fire(Vector3 position)
+{
+    var projectile = GameObject.Instantiate(projectilePrefab);
+    projectile.Transform.Position = position;
+    projectile.Destroy(2f);
+    return projectile;
+}
+```
+
+调用在游戏线程同步完成。实例保留模板的名称、层级、初始变换和激活状态。每次调用都会生成独立的对象与组件身份，子树内的引用指向本次实例，外部网格等资源由当前资源会话共享。销毁一份实例不影响其他实例。
+
+引擎先绑定脚本，再恢复字段。在运行帧中生成激活对象时，Awake 可读取本次实例的子对象及其脚本字段。此时上面示例的 Position 赋值尚未发生。若 Awake 依赖生成位置，可先停用模板根对象，在脚本里设置位置后再激活实例。
+
+空引用抛出 ArgumentException。资源缺失、资源类型错误或脚本绑定失败时会报告错误，失败的实例不会保留在场景中。调用每次都解析资源并克隆子树，高频生成时应先测量耗时。更新后请一起重建引擎、托管运行库、Editor、Player 和项目脚本，再用 UrsaAssetImport 准备项目资源。
+
+复测使用 `UrsaManagedPrefabTests` 检查脚本字段和外部网格共享，使用 `UrsaPrefabTests` 和 `UrsaMeshResourceTests` 检查原生引用重映射与资源隔离。启用测试后，构建 UrsaDotNetHostTests、UrsaPrefabTests 和 UrsaMeshResourceTests，在构建目录执行以下命令。
+
+```powershell
+ctest -C Debug -R '^Ursa(ManagedPrefab|Prefab|MeshResource)Tests$' --output-on-failure
+```
+
 ## 创建基础几何体
 
 ```csharp
@@ -108,6 +136,8 @@ ctest -C Debug -R '^Ursa(MeshAssetEditor|GameObject|SceneGraph|ManagedHandle|Bin
 
 A04 在同一临时项目中加入六种基础几何体后重新导入并复测独立 Player。第 6 帧记录到 primitives 为 6，表示六个对象的名称、共享网格和默认材质均符合预期。expired 为 true，表示延迟销毁的 M1 Sphere 已无法查到。相机跟随和 Update 次数仍通过。下面的复测脚本包含这些断言。A04 未重新执行 Editor Play。
 
+A05 复用了示例的 Snake/Board.ursaprefab。Awake 连续创建两份实例，检查两棵子树有各自的根和首个子节点，再销毁第一份。独立 Player 第 6 帧的 independent 和 isolated 均为 true，保留的实例仍有 257 个直接子对象。A05 未重跑 Editor Play。
+
 复测时把 [SampleAssets](../Tests/Fixtures/SampleAssets) 复制到一个空测试项目的 Assets，加入 [ThirdPersonMovement.cs](Examples/ThirdPersonMovement.cs)。仅在副本中修改 MaterialShowcaseBehaviour，保留原脚本的类型和材质引用字段，用下面的代码替换 Awake 和 Update。
 
 ```csharp
@@ -116,6 +146,8 @@ public bool tracked;
 public bool focused;
 public int primitives;
 public bool expired;
+public bool independent;
+public bool isolated;
 
 public override void Awake()
 {
@@ -129,6 +161,14 @@ public override void Awake()
         shape.Name = "M1 " + type;
         shape.Destroy(0.001f);
     }
+    var board = new AssetReference("75727361-0000-0000-0300-000000000001");
+    var first = GameObject.Instantiate(board);
+    var second = GameObject.Instantiate(board);
+    independent = first != second && first.GetChildren().Length == 257 &&
+        second.GetChildren().Length == 257 && first.GetChildren()[0] != second.GetChildren()[0];
+    first.Name = "A05 First";
+    second.Name = "A05 Second";
+    first.Destroy();
     var actor = GameObject.CreatePrimitive();
     actor.Name = "M1 Actor";
     var move = actor.AddComponent<Ursa.Examples.ThirdPersonMovement>();
@@ -139,6 +179,7 @@ public override void Update()
 {
     updates++;
     expired = GameObject.Find("M1 Sphere") == null;
+    isolated = GameObject.Find("A05 First") == null && GameObject.Find("A05 Second")?.GetChildren().Length == 257;
     focused = Input.Current.IsFocused;
     var camera = GameObject.Find("Showcase Camera")!;
     tracked = Vector3.Distance(camera.Transform.Position, new Vector3(0, 3, -5)) < 0.001f;
@@ -156,7 +197,10 @@ public override void Update()
       "frame": 6,
       "expect": {
         "behaviours": {
-          "MaterialShowcaseBehaviour, Ursa.Game": { "tracked": true, "updates": 6, "primitives": 6, "expired": true }
+          "MaterialShowcaseBehaviour, Ursa.Game": {
+            "tracked": true, "updates": 6, "primitives": 6, "expired": true,
+            "independent": true, "isolated": true
+          }
         }
       }
     }

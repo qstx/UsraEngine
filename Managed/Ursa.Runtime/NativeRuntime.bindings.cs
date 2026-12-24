@@ -51,6 +51,8 @@ internal static partial class NativeRuntimeBindings
 	internal static partial int GetLayer([HandleKind(1)] NativeHandle handle);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetLayer")]
 	internal static partial void SetLayer([HandleKind(1)] NativeHandle handle, int layer);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::InstantiatePrefab")]
+	internal static partial NativeHandle InstantiatePrefab(string guid, ulong localFileId);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::CreatePrimitive")]
 	internal static partial NativeHandle CreatePrimitive(PrimitiveType type);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetGameObjectPersistentId")]

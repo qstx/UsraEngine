@@ -23,6 +23,46 @@ public sealed class NativeProtocolBehaviour : Behaviour
 	private void Append(string name) => GameObject.Name += $":{name}";
 }
 
+public sealed class PrefabRootProbe : Behaviour
+{
+	public GameObject? target;
+	public NativeSerializedProbeBehaviour? marker;
+
+	public override void Awake()
+	{
+		if (target != null && target.Parent == GameObject && marker?.GameObject == target &&
+			marker.savedValue == 42 && target.GetComponent<NativeSerializedProbeBehaviour>() == marker)
+			GameObject.Name = "Bound";
+	}
+}
+
+public sealed class PrefabSpawnerProbe : Behaviour
+{
+	private GameObject? first, second;
+	public override void Update()
+	{
+		if (second != null)
+		{
+			first?.Destroy();
+			first = null;
+			return;
+		}
+		var asset = new AssetReference("bef00000-0000-4000-8000-000000000001");
+		try { Ursa.GameObject.Instantiate(default); return; }
+		catch (ArgumentException) { }
+		try { Ursa.GameObject.Instantiate(new AssetReference(asset.Guid, 999)); return; }
+		catch (InvalidOperationException) { }
+		try { Ursa.GameObject.Instantiate(new AssetReference("bef00000-0000-4000-8000-000000000002")); return; }
+		catch (InvalidOperationException) { }
+		first = Ursa.GameObject.Instantiate(asset);
+		second = Ursa.GameObject.Instantiate(asset);
+		var a = first.GetComponent<PrefabRootProbe>()!;
+		var b = second.GetComponent<PrefabRootProbe>()!;
+		if (first.Name == "Bound" && second.Name == "Bound" && a.target != b.target && a.marker != b.marker)
+			GameObject.Name = "Independent";
+	}
+}
+
 public sealed class NativeSerializedProbeBehaviour : Behaviour
 {
 	public int savedValue;

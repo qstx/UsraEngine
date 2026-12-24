@@ -5,6 +5,7 @@
 #include <Scene/RenderingComponents.hpp>
 #include <Serialization/ComponentRegistry.hpp>
 #include <Serialization/PrefabAsset.hpp>
+#include <Serialization/MeshResource.hpp>
 #include <Serialization/SceneResource.hpp>
 #include <Serialization/ResourceSession.hpp>
 #include <Serialization/TextureResource.hpp>
@@ -14,6 +15,84 @@
 
 namespace Ursa::Test
 {
+void TestManagedPrefab(DotNetHost& host, const VirtualPath& content)
+{
+	VirtualFileSystem files;
+	Done(files.MountProvider("prj", std::make_shared<MemoryFileProvider>(), MountAccess::ReadWrite));
+	const auto metadata = [&](const VirtualPath& path, ResourceId id)
+	{
+		const auto json =
+		    nlohmann::json{{"version", 1}, {"folder", false}, {"guid", ToStdString(id.ToString())}}.dump();
+		Done(files.WriteAtomic(Path(path.ToString() + ".meta"), Vector<UInt8>(json.data(), json.data() + json.size())));
+	};
+	const auto meshPath = Path("prj:Triangle.ursamesh");
+	const auto meshId = ResourceId::Generate();
+	MeshData data;
+	data.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+	data.indices = {0, 1, 2};
+	Done(SaveMeshResource(files, meshPath, meshId, *Take(Mesh::Create(std::move(data)))));
+	metadata(meshPath, meshId);
+	auto source = Take(ResourceSession::Open(files));
+	ComponentRegistry registry;
+	Done(RegisterBuiltinComponents(registry));
+	auto root = GameObject::Create("Template");
+	auto child = GameObject::Create("Child");
+	Done(child->SetParent(root));
+	Done(Take(child->AddComponent<MeshFilterComponent>())->SetSharedMesh(Take(source->LoadMesh(meshId, 0))));
+	auto* marker = Take(child->AddComponent<ScriptBehaviourComponent>(
+	    "Ursa.SessionFixtures.NativeSerializedProbeBehaviour, Ursa.SessionFixtures"));
+	marker->SetSerializedPayload(
+	    R"({"FormatVersion":1,"ScriptType":"test.native.SerializedProbeBehaviour","Version":1,"Fields":{"savedValue":42}})");
+	auto* probe = Take(
+	    root->AddComponent<ScriptBehaviourComponent>("Ursa.SessionFixtures.PrefabRootProbe, Ursa.SessionFixtures"));
+	nlohmann::json payload = {{"FormatVersion", 1}, {"ScriptType", "test.prefab-root"}, {"Version", 1}};
+	payload["Fields"]["target"]["$ursaReference"] = {{"Kind", "GameObject"},
+	                                                 {"Id", ToStdString(child->Id().ToString())}};
+	payload["Fields"]["marker"]["$ursaReference"] = {{"Kind", "Component"},
+	                                                 {"Id", ToStdString(marker->PersistentId().ToString())}};
+	probe->SetSerializedPayload(ToUrsaString(payload.dump()));
+	const auto id = Take(ResourceId::Parse("bef00000-0000-4000-8000-000000000001"));
+	const auto path = Path("prj:Valid.ursaprefab");
+	Done(SavePrefabAssetResource(files, path, PrefabAsset(id, root), registry));
+	metadata(path, id);
+	const auto badId = Take(ResourceId::Parse("bef00000-0000-4000-8000-000000000002"));
+	const auto badPath = Path("prj:Invalid.ursaprefab");
+	auto invalid = GameObject::Create("Invalid");
+	auto* missing = Take(invalid->AddComponent<ScriptBehaviourComponent>("Missing.Script, Missing"));
+	missing->SetSerializedPayload(R"({"FormatVersion":1,"ScriptType":"test.missing","Version":1,"Fields":{}})");
+	Done(SavePrefabAssetResource(files, badPath, PrefabAsset(badId, invalid), registry));
+	metadata(badPath, badId);
+
+	auto resources = Take(ResourceSession::Open(files));
+	Scene scene;
+	ManagedSceneApi api(scene, resources.get());
+	const auto session = Take(host.CreateScriptSession(false, &api));
+	Done(host.LoadScriptContent(session, content));
+	ManagedScriptRuntime runtime(scene, host, api, session);
+	auto spawner = Take(scene.CreateGameObject("Spawner"));
+	Take(runtime.CreateAndAdd(spawner, "Ursa.SessionFixtures.PrefabSpawnerProbe, Ursa.SessionFixtures"));
+	scene.BeginFrame();
+	Done(scene.Update({}));
+	const auto roots = scene.RootGameObjects();
+	Expect(roots.size() == 3 && Take(spawner->Name()) == "Independent",
+	       "Prefab instantiation leaked a failed root or Awake saw incorrect child references");
+	const auto shared = Take(resources->LoadMesh(meshId, 0));
+	for (Size i : {1, 2})
+	{
+		const auto children = roots[i]->Children();
+		Expect(children.size() == 1 && Take(children[0]->Name()) == "Child:Awake:42" &&
+		           children[0]->FindComponent<MeshFilterComponent>()->SharedMesh() == shared,
+		       "Prefab instances did not restore child fields and share the external mesh");
+	}
+	scene.BeginFrame();
+	Done(scene.Update({}));
+	Expect(!scene.Contains(roots[1]) && scene.Contains(roots[2]) && scene.Contains(roots[2]->Children()[0]) &&
+	           roots[2]->Children()[0]->FindComponent<MeshFilterComponent>()->SharedMesh() == shared,
+	       "Destroying one prefab damaged its sibling");
+	scene.Clear();
+	Done(host.CloseScriptSession(session));
+}
+
 void TestManagedRenderingComponentSerialization(DotNetHost& host, VirtualFileSystem& filesystem,
                                                 const VirtualPath& contentPath)
 {

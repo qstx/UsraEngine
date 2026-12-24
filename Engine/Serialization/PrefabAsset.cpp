@@ -711,6 +711,11 @@ PrefabAsset::Instantiate(Scene& scene, const ComponentRegistry& registry, Compon
 	auto attached = scene.AttachGameObject(instanceRoot);
 	if (!attached)
 	{
+		// Script preparation and Awake run after registration. Discard a partially attached instance.
+		if (scene.Contains(instanceRoot))
+		{
+			scene.DestroyGameObject(instanceRoot);
+		}
 		return Result<GameObject::Ptr>::Failure(attached.error);
 	}
 	mappings.Commit();

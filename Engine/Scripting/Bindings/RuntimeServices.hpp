@@ -46,6 +46,7 @@ struct RuntimeServices
 	static Result<void> DestroyGameObject(BindingCall& call, const Handle& handle, Float32 delaySeconds);
 	static Result<Int32> GetLayer(BindingCall& call, const Handle& handle);
 	static Result<void> SetLayer(BindingCall& call, const Handle& handle, Int32 layer);
+	static Result<Handle> InstantiatePrefab(BindingCall& call, const Utf8View& guid, UInt64 localFileId);
 	static Result<Handle> CreatePrimitive(BindingCall& call, Int32 type);
 	static Result<Utf8View> GetGameObjectPersistentId(BindingCall& call, const Handle& handle);
 	static Result<Handle> ResolveGameObjectPersistentId(BindingCall& call, const Utf8View& id);

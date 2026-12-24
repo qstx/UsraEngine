@@ -85,6 +85,8 @@ if(URSA_BUILD_EDITOR)
   ursa_require_test_content(UrsaAssetPostprocessorTests UrsaDotNetHostTests)
 endif()
 ursa_attach_dotnet_host_runtime(UrsaDotNetHostTests)
+add_test(NAME UrsaManagedPrefabTests COMMAND UrsaDotNetHostTests
+  "${URSA_MANAGED_OUTPUT_DIR}" "${URSA_BINARY_ROOT}/Temp/ManagedPrefab/$<CONFIG>" --prefab-only)
 add_test(NAME UrsaManagedGuiTests COMMAND UrsaDotNetHostTests
   "${URSA_MANAGED_OUTPUT_DIR}" "${URSA_BINARY_ROOT}/Temp/ManagedGui/$<CONFIG>" --gui-only)
 ursa_require_test_content(UrsaDotNetHostSmoke UrsaDotNetHostTests)
@@ -253,7 +255,7 @@ endif()
 get_property(integrationTests DIRECTORY PROPERTY TESTS)
 foreach(test IN LISTS integrationTests)
   if(NOT test STREQUAL "UrsaDotNetHostSmoke" AND NOT test STREQUAL "UrsaManagedProtocolTests"
-      AND NOT test STREQUAL "UrsaManagedGuiTests"
+      AND NOT test STREQUAL "UrsaManagedGuiTests" AND NOT test STREQUAL "UrsaManagedPrefabTests"
       AND NOT test STREQUAL "UrsaManagedSourceSymbolsTests" AND NOT test STREQUAL "UrsaManagedProfilerTests"
       AND NOT test STREQUAL "UrsaManagedProfilerHostTests"
       AND NOT test STREQUAL "UrsaDeepProfilingTests"

@@ -4157,7 +4157,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "89e6d90173a18d1b47f98717446eeb03df82a645fc4dd7d822f6109c35b746b5",
+      "Hash": "7b3ba5809a3bfeb626e884f64e3d5164eed46f793ed31163079d1663aa6628d8",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -6312,6 +6312,27 @@
               "Name": "handle",
               "Type": "global::Ursa.NativeHandle",
               "HandleKind": 1,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.InstantiatePrefab",
+          "Direction": "NativeMethod",
+          "Return": "global::Ursa.NativeHandle",
+          "Parameters": [
+            {
+              "Name": "guid",
+              "Type": "string",
+              "HandleKind": 0,
+              "Session": false
+            },
+            {
+              "Name": "localFileId",
+              "Type": "ulong",
+              "HandleKind": 0,
               "Session": false
             }
           ],

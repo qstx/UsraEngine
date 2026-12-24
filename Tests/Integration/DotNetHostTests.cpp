@@ -105,6 +105,7 @@ int main(int argumentCount, char** arguments)
 		             std::string(arguments[3]) == "--importer-registration-only" ||
 		             std::string(arguments[3]) == "--editor-only" || std::string(arguments[3]) == "--profiling-only" ||
 		             std::string(arguments[3]) == "--profiling-capture" || std::string(arguments[3]) == "--gui-only" ||
+		             std::string(arguments[3]) == "--prefab-only" ||
 		             std::string(arguments[3]) == "--builtin-inspector-only")),
 		       "Managed host test requires managed output, writable cache and optional --import-only");
 		const auto managedOutput = std::filesystem::u8path(arguments[1]);
@@ -233,6 +234,13 @@ int main(int argumentCount, char** arguments)
 			     {"Group", "Game"},
 			     {"ClrTypeName", std::string("Ursa.SessionFixtures.") + type + ", Ursa.SessionFixtures"}});
 		}
+		catalog["Scripts"].push_back({{"SourceGuid", "77777777-7777-4777-8777-777777777778"},
+		                              {"LocalFileId", 1u},
+		                              {"Kind", "Behaviour"},
+		                              {"ScriptType", "test.prefab-root"},
+		                              {"Version", 1u},
+		                              {"Group", "Game"},
+		                              {"ClrTypeName", "Ursa.SessionFixtures.PrefabRootProbe, Ursa.SessionFixtures"}});
 		UInt64 nativeTypeId = 0;
 		for (const auto* type :
 		     {"ProtocolBehaviour", "SerializedProbeBehaviour", "ThrowOnAwakeBehaviour", "ThrowOnFixedUpdateBehaviour",
@@ -423,6 +431,13 @@ int main(int argumentCount, char** arguments)
 		       "Native-to-managed initialization or UTF-8/empty-data callback failed");
 		if (argumentCount == 4)
 		{
+			if (std::string(arguments[3]) == "--prefab-only")
+			{
+				TestManagedPrefab(*host, sessionContentPath);
+				Done(host->CloseEndpoint());
+				std::cout << "Managed Prefab instantiation checks passed\n";
+				return 0;
+			}
 			if (std::string(arguments[3]) == "--gui-only")
 			{
 				TestManagedGui(*host, sessionContentPath);
@@ -562,6 +577,7 @@ int main(int argumentCount, char** arguments)
 		Done(host->CloseScriptSession(protocolSession));
 		Expect(messages.size() >= 2, "Managed lifecycle dispatch damaged the host logging callback");
 		TestManagedGui(*host, sessionContentPath);
+		TestManagedPrefab(*host, sessionContentPath);
 		TestManagedRenderingComponentSerialization(*host, filesystem, sessionContentPath);
 		TestClassicRenderingExample(*host, sessionContentPath);
 		TestClassicRenderingExample(*host, sessionContentPath, 64);
