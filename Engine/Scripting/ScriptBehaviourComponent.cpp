@@ -340,6 +340,14 @@ void ScriptBehaviourComponent::OnDisable()
 	Dispatch(BehaviourEvent::OnDisable, nullptr, false);
 }
 
+Result<void> ScriptBehaviourComponent::ResumeCoroutines(const FrameContext& context, bool fixed, bool active)
+{
+	const auto event = !active || callbackFailed ? BehaviourEvent::CancelCoroutines
+	                   : fixed                   ? BehaviourEvent::ResumeFixedCoroutines
+	                                             : BehaviourEvent::ResumeCoroutines;
+	return Dispatch(event, &context, false);
+}
+
 Result<void> ScriptBehaviourComponent::OnGUI(const FrameContext& context)
 {
 	if (destroyed || callbackFailed || !runtime || !instanceToken)
@@ -434,6 +442,15 @@ Result<void> ScriptBehaviourComponent::Dispatch(BehaviourEvent event, const Fram
 			callbackName = contact->phase == ContactPhase::Enter  ? "OnCollisionEnter"
 			               : contact->phase == ContactPhase::Stay ? "OnCollisionStay"
 			                                                      : "OnCollisionExit";
+			break;
+		case BehaviourEvent::ResumeCoroutines:
+			callbackName = "ResumeCoroutines";
+			break;
+		case BehaviourEvent::ResumeFixedCoroutines:
+			callbackName = "ResumeFixedCoroutines";
+			break;
+		case BehaviourEvent::CancelCoroutines:
+			callbackName = "CancelCoroutines";
 			break;
 		case BehaviourEvent::OnGUI:
 			callbackName = "OnGUI";

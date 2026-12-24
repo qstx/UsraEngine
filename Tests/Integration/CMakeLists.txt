@@ -87,6 +87,8 @@ endif()
 ursa_attach_dotnet_host_runtime(UrsaDotNetHostTests)
 add_test(NAME UrsaManagedTimeTests COMMAND UrsaDotNetHostTests
   "${URSA_MANAGED_OUTPUT_DIR}" "${URSA_BINARY_ROOT}/Temp/ManagedTime/$<CONFIG>" --time-only)
+# Script errors are isolated by the host and do not change the process exit code.
+set_tests_properties(UrsaManagedTimeTests PROPERTIES FAIL_REGULAR_EXPRESSION "\\[error\\] \\[Script\\]")
 add_test(NAME UrsaManagedPhysicsTests COMMAND UrsaDotNetHostTests
   "${URSA_MANAGED_OUTPUT_DIR}" "${URSA_BINARY_ROOT}/Temp/ManagedPhysics/$<CONFIG>" --physics-only)
 add_test(NAME UrsaManagedPrefabTests COMMAND UrsaDotNetHostTests

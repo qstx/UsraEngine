@@ -103,6 +103,8 @@ struct RuntimeServices
 	static Result<Wire::Value_Ursa_InputState> GetInput(BindingCall& call);
 	static Result<void> SetCursorLocked(BindingCall& call, bool locked);
 	static Result<Wire::Value_Ursa_TimeState> GetTime(BindingCall& call);
+	static Result<bool> CanResumeCoroutines(BindingCall& call, const Handle& component);
+	static Result<void> TrackCoroutines(BindingCall& call, const Handle& component, bool active);
 	static Result<void> SetTimeScale(BindingCall& call, Float32 value);
 	static Result<void> WriteLog(BindingCall& call, UInt32 level, const Utf8View& message);
 	static Result<void> ReportHostMessage(BindingCall& call, UInt32 level, const Utf8View& message);

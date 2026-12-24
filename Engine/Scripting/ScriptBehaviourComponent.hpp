@@ -84,6 +84,8 @@ public:
 
 	Result<void> OnGUI(const FrameContext& context);
 
+	Result<void> ResumeCoroutines(const FrameContext& context, bool fixed, bool active);
+
 	void OnDisable() override;
 
 	void OnDestroy() override;

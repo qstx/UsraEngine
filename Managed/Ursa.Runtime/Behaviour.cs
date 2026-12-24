@@ -1,6 +1,6 @@
 namespace Ursa;
 
-public abstract class Behaviour : Component
+public abstract partial class Behaviour : Component
 {
 	public virtual void Awake()
 	{

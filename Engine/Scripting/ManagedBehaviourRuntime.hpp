@@ -19,6 +19,9 @@ enum class BehaviourEvent : UInt32
 	OnDisable,
 	OnDestroy,
 	OnGUI,
+	ResumeCoroutines,
+	ResumeFixedCoroutines,
+	CancelCoroutines,
 	PhysicsContact
 };
 

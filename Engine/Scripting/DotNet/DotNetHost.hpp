@@ -33,7 +33,10 @@ enum class ManagedBehaviourEvent : UInt32
 	LateUpdate,
 	OnDisable,
 	OnDestroy,
-	OnGUI
+	OnGUI,
+	ResumeCoroutines,
+	ResumeFixedCoroutines,
+	CancelCoroutines
 };
 
 struct ManagedHostFiles

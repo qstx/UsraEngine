@@ -43,8 +43,9 @@ internal static class BehaviourRegistry
 		SceneManagement.SceneManager.ReleaseSession(session);
 		foreach (ulong token in new List<ulong>(instances.Keys))
 		{
-			if (instanceSessions[token] == session)
+			if (instanceSessions.TryGetValue(token, out var owner) && owner == session)
 			{
+				instances[token].CloseCoroutines();
 				instances.Remove(token);
 				instanceSessions.Remove(token);
 			}
@@ -182,9 +183,18 @@ internal static class BehaviourRegistry
 			case 4: behaviour.Update(); break;
 			case 5: behaviour.LateUpdate(); break;
 			case 6: behaviour.OnDisable(); break;
-			case 7: behaviour.OnDestroy(); break;
+			case 7:
+				behaviour.CloseCoroutines();
+				behaviour.OnDestroy();
+				break;
 			case 8:
 				InvokeGui(behaviour);
+				break;
+			case 9: behaviour.ResumeCoroutines(false); break;
+			case 10: behaviour.ResumeCoroutines(true); break;
+			case 11:
+				behaviour.StopAllCoroutines();
+				NativeRuntimeBindings.TrackCoroutines(behaviour.NativeHandle, false);
 				break;
 			default: throw new ArgumentOutOfRangeException(nameof(eventId));
 		}
@@ -227,7 +237,7 @@ internal static class BehaviourRegistry
 
 	internal static void Destroy(ulong token)
 	{
-		RequireInstance(token);
+		RequireInstance(token).CloseCoroutines();
 		instanceSessions.Remove(token);
 		if (!instances.Remove(token))
 		{

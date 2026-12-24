@@ -413,6 +413,38 @@ Result<bool> RuntimeServices::IsComponentActive(BindingCall& call, const Handle&
 	return Result<bool>::Success(value->IsEnabled() && TakeBindingResult(value->GetGameObject()->ActiveInHierarchy()));
 }
 
+Result<bool> RuntimeServices::CanResumeCoroutines(BindingCall& call, const Handle& component)
+{
+	auto& api = SceneApi(call);
+	api.RequireGameExecution();
+	auto resolved = api.ResolveComponent(ReadManagedHandle(component));
+	if (!resolved || resolved.value->TryGetScene() != &api.scene || !api.scene.ContainsComponent(resolved.value->Id()))
+	{
+		return Result<bool>::Success(false);
+	}
+	const auto active = api.scene.ActiveInHierarchy(resolved.value->GetGameObject());
+	return Result<bool>::Success(active && active.value);
+}
+
+Result<void> RuntimeServices::TrackCoroutines(BindingCall& call, const Handle& component, bool active)
+{
+	auto& api = SceneApi(call);
+	api.RequireGameExecution();
+	api.RequireSceneMutation();
+	auto resolved = api.ResolveComponent(ReadManagedHandle(component));
+	// Removing a script also releases its registration at the scene commit boundary.
+	if (!active && (!resolved || !api.scene.ContainsComponent(resolved.value->Id())))
+	{
+		return {};
+	}
+	const auto* owner = TakeBindingResult(std::move(resolved));
+	if (owner->TryGetScene() != &api.scene)
+	{
+		return Result<void>::Failure("Coroutine owner belongs to another scene");
+	}
+	return api.scene.TrackCoroutines(owner->Id(), active);
+}
+
 Result<void> RuntimeServices::RemoveComponent(BindingCall& call, const Handle& component)
 {
 	auto& api = SceneApi(call);

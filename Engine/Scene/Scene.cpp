@@ -801,6 +801,7 @@ void Scene::RemoveComponentNow(ComponentId id)
 		components[id.index].wasActive = false;
 		object->OnDestroy();
 	}
+	coroutineOwners.erase(id.index);
 	components[id.index].owner = {};
 	components[id.index].object = nullptr;
 	components[id.index].pendingAdd = false;
@@ -1032,7 +1033,67 @@ Result<void> Scene::Update(const FrameContext& context)
 			result = DestroyGameObject(object);
 		}
 	}
-	return result;
+	return result ? ResumeCoroutines(context, false) : result;
+}
+
+Result<void> Scene::TrackCoroutines(ComponentId owner, bool active)
+{
+	auto* script = dynamic_cast<Scripting::ScriptBehaviourComponent*>(GetComponent(owner));
+	if (!script)
+	{
+		return Result<void>::Failure("Coroutine owner must be a live script in this scene");
+	}
+	if (active)
+	{
+		if (!IsGameObjectActive(script->GetGameObject().get()))
+		{
+			return Result<void>::Failure("Cannot start a coroutine on an inactive GameObject");
+		}
+		coroutineOwners[owner.index] = owner;
+	}
+	else
+	{
+		coroutineOwners.erase(owner.index);
+	}
+	return {};
+}
+
+Result<void> Scene::ResumeCoroutines(const FrameContext& context, bool fixed)
+{
+	if (coroutineOwners.empty())
+	{
+		return {};
+	}
+	// Script callbacks can add, stop or destroy owners. Never iterate the live registration list.
+	Vector<ComponentId> snapshot;
+	snapshot.reserve(coroutineOwners.size());
+	for (const auto& owner : coroutineOwners)
+	{
+		snapshot.push_back(owner.second);
+	}
+	inPhase = true;
+	Result<void> result;
+	for (const auto id : snapshot)
+	{
+		auto* script = dynamic_cast<Scripting::ScriptBehaviourComponent*>(GetComponent(id));
+		if (!script || coroutineOwners.find(id.index) == coroutineOwners.end() || components[id.index].pendingAdd)
+		{
+			continue;
+		}
+		const bool active = IsGameObjectActive(script->GetGameObject().get());
+		result = script->ResumeCoroutines(context, fixed, active);
+		if (!result)
+		{
+			break;
+		}
+	}
+	inPhase = false;
+	auto committed = CommitChanges();
+	if (!result || !committed)
+	{
+		return result ? committed : result;
+	}
+	return SynchronizeLifecycle(context);
 }
 
 Result<void> Scene::PrepareFrame(const FrameContext& context, bool invokeStart)
@@ -1121,13 +1182,19 @@ Result<void> Scene::FixedUpdate(const FrameContext& context)
 	{
 		return result;
 	}
+	result = StepPhysics(context);
+	return result ? ResumeCoroutines(context, true) : result;
+}
+
+Result<void> Scene::StepPhysics(const FrameContext& context)
+{
 	const auto colliders = PreparePhysics(false);
 	if (!physics)
 	{
 		return {};
 	}
 	Vector<PhysicsContact> events;
-	result = physics->Step(colliders, context.fixedDeltaSeconds, events);
+	auto result = physics->Step(colliders, context.fixedDeltaSeconds, events);
 	if (!result || events.empty())
 	{
 		return result;
@@ -1638,6 +1705,7 @@ void Scene::Clear()
 	}
 	rootObjects.clear();
 	destructionQueue.clear();
+	coroutineOwners.clear();
 	simulationTime = 0;
 	timeScale = 1;
 	activeCamera = {};

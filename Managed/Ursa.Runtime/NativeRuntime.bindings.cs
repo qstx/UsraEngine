@@ -152,6 +152,11 @@ internal static partial class NativeRuntimeBindings
 	internal static partial void SetCursorLocked(bool locked);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetTime")]
 	internal static partial TimeState GetTime();
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::CanResumeCoroutines")]
+	internal static partial bool CanResumeCoroutines([HandleKind(2)] NativeHandle component);
+
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::TrackCoroutines")]
+	internal static partial void TrackCoroutines([HandleKind(2)] NativeHandle component, bool active);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetTimeScale")]
 	internal static partial void SetTimeScale(float value);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::WriteLog")]

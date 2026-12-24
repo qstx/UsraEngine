@@ -4178,7 +4178,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "a0641bf942384e646b9e8e4dd9e1308a9a32827321c7d7f0aaa62c2478655c2c",
+      "Hash": "4527b6b5900c511df6e82597c100e207af73cc74b6565eb9bbd9ae4880d44fc9",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -5914,6 +5914,21 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.CanResumeCoroutines",
+          "Direction": "NativeMethod",
+          "Return": "bool",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.CpuMarkersEnabled",
           "Direction": "NativeMethod",
           "Return": "bool",
@@ -7121,6 +7136,27 @@
             {
               "Name": "rotation",
               "Type": "global::Ursa.Quaternion",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.TrackCoroutines",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            },
+            {
+              "Name": "active",
+              "Type": "bool",
               "HandleKind": 0,
               "Session": false
             }

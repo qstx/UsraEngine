@@ -191,6 +191,8 @@ public:
 
 	Result<void> SetTimeScale(Float32 value);
 
+	Result<void> TrackCoroutines(ComponentId owner, bool active);
+
 	void BeginFrame(Float32 simulationDelta = 0);
 
 	Result<void> PrepareFrame(const FrameContext& context, bool invokeStart = true);
@@ -303,6 +305,8 @@ private:
 	void MarkPendingDestroy(ObjectHandle object);
 
 	Result<void> RunPhase(Phase phase, const FrameContext& context);
+	Result<void> StepPhysics(const FrameContext& context);
+	Result<void> ResumeCoroutines(const FrameContext& context, bool fixed);
 
 	Result<void> SynchronizeLifecycle(const FrameContext& context, bool invokeStart = true);
 
@@ -325,6 +329,7 @@ private:
 	Ursa::UInt64 frameSerial = 0;
 	Float64 simulationTime = 0;
 	Float32 timeScale = 1;
+	Map<UInt32, ComponentId> coroutineOwners;
 	Map<std::pair<Float64, UInt32>, ObjectHandle> destructionQueue;
 
 	struct RuntimePreparation
