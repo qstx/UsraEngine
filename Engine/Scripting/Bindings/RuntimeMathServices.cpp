@@ -31,6 +31,32 @@ Result<void> RuntimeServices::SetLocalTransform(BindingCall& call, const Handle&
 	return TakeBindingResult(api.Resolve(ReadManagedHandle(handle)))->SetLocalTransform(transform);
 }
 
+Result<RuntimeServices::MatrixValue> RuntimeServices::GetWorldMatrix(BindingCall& call, const Handle& handle)
+{
+	auto& api = SceneApi(call);
+	const auto object = TakeBindingResult(api.Resolve(ReadManagedHandle(handle)));
+	return Result<MatrixValue>::Success(WriteMatrix<MatrixValue>(TakeBindingResult(object->WorldTransform())));
+}
+
+Result<RuntimeServices::RotationValue> RuntimeServices::GetWorldRotation(BindingCall& call, const Handle& handle)
+{
+	auto& api = SceneApi(call);
+	const auto object = TakeBindingResult(api.Resolve(ReadManagedHandle(handle)));
+	return Result<RotationValue>::Success(WriteQuaternion<RotationValue>(TakeBindingResult(object->WorldRotation())));
+}
+
+Result<void> RuntimeServices::SetWorldRotation(BindingCall& call, const Handle& handle, const RotationValue& rotation)
+{
+	if (!std::isfinite(rotation.F_X) || !std::isfinite(rotation.F_Y) || !std::isfinite(rotation.F_Z) ||
+	    !std::isfinite(rotation.F_W))
+	{
+		return Result<void>::Failure("World rotation must be finite");
+	}
+	auto& api = SceneApi(call);
+	api.RequireSceneMutation();
+	return TakeBindingResult(api.Resolve(ReadManagedHandle(handle)))->SetWorldRotation(ReadQuaternion(rotation));
+}
+
 Result<RuntimeServices::VectorValue> RuntimeServices::GetWorldPosition(BindingCall& call, const Handle& handle)
 {
 	auto& api = SceneApi(call);

@@ -188,6 +188,7 @@ Result<void> GameObject::SetParentInternal(GameObject* newParent)
 		siblings.erase(std::remove(siblings.begin(), siblings.end(), self), siblings.end());
 	}
 	parent = newParent;
+	InvalidateWorldTransform();
 	SetAssetTemplate(parent ? parent->assetTemplate : ResourceId{});
 	if (parent)
 	{
@@ -232,6 +233,7 @@ Result<void> GameObject::SetLocalTransform(LocalTransform value)
 		return Result<void>::Failure("Cannot transform a destroyed GameObject");
 	}
 	localTransform = value;
+	InvalidateWorldTransform();
 	return {};
 }
 
@@ -250,17 +252,85 @@ Result<Mat4> GameObject::WorldTransform() const
 	{
 		return Result<Mat4>::Failure("Cannot query the world transform of a destroyed GameObject");
 	}
-	const Mat4 local = localTransform.Matrix();
-	if (!parent)
+	if (worldTransformDirty)
 	{
-		return Result<Mat4>::Success(local);
+		const Mat4 local = localTransform.Matrix();
+		if (parent)
+		{
+			const auto parentWorld = parent->WorldTransform();
+			if (!parentWorld)
+			{
+				return parentWorld;
+			}
+			cachedWorldTransform = parentWorld.value * local;
+		}
+		else
+		{
+			cachedWorldTransform = local;
+		}
+		worldTransformDirty = false;
 	}
-	auto parentWorld = parent->WorldTransform();
-	if (!parentWorld)
+	return Result<Mat4>::Success(cachedWorldTransform);
+}
+
+Result<Quat> GameObject::WorldRotation() const
+{
+	if (!alive)
 	{
-		return parentWorld;
+		return Result<Quat>::Failure("Cannot query the world rotation of a destroyed GameObject");
 	}
-	return Result<Mat4>::Success(parentWorld.value * local);
+	if (worldRotationDirty)
+	{
+		// Compose rotations separately: the scaled world basis may contain shear.
+		Quat rotation = localTransform.rotation.UnitRotation();
+		if (parent)
+		{
+			const auto parentRotation = parent->WorldRotation();
+			if (!parentRotation)
+			{
+				return parentRotation;
+			}
+			rotation = (parentRotation.value * rotation).UnitRotation();
+		}
+		cachedWorldRotation = rotation;
+		worldRotationDirty = false;
+	}
+	return Result<Quat>::Success(cachedWorldRotation);
+}
+
+Result<void> GameObject::SetWorldRotation(Quat value)
+{
+	if (!alive)
+	{
+		return Result<void>::Failure("Cannot rotate a destroyed GameObject");
+	}
+	if (parent)
+	{
+		const auto parentRotation = parent->WorldRotation();
+		if (!parentRotation)
+		{
+			return Result<void>::Failure(parentRotation.error);
+		}
+		value = parentRotation.value.Conjugate() * value;
+	}
+	LocalTransform updated = localTransform;
+	updated.rotation = value.UnitRotation();
+	return SetLocalTransform(updated);
+}
+
+void GameObject::InvalidateWorldTransform()
+{
+	// A clean descendant always has a clean ancestor chain for the same quantity.
+	if (worldTransformDirty && worldRotationDirty)
+	{
+		return;
+	}
+	worldTransformDirty = true;
+	worldRotationDirty = true;
+	for (const auto& child : children)
+	{
+		child->InvalidateWorldTransform();
+	}
 }
 
 Result<void> GameObject::SetActive(bool value)
@@ -325,9 +395,9 @@ Result<void> GameObject::ReorderDetachedComponent(Component* component, Ursa::Si
 	{
 		return Result<void>::Failure("Component reorder index is out of range");
 	}
-	const auto found = std::find_if(components.begin(), components.end(),
-	                                [component](const std::unique_ptr<Component>& item)
-	                                { return item.get() == component; });
+	const auto found =
+	    std::find_if(components.begin(), components.end(),
+	                 [component](const std::unique_ptr<Component>& item) { return item.get() == component; });
 	if (found == components.end())
 	{
 		return Result<void>::Failure("Component does not belong to this GameObject");

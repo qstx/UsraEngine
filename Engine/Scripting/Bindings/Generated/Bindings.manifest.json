@@ -4157,7 +4157,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "a98b0fb0191003650c10f1c0f7c1a84492ca691f981f722b6d60656595c6321e",
+      "Hash": "a41c527033dd29db0fbe3117cab5e5b5cdd947e8931428b778e97f078aa60b66",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -5961,7 +5961,43 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.FindActiveGameObject",
+          "Direction": "NativeMethod",
+          "Return": "global::Ursa.NativeHandle",
+          "Parameters": [
+            {
+              "Name": "query",
+              "Type": "string",
+              "HandleKind": 0,
+              "Session": false
+            },
+            {
+              "Name": "byTag",
+              "Type": "bool",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.GetActive",
+          "Direction": "NativeMethod",
+          "Return": "bool",
+          "Parameters": [
+            {
+              "Name": "handle",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 1,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.GetActiveInHierarchy",
           "Direction": "NativeMethod",
           "Return": "bool",
           "Parameters": [
@@ -6222,6 +6258,21 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.GetTag",
+          "Direction": "NativeMethod",
+          "Return": "string",
+          "Parameters": [
+            {
+              "Name": "handle",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 1,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.GetTime",
           "Direction": "NativeMethod",
           "Return": "global::Ursa.TimeState",
@@ -6230,9 +6281,39 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.GetWorldMatrix",
+          "Direction": "NativeMethod",
+          "Return": "global::Ursa.Matrix4x4",
+          "Parameters": [
+            {
+              "Name": "handle",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 1,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.GetWorldPosition",
           "Direction": "NativeMethod",
           "Return": "global::Ursa.Vector3",
+          "Parameters": [
+            {
+              "Name": "handle",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 1,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.GetWorldRotation",
+          "Direction": "NativeMethod",
+          "Return": "global::Ursa.Quaternion",
           "Parameters": [
             {
               "Name": "handle",
@@ -6584,6 +6665,27 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.SetTag",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "handle",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 1,
+              "Session": false
+            },
+            {
+              "Name": "tag",
+              "Type": "string",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.SetWindowTitle",
           "Direction": "NativeMethod",
           "Return": "void",
@@ -6612,6 +6714,27 @@
             {
               "Name": "value",
               "Type": "global::Ursa.Vector3",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetWorldRotation",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "handle",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 1,
+              "Session": false
+            },
+            {
+              "Name": "rotation",
+              "Type": "global::Ursa.Quaternion",
               "HandleKind": 0,
               "Session": false
             }

@@ -6,6 +6,8 @@ using Ursa.Bindings;
 using Ursa.Bindings.Generated;
 using WireHandle = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_NativeHandle;
 using WireTransform = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_LocalTransformValue;
+using WireMatrix = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_Matrix4x4;
+using WireRotation = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_Quaternion;
 using WireVector = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_Vector3;
 using WireProjection = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_CameraProjection;
 using WireCamera = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_CameraRenderingSettings;
@@ -26,6 +28,13 @@ internal static unsafe partial class Program
 		table->NativeRuntimeBindings_CreateGameObject = &BoundCreateGameObject;
 		table->NativeRuntimeBindings_GetName = &BoundGetName;
 		table->NativeRuntimeBindings_SetName = &BoundSetName;
+		table->NativeRuntimeBindings_GetTag = &BoundGetTag;
+		table->NativeRuntimeBindings_SetTag = &BoundSetTag;
+		table->NativeRuntimeBindings_GetActiveInHierarchy = &BoundGetActiveInHierarchy;
+		table->NativeRuntimeBindings_FindActiveGameObject = &BoundFindActiveGameObject;
+		table->NativeRuntimeBindings_GetWorldMatrix = &BoundGetWorldMatrix;
+		table->NativeRuntimeBindings_GetWorldRotation = &BoundGetWorldRotation;
+		table->NativeRuntimeBindings_SetWorldRotation = &BoundSetWorldRotation;
 		table->NativeRuntimeBindings_GetActive = &BoundGetActive;
 		table->NativeRuntimeBindings_SetActive = &BoundSetActive;
 		table->NativeRuntimeBindings_GetParent = &BoundGetParent;
@@ -88,8 +97,11 @@ internal static unsafe partial class Program
 		return BoundHandle(index);
 	}
 
+	[ThreadStatic] private static int runtimeCallCount;
+
 	private static int BoundCall(nint context, BindingOutcome* outcome, Action<BindingArena> body)
 	{
+		++runtimeCallCount;
 		*outcome = default;
 		BindingArena? arena = null;
 		try
@@ -285,18 +297,109 @@ internal static unsafe partial class Program
 			value->F_Scale.F_X, value->F_Scale.F_Y, value->F_Scale.F_Z };
 	});
 
+	private static FakeObject? MockParent(FakeObject node) =>
+		node.parent.sessionId == 0 ? null : fakeObjects[node.parent.index];
+
+	private static bool MockActive(FakeObject node)
+	{
+		for (FakeObject? current = node; current != null; current = MockParent(current))
+			if (!current.active) return false;
+		return true;
+	}
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundGetTag(nint context, WireHandle* handle, Utf8View* result, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, arena => *result = arena.String(BoundObject(*handle).tag, false));
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundSetTag(nint context, WireHandle* handle, Utf8View* value, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, arena =>
+		{
+			string tag = BindingMemory.String(*value, false)!;
+			if (System.Text.Encoding.UTF8.GetByteCount(tag) is 0 or > 256 || tag.Contains('\0')) throw new InvalidOperationException("Invalid tag.");
+			BoundObject(*handle).tag = tag;
+		});
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundGetActiveInHierarchy(nint context, WireHandle* handle, uint* result, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, arena => *result = MockActive(BoundObject(*handle)) ? 1u : 0u);
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundFindActiveGameObject(nint context, Utf8View* query, uint byTag, WireHandle* result, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, arena =>
+		{
+			string text = BindingMemory.String(*query, false)!;
+			*result = default;
+			foreach ((uint index, FakeObject node) in fakeObjects)
+			{
+				if ((byTag != 0 ? node.tag : node.name) != text || !MockActive(node)) continue;
+				*result = BoundHandle(index);
+				break;
+			}
+		});
+
+	private static Ursa.Quaternion MockRotation(FakeObject? node)
+	{
+		if (node == null) return Ursa.Quaternion.Identity;
+		float[] v = node.transform;
+		return (MockRotation(MockParent(node)) * new Ursa.Quaternion(v[3], v[4], v[5], v[6])).Normalized;
+	}
+
+	private static Ursa.Matrix4x4 MockMatrix(FakeObject? node)
+	{
+		if (node == null) return Ursa.Matrix4x4.Identity;
+		float[] v = node.transform;
+		return MockMatrix(MockParent(node)) * Ursa.Matrix4x4.TRS(new(v[0], v[1], v[2]),
+			new(v[3], v[4], v[5], v[6]), new(v[7], v[8], v[9]));
+	}
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundGetWorldMatrix(nint context, WireHandle* handle, WireMatrix* result, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, arena =>
+		{
+			var m = MockMatrix(BoundObject(*handle));
+			*result = new()
+			{
+				F_M00 = m.M00, F_M01 = m.M01, F_M02 = m.M02, F_M03 = m.M03,
+				F_M10 = m.M10, F_M11 = m.M11, F_M12 = m.M12, F_M13 = m.M13,
+				F_M20 = m.M20, F_M21 = m.M21, F_M22 = m.M22, F_M23 = m.M23,
+				F_M30 = m.M30, F_M31 = m.M31, F_M32 = m.M32, F_M33 = m.M33
+			};
+		});
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundGetWorldRotation(nint context, WireHandle* handle, WireRotation* result, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, arena =>
+		{
+			var q = MockRotation(BoundObject(*handle));
+			*result = new() { F_X = q.X, F_Y = q.Y, F_Z = q.Z, F_W = q.W };
+		});
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundSetWorldRotation(nint context, WireHandle* handle, WireRotation* value, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, arena =>
+		{
+			FakeObject node = BoundObject(*handle);
+			var desired = new Ursa.Quaternion(value->F_X, value->F_Y, value->F_Z, value->F_W);
+			var q = (Ursa.Quaternion.Inverse(MockRotation(MockParent(node))) * desired).Normalized;
+			float[] v = node.transform;
+			(v[3], v[4], v[5], v[6]) = (q.X, q.Y, q.Z, q.W);
+		});
+
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int BoundGetWorldPosition(nint context, WireHandle* handle, WireVector* result, BindingOutcome* outcome) => BoundCall(context, outcome, arena =>
 	{
-		float[] v = BoundObject(*handle).transform;
-		*result = new() { F_X = v[0], F_Y = v[1], F_Z = v[2] };
+		var m = MockMatrix(BoundObject(*handle));
+		*result = new() { F_X = m.M03, F_Y = m.M13, F_Z = m.M23 };
 	});
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int BoundSetWorldPosition(nint context, WireHandle* handle, WireVector* value, BindingOutcome* outcome) => BoundCall(context, outcome, arena =>
 	{
-		float[] v = BoundObject(*handle).transform;
-		v[0] = value->F_X; v[1] = value->F_Y; v[2] = value->F_Z;
+		FakeObject node = BoundObject(*handle);
+		var p = MockMatrix(MockParent(node)).Inverse.MultiplyPoint3x4(new(value->F_X, value->F_Y, value->F_Z));
+		float[] v = node.transform;
+		(v[0], v[1], v[2]) = (p.X, p.Y, p.Z);
 	});
 
 	private static FakeComponent BoundCamera(WireHandle handle)

@@ -20,6 +20,6 @@ inline constexpr std::array<Module, 5> modules{{
 	{0x00ca56bfaa9bff2cull, "Import", "2e814cf85b9b3aa4d4e0d655031c2d97378d3a9eb6137fc1367e66db5f854d37", 24, false, true},
 	{0xc63346392600d9f5ull, "ManagedHost", "e4c65bab63fdd0a92b43390a28c5b3bd3d2a16f3e46c761f6b6273f37cb5304e", 37, true, false},
 	{0x1a11e6863935fee2ull, "Rendering", "4ea661d2bfddf6bc2636c6bf84ab9930a837440385c7610793dd6c45c1068693", 19, true, false},
-	{0xa39a879758119310ull, "Runtime", "a98b0fb0191003650c10f1c0f7c1a84492ca691f981f722b6d60656595c6321e", 148, true, false},
+	{0xa39a879758119310ull, "Runtime", "a41c527033dd29db0fbe3117cab5e5b5cdd947e8931428b778e97f078aa60b66", 155, true, false},
 }};
 } // namespace Ursa::Scripting::Bindings::Manifest

@@ -99,6 +99,10 @@ public:
 
 	Result<Mat4> WorldTransform() const;
 
+	Result<Quat> WorldRotation() const;
+
+	Result<void> SetWorldRotation(Quat value);
+
 	Result<void> SetActive(bool value);
 
 	Result<bool> ActiveSelf() const;
@@ -173,6 +177,8 @@ private:
 
 	Result<void> SetParentInternal(GameObject* newParent);
 
+	void InvalidateWorldTransform();
+
 	void DestroyDetachedTree();
 
 	Result<void> RequireDetached(const char* operation) const;
@@ -185,6 +191,10 @@ private:
 	Vector<Ptr> children;
 	Vector<std::unique_ptr<Component>> components;
 	LocalTransform localTransform;
+	mutable Mat4 cachedWorldTransform;
+	mutable Quat cachedWorldRotation;
+	mutable bool worldTransformDirty = true;
+	mutable bool worldRotationDirty = true;
 	bool activeSelf = true;
 	UInt32 layer = 0;
 	bool isStatic = false;

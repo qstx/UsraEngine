@@ -310,14 +310,14 @@ void CheckGameObjectBindings(Ursa::Scripting::ManagedSceneApi& sceneApi, Ursa::S
 		Expect(bool(result), "Typed native Component creation failed");
 	}
 	{
-		B::Wire::Value_Ursa_CameraProjection projection{0.9f, 0.25f, 500};
+		B::Wire::Value_Ursa_CameraProjection projection{0.9f, 0.25f, 500, 0, 5.0f};
 		B::CallbackResult<void> result;
 		result.status =
 		    table.NativeRuntimeBindings_SetCameraProjection(context, &component, &projection, &result.outcome);
 		Expect(bool(result), "Typed Camera projection failed");
 	}
 	{
-		B::Wire::Value_Ursa_CameraProjection invalid{180, 0, 1};
+		B::Wire::Value_Ursa_CameraProjection invalid{180, 0, 1, 0, 5.0f};
 		B::CallbackResult<void> result;
 		result.status = table.NativeRuntimeBindings_SetCameraProjection(context, &component, &invalid, &result.outcome);
 		Expect(!result, "Camera projection silently reinterpreted degrees or invalid near plane");
@@ -325,7 +325,8 @@ void CheckGameObjectBindings(Ursa::Scripting::ManagedSceneApi& sceneApi, Ursa::S
 		saved.status =
 		    table.NativeRuntimeBindings_GetCameraProjection(context, &component, &saved.value, &saved.outcome);
 		Expect(bool(saved) && saved.value.F_VerticalFovRadians == 0.9f && saved.value.F_NearPlane == 0.25f &&
-		           saved.value.F_FarPlane == 500,
+		           saved.value.F_FarPlane == 500 && !saved.value.F_Orthographic &&
+		           saved.value.F_OrthographicSize == 5.0f,
 		       "Invalid typed Camera projection changed saved values");
 	}
 	{

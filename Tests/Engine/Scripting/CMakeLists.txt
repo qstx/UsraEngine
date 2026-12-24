@@ -6,6 +6,7 @@ add_test(NAME UrsaManagedHandleTests COMMAND UrsaManagedHandleTests)
 ursa_add_test_executable(UrsaBindingSnapshotTests BindingSnapshotTests.cpp)
 target_link_libraries(UrsaBindingSnapshotTests PRIVATE Ursa::Engine)
 add_test(NAME UrsaBindingSnapshotTests COMMAND UrsaBindingSnapshotTests)
+ursa_require_test_content(UrsaBindingSnapshotTests UrsaBindingSnapshotTests)
 
 ursa_add_test_executable(UrsaRenderingBindingsTests RenderingBindingsTests.cpp)
 target_link_libraries(UrsaRenderingBindingsTests PRIVATE UrsaTestFixtures)

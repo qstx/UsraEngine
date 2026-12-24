@@ -6,8 +6,16 @@ namespace Ursa;
 [Ursa.Bindings.WireValue]
 public enum PrimitiveType { Cube }
 
-public sealed class GameObject
+public sealed class GameObject : IEquatable<GameObject>
 {
+	public InstanceId GetInstanceID() => new(handle);
+
+	public bool Equals(GameObject? other) => other is not null && GetInstanceID() == other.GetInstanceID();
+	public override bool Equals(object? obj) => obj is GameObject other && Equals(other);
+	public override int GetHashCode() => GetInstanceID().GetHashCode();
+	public static bool operator ==(GameObject? a, GameObject? b) => a is null ? b is null : a.Equals(b);
+	public static bool operator !=(GameObject? a, GameObject? b) => !(a == b);
+
 	private readonly NativeHandle handle;
 	private Transform? transform;
 
@@ -42,19 +50,26 @@ public sealed class GameObject
 		}
 	}
 
-	public bool ActiveInHierarchy
+	public bool ActiveInHierarchy => NativeRuntimeBindings.GetActiveInHierarchy(handle);
+
+	public string Tag
 	{
-		get
-		{
-			for (GameObject? current = this; current != null; current = current.Parent)
-			{
-				if (!current.ActiveSelf)
-				{
-					return false;
-				}
-			}
-			return true;
-		}
+		get => NativeRuntimeBindings.GetTag(handle);
+		set => NativeRuntimeBindings.SetTag(handle, value ?? throw new ArgumentNullException(nameof(value)));
+	}
+
+	public bool CompareTag(string tag) => string.Equals(Tag, tag, StringComparison.Ordinal);
+
+	/// <summary>Find an active object by exact name in the current scene.</summary>
+	public static GameObject? Find(string name) => FindActive(name, false);
+
+	public static GameObject? FindWithTag(string tag) => FindActive(tag, true);
+
+	private static GameObject? FindActive(string query, bool byTag)
+	{
+		ArgumentNullException.ThrowIfNull(query);
+		NativeHandle found = NativeRuntimeBindings.FindActiveGameObject(query, byTag);
+		return found.sessionId == 0 ? null : FromHandle(found);
 	}
 
 	public GameObject? Parent
@@ -68,6 +83,7 @@ public sealed class GameObject
 	}
 
 	public void Destroy() => EngineApi.DestroyGameObject(handle);
+
 	public GameObject[] GetChildren()
 	{
 		NativeHandle[] children = NativeRuntimeBindings.GetChildren(handle);
@@ -75,17 +91,62 @@ public sealed class GameObject
 		for (int index = 0; index < children.Length; ++index) result[index] = FromHandle(children[index]);
 		return result;
 	}
-	public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component
+
+	public bool TryGetComponent<T>([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? component) where T : Component
+	{
+		component = GetComponent<T>();
+		return component != null;
+	}
+
+	public T? GetComponentInChildren<T>(bool includeInactive = false) where T : Component =>
+		FirstComponent<T>(SelfAndDescendants(includeInactive));
+
+	public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component =>
+		CollectComponents<T>(SelfAndDescendants(includeInactive));
+
+	public T? GetComponentInParent<T>(bool includeInactive = false) where T : Component =>
+		FirstComponent<T>(SelfAndAncestors(includeInactive));
+
+	public T[] GetComponentsInParent<T>(bool includeInactive = false) where T : Component =>
+		CollectComponents<T>(SelfAndAncestors(includeInactive));
+
+	private static T? FirstComponent<T>(IEnumerable<GameObject> nodes) where T : Component
+	{
+		foreach (GameObject node in nodes)
+			if (node.TryGetComponent<T>(out var component)) return component;
+		return null;
+	}
+
+	private static T[] CollectComponents<T>(IEnumerable<GameObject> nodes) where T : Component
 	{
 		var found = new List<T>();
-		void Visit(GameObject node)
-		{
-			if (!includeInactive && !node.ActiveInHierarchy) return;
-			found.AddRange(node.GetComponents<T>());
-			foreach (GameObject child in node.GetChildren()) Visit(child);
-		}
-		Visit(this);
+		foreach (GameObject node in nodes) found.AddRange(node.GetComponents<T>());
 		return found.ToArray();
+	}
+
+	// Always search the caller. Once an ancestor is inactive the whole subtree is inactive.
+	private IEnumerable<GameObject> SelfAndDescendants(bool includeInactive)
+	{
+		yield return this;
+		if (!includeInactive && !ActiveInHierarchy) yield break;
+		var pending = new Stack<GameObject>();
+		GameObject node = this;
+		while (true)
+		{
+			GameObject[] children = node.GetChildren();
+			for (int i = children.Length - 1; i >= 0; --i)
+				if (includeInactive || children[i].ActiveSelf) pending.Push(children[i]);
+			if (pending.Count == 0) yield break;
+			node = pending.Pop();
+			yield return node;
+		}
+	}
+
+	private IEnumerable<GameObject> SelfAndAncestors(bool includeInactive)
+	{
+		yield return this;
+		for (GameObject? node = Parent; node != null; node = node.Parent)
+			if (includeInactive || node.ActiveInHierarchy) yield return node;
 	}
 
 	public Transform Transform => transform ??= new Transform(handle);

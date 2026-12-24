@@ -508,6 +508,8 @@ void TestDeferredChanges()
 	Ursa::Scene scene;
 	const auto parent = Take(scene.CreateGameObject());
 	const auto child = Take(scene.CreateGameObject(parent));
+	done(child->SetTag("Target"));
+	Expect(scene.FindActiveGameObject("Target", true) == child, "Child tag did not resolve");
 	const auto other = Take(scene.CreateGameObject());
 	int childUpdates = 0;
 	int childRemovals = 0;
@@ -525,8 +527,9 @@ void TestDeferredChanges()
 		const auto newId = Take(scene.AddComponent<ActionComponent>(other));
 		(void)newId;
 		scene.FindComponent<ActionComponent>(other);
-		const auto created = Take(scene.CreateGameObject(other));
+		const auto created = Take(scene.CreateGameObject("Spawned", other));
 		Expect(scene.Contains(created), "Created node handle is unavailable");
+		Expect(!scene.FindActiveGameObject("Spawned", false), "Lookup exposed a pending creation");
 		auto added = scene.AddComponent<ActionComponent>(created);
 		Expect(static_cast<bool>(added), "Could not add a component to a pending node");
 		done(scene.RemoveComponent(self.Id()));
@@ -535,12 +538,14 @@ void TestDeferredChanges()
 		Expect(!scene.DestroyGameObject(parent), "Repeated GameObject deletion was accepted");
 		Expect(!scene.Contains(parent), "Deleted node was not invalidated immediately");
 		Expect(!scene.ContainsComponent(childId), "Child component remained callable after parent deletion");
+		Expect(!scene.FindActiveGameObject("Target", true), "Lookup exposed a pending subtree deletion");
 		return Ursa::Result<void>{};
 	};
 	// The parent component executes before the child even though it was attached later.
 	scene.BeginFrame();
 	done(scene.Update({}));
 	Expect(childUpdates == 0, "Deleted child still updated in the same phase");
+	Expect(scene.FindActiveGameObject("Spawned", false) != nullptr, "Lookup missed a committed creation");
 	Expect(childRemovals == 1, "Deleted child was not cleaned once");
 	Expect(!scene.ContainsComponent(actor), "Self-removing component remains valid");
 	Expect(scene.FindComponents<ActionComponent>(other).size() == 1, "Deferred component was not committed");

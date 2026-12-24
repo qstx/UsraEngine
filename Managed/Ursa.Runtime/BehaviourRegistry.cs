@@ -178,9 +178,10 @@ internal static class BehaviourRegistry
 
 	internal static Behaviour FindByNativeHandle(NativeHandle handle, Type expectedType)
 	{
-		foreach (Behaviour behaviour in instances.Values)
+		foreach ((ulong token, Behaviour behaviour) in instances)
 		{
-			if (instanceSessions[TokenFor(behaviour)] == currentSession && expectedType.IsInstanceOfType(behaviour) && SameHandle(behaviour.NativeHandle, handle))
+			if (instanceSessions[token] == currentSession && expectedType.IsInstanceOfType(behaviour) &&
+				behaviour.GetInstanceID() == new InstanceId(handle))
 			{
 				return behaviour;
 			}
@@ -220,11 +221,5 @@ internal static class BehaviourRegistry
 	{
 		Behaviour behaviour = RequireInstance(token);
 		ScriptFieldSchema.Deserialize(behaviour, payload);
-	}
-
-	private static bool SameHandle(NativeHandle left, NativeHandle right)
-	{
-		return left.sessionId == right.sessionId && left.index == right.index &&
-		       left.generation == right.generation && left.kind == right.kind;
 	}
 }

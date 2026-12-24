@@ -65,6 +65,48 @@ void TestIdentityHierarchyAndTransform()
 	ExpectNear(child->WorldTransform().value.At(0, 3), 1.0f);
 }
 
+void TestWorldCacheInvalidation()
+{
+	auto root = Ursa::GameObject::Create("Root");
+	auto middle = Ursa::GameObject::Create("Middle");
+	auto leaf = Ursa::GameObject::Create("Leaf");
+	Expect(middle->SetParent(root) && leaf->SetParent(middle), "Could not create transform chain");
+	Ursa::LocalTransform local;
+	local.position = {0, 0, 1};
+	local.rotation = Ursa::Quat::FromAxisAngle({1, 0, 0}, 1.570796327f);
+	Expect(static_cast<bool>(leaf->SetLocalTransform(local)), "Could not set leaf transform");
+	ExpectNear(leaf->WorldTransform().value.At(2, 3), 1);
+	ExpectNear(leaf->WorldRotation().value.x, 0.70710678f);
+
+	Ursa::LocalTransform ancestor;
+	ancestor.position = {10, 20, 30};
+	ancestor.rotation = Ursa::Quat::FromAxisAngle({0, 1, 0}, 1.570796327f);
+	ancestor.scale = {2, 0, 4};
+	Expect(static_cast<bool>(root->SetLocalTransform(ancestor)), "Could not update cached ancestor");
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		const auto world = leaf->WorldTransform().value;
+		ExpectNear(world.At(0, 3), 14);
+		ExpectNear(world.At(2, 3), 30);
+		const auto rotation = leaf->WorldRotation().value;
+		ExpectNear(rotation.x, 0.5f);
+		ExpectNear(rotation.y, 0.5f);
+		ExpectNear(rotation.z, -0.5f);
+		ExpectNear(rotation.w, 0.5f);
+	}
+	Expect(static_cast<bool>(leaf->SetWorldRotation({})), "World rotation should not need an invertible scale");
+	ExpectNear(leaf->GetLocalTransform().value.rotation.y, -0.70710678f);
+	ExpectNear(leaf->WorldRotation().value.w, 1);
+	ExpectNear(leaf->WorldTransform().value.At(0, 3), 14);
+
+	Expect(static_cast<bool>(middle->SetParent({})), "Could not detach warmed subtree");
+	ExpectNear(leaf->WorldTransform().value.At(0, 3), 0);
+	ExpectNear(leaf->WorldRotation().value.y, -0.70710678f);
+	Expect(static_cast<bool>(middle->Destroy()), "Could not destroy cached subtree");
+	Expect(!leaf->WorldTransform() && !leaf->WorldRotation() && !leaf->SetWorldRotation({}),
+	       "Destroyed node exposed a cached transform");
+}
+
 void TestDetachedComponentsAndInvalidation()
 {
 	auto root = Ursa::GameObject::Create("Component owner");
@@ -102,6 +144,7 @@ int main()
 	try
 	{
 		TestIdentityHierarchyAndTransform();
+		TestWorldCacheInvalidation();
 		TestDetachedComponentsAndInvalidation();
 		return 0;
 	}

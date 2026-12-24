@@ -78,6 +78,40 @@ Result<void> RuntimeServices::SetName(BindingCall& call, const Handle& handle, c
 	return TakeBindingResult(api.Resolve(ReadManagedHandle(handle)))->SetName(ReadString(name));
 }
 
+Result<Utf8View> RuntimeServices::GetTag(BindingCall& call, const Handle& handle)
+{
+	auto& api = SceneApi(call);
+	const auto object = TakeBindingResult(api.Resolve(ReadManagedHandle(handle)));
+	return Result<Utf8View>::Success(call.arena.StringValue(TakeBindingResult(object->Tag())));
+}
+
+Result<void> RuntimeServices::SetTag(BindingCall& call, const Handle& handle, const Utf8View& tag)
+{
+	if (tag.length > 256)
+	{
+		return Result<void>::Failure("GameObject tag exceeds 256 UTF-8 bytes");
+	}
+	auto& api = SceneApi(call);
+	api.RequireSceneMutation();
+	return TakeBindingResult(api.Resolve(ReadManagedHandle(handle)))->SetTag(ReadString(tag));
+}
+
+Result<RuntimeServices::Handle> RuntimeServices::FindActiveGameObject(BindingCall& call, const Utf8View& query,
+                                                                      bool byTag)
+{
+	auto& api = SceneApi(call);
+	api.RequireGameExecution();
+	const auto found = api.scene.FindActiveGameObject(ReadString(query), byTag);
+	return Result<Handle>::Success(found ? WriteManagedHandle<Handle>(TakeBindingResult(api.Register(found)))
+	                                     : Handle{});
+}
+
+Result<bool> RuntimeServices::GetActiveInHierarchy(BindingCall& call, const Handle& handle)
+{
+	auto& api = SceneApi(call);
+	return TakeBindingResult(api.Resolve(ReadManagedHandle(handle)))->ActiveInHierarchy();
+}
+
 Result<bool> RuntimeServices::GetActive(BindingCall& call, const Handle& handle)
 {
 	auto& api = SceneApi(call);

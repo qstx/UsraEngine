@@ -20,6 +20,8 @@ struct RuntimeServices
 
 	using Handle = Wire::Value_Ursa_NativeHandle;
 	using LocalValue = Wire::Value_Ursa_LocalTransformValue;
+	using MatrixValue = Wire::Value_Ursa_Matrix4x4;
+	using RotationValue = Wire::Value_Ursa_Quaternion;
 	using VectorValue = Wire::Value_Ursa_Vector3;
 	using Projection = Wire::Value_Ursa_CameraProjection;
 	using CameraSettingsValue = Wire::Value_Ursa_CameraRenderingSettings;
@@ -29,6 +31,13 @@ struct RuntimeServices
 	static Result<Handle> CreateGameObject(BindingCall& call, const Utf8View& name);
 	static Result<Utf8View> GetName(BindingCall& call, const Handle& handle);
 	static Result<void> SetName(BindingCall& call, const Handle& handle, const Utf8View& name);
+	static Result<Utf8View> GetTag(BindingCall& call, const Handle& handle);
+	static Result<void> SetTag(BindingCall& call, const Handle& handle, const Utf8View& tag);
+	static Result<bool> GetActiveInHierarchy(BindingCall& call, const Handle& handle);
+	static Result<Handle> FindActiveGameObject(BindingCall& call, const Utf8View& query, bool byTag);
+	static Result<MatrixValue> GetWorldMatrix(BindingCall& call, const Handle& handle);
+	static Result<RotationValue> GetWorldRotation(BindingCall& call, const Handle& handle);
+	static Result<void> SetWorldRotation(BindingCall& call, const Handle& handle, const RotationValue& rotation);
 	static Result<bool> GetActive(BindingCall& call, const Handle& handle);
 	static Result<void> SetActive(BindingCall& call, const Handle& handle, bool active);
 	static Result<Handle> GetParent(BindingCall& call, const Handle& handle);

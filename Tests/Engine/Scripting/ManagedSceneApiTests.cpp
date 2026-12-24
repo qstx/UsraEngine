@@ -272,6 +272,21 @@ void Run()
 	const auto renamedView = StringView(renamed);
 	Complete(InvokeVoid(R::NativeRuntimeBindings_SetName, api, &child, &renamedView));
 	Expect(Text(Invoke<B::Utf8View>(R::NativeRuntimeBindings_GetName, api, &child)) == renamed, "UTF-8 name changed");
+	const String targetTag = "目标";
+	const auto tagView = StringView(targetTag);
+	Complete(InvokeVoid(R::NativeRuntimeBindings_SetTag, api, &child, &tagView));
+	Expect(Text(Invoke<B::Utf8View>(R::NativeRuntimeBindings_GetTag, api, &child)) == targetTag, "UTF-8 tag changed");
+	Expect(
+	    Same(child, Value(Invoke<Handle>(R::NativeRuntimeBindings_FindActiveGameObject, api, &tagView, UInt32{1}))) &&
+	        Same(child,
+	             Value(Invoke<Handle>(R::NativeRuntimeBindings_FindActiveGameObject, api, &renamedView, UInt32{0}))),
+	    "Scene lookup lost object identity");
+	Complete(InvokeVoid(R::NativeRuntimeBindings_SetActive, api, &parent, UInt32{0}));
+	Expect(
+	    !Value(Invoke<UInt32>(R::NativeRuntimeBindings_GetActiveInHierarchy, api, &child)) &&
+	        !Value(Invoke<Handle>(R::NativeRuntimeBindings_FindActiveGameObject, api, &tagView, UInt32{1})).F_sessionId,
+	    "An inactive parent did not exclude its child from lookup");
+	Complete(InvokeVoid(R::NativeRuntimeBindings_SetActive, api, &parent, UInt32{1}));
 	const auto persistentId =
 	    Text(Invoke<B::Utf8View>(R::NativeRuntimeBindings_GetGameObjectPersistentId, api, &child));
 	const auto persistentView = StringView(persistentId);
@@ -292,6 +307,17 @@ void Run()
 	Complete(InvokeVoid(R::NativeRuntimeBindings_SetLocalTransform, api, &parent, &parentTransform));
 	const auto world = Value(Invoke<W::Value_Ursa_Vector3>(R::NativeRuntimeBindings_GetWorldPosition, api, &child));
 	Expect(world.F_X == 12 && world.F_Y == 6 && world.F_Z == 12, "World position lost the parent transform");
+	const auto matrix = Value(Invoke<W::Value_Ursa_Matrix4x4>(R::NativeRuntimeBindings_GetWorldMatrix, api, &child));
+	Expect(matrix.F_M03 == 12 && matrix.F_M13 == 6 && matrix.F_M23 == 12 && std::abs(matrix.F_M10 - 6.0f) < 0.0001f &&
+	           std::abs(matrix.F_M01 + 6.0f) < 0.0001f,
+	       "World matrix binding lost TRS order or transposed the columns");
+	const auto rotation =
+	    Value(Invoke<W::Value_Ursa_Quaternion>(R::NativeRuntimeBindings_GetWorldRotation, api, &child));
+	Expect(std::abs(rotation.F_Z - 0.70710678f) < 0.0001f, "World rotation was affected by scale");
+	const W::Value_Ursa_Quaternion identityRotation{0, 0, 0, 1};
+	Complete(InvokeVoid(R::NativeRuntimeBindings_SetWorldRotation, api, &child, &identityRotation));
+	const auto rotated = Value(Invoke<W::Value_Ursa_Matrix4x4>(R::NativeRuntimeBindings_GetWorldMatrix, api, &child));
+	Expect(rotated.F_M00 == 4 && rotated.F_M11 == 9 && rotated.F_M03 == 12, "Rotation write left a stale matrix");
 	const W::Value_Ursa_Vector3 desired{20, 15, 24};
 	Complete(InvokeVoid(R::NativeRuntimeBindings_SetWorldPosition, api, &child, &desired));
 	transform = Value(Invoke<Transform>(R::NativeRuntimeBindings_GetLocalTransform, api, &child));
@@ -300,6 +326,8 @@ void Run()
 	const auto disposable = Create(api, "Disposable");
 	Complete(InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable));
 	Expect(!Invoke<W::Value_Ursa_Vector3>(R::NativeRuntimeBindings_GetWorldPosition, api, &disposable) &&
+	           !Invoke<W::Value_Ursa_Matrix4x4>(R::NativeRuntimeBindings_GetWorldMatrix, api, &disposable) &&
+	           !Invoke<W::Value_Ursa_Quaternion>(R::NativeRuntimeBindings_GetWorldRotation, api, &disposable) &&
 	           !InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable),
 	       "Destroyed GameObject remained usable");
 	Complete(InvokeVoid(R::NativeRuntimeBindings_SetActive, api, &child, UInt32{0}));

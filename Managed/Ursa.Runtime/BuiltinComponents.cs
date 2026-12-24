@@ -3,6 +3,26 @@ namespace Ursa;
 [NativeComponentType("ursa.Camera")]
 public sealed class CameraComponent : Component
 {
+	// The native view matrix looks down local -Z, unlike gameplay's +Z.
+	public Vector3 ViewDirection => Transform.TransformVector(Vector3.Back).Normalized;
+
+	public void LookAt(Vector3 target) => LookAt(target, Vector3.Up);
+
+	public void LookAt(Vector3 target, Vector3 worldUp)
+	{
+		Vector3 back = Transform.Position - target;
+		if (back == Vector3.Zero) return;
+		// A scaled parent changes the viewing ray as well as the camera position.
+		if (Transform.Parent is Transform parent)
+		{
+			Matrix4x4 inverse = parent.WorldToLocalMatrix;
+			back = inverse.MultiplyVector(back);
+			worldUp = inverse.MultiplyVector(worldUp);
+		}
+		if (Transform.LocalScale.Z < 0) back = -back;
+		Transform.LocalRotation = Quaternion.LookRotation(back, worldUp);
+	}
+
 	public CameraRenderingSettings RenderingSettings
 	{
 		get => NativeRuntimeBindings.GetCameraRenderingSettings(NativeHandle);

@@ -57,6 +57,8 @@ public:
 
 	Vector<GameObject::Ptr> RootGameObjects() const;
 
+	GameObject::Ptr FindActiveGameObject(const String& query, bool byTag) const;
+
 	Result<void> AssignGameObjectId(const GameObject::Ptr& object, ResourceId id);
 
 	Result<ResourceId> PersistentId(const GameObject::Ptr& object) const;

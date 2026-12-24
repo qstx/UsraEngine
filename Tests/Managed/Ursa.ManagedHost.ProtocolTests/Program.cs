@@ -14,6 +14,7 @@ internal static unsafe partial class Program
 {
 	private sealed class FakeObject
 	{
+		internal string tag = "Untagged";
 		internal string name = string.Empty;
 		internal string persistentId = string.Empty;
 		internal bool active = true;
@@ -877,6 +878,9 @@ internal static unsafe partial class Program
 		AssetFileSystem.WriteAllBytes("user:test.bin", new byte[] { 1, 3, 5, 7 });
 		Expect(AssetFileSystem.ReadAllBytes("user:test.bin").AsSpan().SequenceEqual(new byte[] { 1, 3, 5, 7 }),
 		       "Managed VFS wrapper did not round-trip file bytes");
+		TestRuntimeIdentity();
+		TestRuntimeTransform();
+		TestRuntimeQueries();
 		return 0;
 	}
 

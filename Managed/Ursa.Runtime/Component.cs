@@ -3,8 +3,18 @@ using System.Reflection;
 
 namespace Ursa;
 
-public abstract class Component
+public abstract class Component : IEquatable<Component>
 {
+	public InstanceId GetInstanceID() => new(RequireNativeHandle());
+
+	public bool Equals(Component? other) => ReferenceEquals(this, other) ||
+		(nativeBound && other is { nativeBound: true } && new InstanceId(handle) == new InstanceId(other.handle));
+	public override bool Equals(object? obj) => obj is Component other && Equals(other);
+	public override int GetHashCode() => nativeBound
+		? new InstanceId(handle).GetHashCode() : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+	public static bool operator ==(Component? a, Component? b) => a is null ? b is null : a.Equals(b);
+	public static bool operator !=(Component? a, Component? b) => !(a == b);
+
 	[ThreadStatic] internal static Func<NativeHandle, Type, Component?>? EditorFactory;
 	private GameObject? gameObject;
 	private NativeHandle handle;
@@ -23,6 +33,19 @@ public abstract class Component
 	public GameObject GameObject => gameObject ?? throw new InvalidOperationException("Component is not attached.");
 
 	public Transform Transform => GameObject.Transform;
+
+	public T? GetComponent<T>() where T : Component => GameObject.GetComponent<T>();
+	public T[] GetComponents<T>() where T : Component => GameObject.GetComponents<T>();
+	public bool TryGetComponent<T>([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? component) where T : Component =>
+		GameObject.TryGetComponent(out component);
+	public T? GetComponentInChildren<T>(bool includeInactive = false) where T : Component =>
+		GameObject.GetComponentInChildren<T>(includeInactive);
+	public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component =>
+		GameObject.GetComponentsInChildren<T>(includeInactive);
+	public T? GetComponentInParent<T>(bool includeInactive = false) where T : Component =>
+		GameObject.GetComponentInParent<T>(includeInactive);
+	public T[] GetComponentsInParent<T>(bool includeInactive = false) where T : Component =>
+		GameObject.GetComponentsInParent<T>(includeInactive);
 
 	public bool Enabled
 	{
@@ -45,7 +68,7 @@ public abstract class Component
 
 	internal void Attach(GameObject owner)
 	{
-		if (gameObject != null && !ReferenceEquals(gameObject, owner))
+		if (gameObject != null && gameObject != owner)
 		{
 			throw new InvalidOperationException("A component cannot be attached to two GameObjects.");
 		}
@@ -124,6 +147,10 @@ public abstract class Component
 
 	internal void AttachNative(GameObject owner, NativeHandle componentHandle)
 	{
+		if (componentHandle.kind != 2 || componentHandle.sessionId == 0 || componentHandle.reserved != 0)
+			throw new InvalidOperationException("The native handle is not a valid Component handle.");
+		if (nativeBound && new InstanceId(handle) != new InstanceId(componentHandle))
+			throw new InvalidOperationException("A Component cannot change its native identity.");
 		Attach(owner);
 		handle = componentHandle;
 		nativeBound = true;

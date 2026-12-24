@@ -486,6 +486,23 @@ Vector<GameObject::Ptr> Scene::RootGameObjects() const
 	return roots;
 }
 
+GameObject::Ptr Scene::FindActiveGameObject(const String& query, bool byTag) const
+{
+	for (const ObjectSlot& slot : objects)
+	{
+		GameObject* object = slot.object;
+		if (!object || !slot.alive || slot.pendingCreate || slot.pendingDestroy || !object->alive)
+		{
+			continue;
+		}
+		if ((byTag ? object->tag : object->name) == query && IsGameObjectActive(object))
+		{
+			return object->shared_from_this();
+		}
+	}
+	return {};
+}
+
 Result<void> Scene::AssignGameObjectId(const GameObject::Ptr& object, ResourceId id)
 {
 	if (!Contains(object) || !id)
@@ -1538,6 +1555,7 @@ void Scene::DestroySubtree(ObjectHandle node)
 	for (const GameObject::Ptr& child : children)
 	{
 		child->parent = nullptr;
+		child->InvalidateWorldTransform();
 		const ObjectHandle childHandle = HandleOf(child.get());
 		if (childHandle)
 		{

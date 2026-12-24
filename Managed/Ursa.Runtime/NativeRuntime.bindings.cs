@@ -21,6 +21,20 @@ internal static partial class NativeRuntimeBindings
 	internal static partial string GetName([HandleKind(1)] NativeHandle handle);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetName")]
 	internal static partial void SetName([HandleKind(1)] NativeHandle handle, string name);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetTag")]
+	internal static partial string GetTag([HandleKind(1)] NativeHandle handle);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetTag")]
+	internal static partial void SetTag([HandleKind(1)] NativeHandle handle, string tag);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetActiveInHierarchy")]
+	internal static partial bool GetActiveInHierarchy([HandleKind(1)] NativeHandle handle);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::FindActiveGameObject")]
+	internal static partial NativeHandle FindActiveGameObject(string query, bool byTag);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetWorldMatrix")]
+	internal static partial Matrix4x4 GetWorldMatrix([HandleKind(1)] NativeHandle handle);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetWorldRotation")]
+	internal static partial Quaternion GetWorldRotation([HandleKind(1)] NativeHandle handle);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetWorldRotation")]
+	internal static partial void SetWorldRotation([HandleKind(1)] NativeHandle handle, Quaternion rotation);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetActive")]
 	internal static partial bool GetActive([HandleKind(1)] NativeHandle handle);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetActive")]
