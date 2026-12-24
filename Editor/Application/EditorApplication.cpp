@@ -7478,6 +7478,8 @@ void EditorApplication::FinishAssetJobs()
 	if (assetScanJob.valid() && assetScanJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
 	{
 		auto signature = assetScanJob.get();
+		// A slow scan must leave an idle interval for script discovery and IDE generation.
+		nextAssetScan = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 		if (signature && signature.value != observedAssetSources)
 		{
 			observedAssetSources = signature.value;
@@ -7517,10 +7519,10 @@ void EditorApplication::FinishAssetJobs()
 			                                       : Result<AssetImportReport>::Failure(project.error);
 		                            });
 	}
-	const auto now = std::chrono::steady_clock::now();
-	if (autoRefreshAssets && !assetImportJob.valid() && !assetScanJob.valid() && now >= nextAssetScan)
+	// Startup has just imported the project. Let Play and pending script jobs run before polling again.
+	if (autoRefreshAssets && !startupPlay && !ScriptWorkPending() && !assetImportJob.valid() && !assetScanJob.valid() &&
+	    std::chrono::steady_clock::now() >= nextAssetScan)
 	{
-		nextAssetScan = now + std::chrono::seconds(2);
 		VirtualFileSystem sources = workspace->Index().Filesystem();
 		assetScanJob =
 		    std::async(std::launch::async, [sources]() { return AssetImportPipeline::SourceFingerprint(sources); });

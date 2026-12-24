@@ -45,7 +45,30 @@ struct EditorPlayToolbarTest
 		editor.project = std::make_unique<EditorProject>();
 		Done(RegisterBuiltinComponents(editor.project->components));
 		std::filesystem::create_directories(root / "Assets");
-		editor.workspace = Take(ProjectWorkspace::Open(root));
+		std::filesystem::create_directories(root / "EngineAssets");
+		editor.workspace =
+		    Take(ProjectWorkspace::Open(root, {{engineResourceScheme, root / "EngineAssets", MountAccess::ReadOnly}}));
+		Done(editor.workspace->InitializeBuiltinAssets());
+		Expect(editor.workspace->BuiltinDatabase() != nullptr, "Missing builtin database for asset scan test");
+		editor.startupPlay = true;
+		editor.FinishAssetJobs();
+		Expect(!editor.assetScanJob.valid(), "Startup Play launched a competing asset scan");
+		editor.startupPlay = false;
+		editor.ideGenerationRequested = true;
+		editor.FinishAssetJobs();
+		Expect(!editor.assetScanJob.valid(), "A scan blocked pending IDE generation");
+		editor.ideGenerationRequested = false;
+		std::promise<Result<String>> completed;
+		editor.assetScanJob = completed.get_future();
+		completed.set_value(Result<String>::Success(editor.observedAssetSources));
+		const auto before = std::chrono::steady_clock::now();
+		editor.FinishAssetJobs();
+		Expect(!editor.assetScanJob.valid() && editor.nextAssetScan >= before + std::chrono::seconds(2),
+		       "An overdue scan restarted before the script jobs could run");
+		editor.nextAssetScan = {};
+		editor.FinishAssetJobs();
+		Expect(editor.assetScanJob.valid(), "Automatic refresh failed to resume");
+		editor.assetScanJob.get();
 		editor.documents = Take(EditorDocuments::Create(*editor.workspace));
 		const auto newScene = [&](const char* path)
 		{
