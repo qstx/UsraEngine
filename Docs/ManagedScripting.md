@@ -2,6 +2,8 @@
 
 本文说明引擎固定提供的 C# 宿主如何配置、构建，以及宿主启动失败时如何定位问题。
 
+玩法脚本的坐标约定、对象身份、组件查询和第三人称移动示例见 [Runtime 玩法基础](RuntimeGameplay.md)。
+
 导入会话中的 Mesh、Material 和 Texture2D CPU 候选 API、生命周期及无 GPU 验证见 [脚本资源导入扩展](ScriptedAssetImporters.md#import-cpu-资源-api)。候选 Texture2D 创建仅用于活动 Import 调用。
 
 ## 支持范围
