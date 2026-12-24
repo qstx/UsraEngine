@@ -43,7 +43,7 @@ Vector2 aim = input.MouseDelta;
 - 矩阵按列存储，使用列向量。`Matrix4x4.TRS(p, q, s)` 等价于 `T * R * S`。TransformPoint 包含平移、旋转和缩放，TransformVector 忽略平移，TransformDirection 仅组合层级旋转。父节点非均匀缩放时，这三者不可互换。
 - Parent 赋值沿用 GameObject 的规则，保留局部 TRS。仿射矩阵行列式绝对值不超过 `1e-6` 时与原生 InverseAffine 一样拒绝求逆。TryInverse 返回 false，Inverse 和逆向点、向量转换抛出 InvalidOperationException。方向转换无需矩阵求逆。
 - Transform.LookAt 让 +Z 朝向目标。原生相机以局部 −Z 观察场景，应使用 CameraComponent.LookAt 和 ViewDirection。相机父节点存在非均匀缩放时，先将视线转换到父节点空间。相机及其祖先应使用可逆变换。
-- Ray 自动归一化方向。Bounds 沿用 Mesh 的 Minimum、Maximum 和 Empty。射线从盒内出发时交距为 0，零方向射线和空盒均不命中。此处仅做几何计算，不查询场景碰撞体。
+- Ray 自动归一化方向。Bounds 沿用 Mesh 的 Minimum、Maximum 和 Empty。射线从盒内出发时交距为 0，零方向射线和空盒均不命中。此处仅做几何计算。查询场景碰撞体请使用 [Physics.Raycast](RuntimePhysics.md#physicsraycast)，它会跳过包含起点的形状。
 
 ## 场景对象身份与查询
 

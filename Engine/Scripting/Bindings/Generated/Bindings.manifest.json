@@ -4157,7 +4157,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "238de04f2f2b778fc64a0e0bb5b404d09404c98d182f1615eb3d6d1cfe09108a",
+      "Hash": "b1774edcd9a8faec30ff53843fbfbe55a982ff226db16216f66fb3cdd17ad7a2",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -6423,6 +6423,39 @@
               "Name": "component",
               "Type": "global::Ursa.NativeHandle",
               "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.Raycast",
+          "Direction": "NativeMethod",
+          "Return": "global::Ursa.RaycastHitValue",
+          "Parameters": [
+            {
+              "Name": "origin",
+              "Type": "global::Ursa.Vector3",
+              "HandleKind": 0,
+              "Session": false
+            },
+            {
+              "Name": "direction",
+              "Type": "global::Ursa.Vector3",
+              "HandleKind": 0,
+              "Session": false
+            },
+            {
+              "Name": "maxDistance",
+              "Type": "float",
+              "HandleKind": 0,
+              "Session": false
+            },
+            {
+              "Name": "layerMask",
+              "Type": "int",
+              "HandleKind": 0,
               "Session": false
             }
           ],

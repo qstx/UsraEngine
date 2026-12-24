@@ -22,8 +22,12 @@ public sealed class RigidbodyComponent : Component
 	}
 }
 
+public abstract class ColliderComponent : Component
+{
+}
+
 [NativeComponentType("ursa.BoxCollider")]
-public sealed class BoxColliderComponent : Component
+public sealed class BoxColliderComponent : ColliderComponent
 {
 	public Vector3 Size
 	{
@@ -33,7 +37,7 @@ public sealed class BoxColliderComponent : Component
 }
 
 [NativeComponentType("ursa.SphereCollider")]
-public sealed class SphereColliderComponent : Component
+public sealed class SphereColliderComponent : ColliderComponent
 {
 	public float Radius
 	{

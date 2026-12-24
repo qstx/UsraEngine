@@ -19,6 +19,18 @@ public sealed class PhysicsProbe : Behaviour
 		body = GameObject.AddComponent<RigidbodyComponent>();
 		body.Mass = 2;
 		body.UseGravity = false;
+		GameObject.Layer = 31;
+		var ray = new Ray(new Vector3(0, 4, 0), Vector3.Down * 2);
+		LayerMask groundOnly = LayerMask.FromLayer(ground.Layer);
+		if (!Physics.Raycast(ray, out var hit) || hit.GameObject != GameObject || hit.Collider != sphere ||
+			hit.Rigidbody != body || hit.Transform?.Position != Transform.Position ||
+			System.Math.Abs(hit.Distance - 1.75f) > 1e-4f || hit.Normal.Y < 0.999f ||
+			!Physics.Raycast(ray.Origin, ray.Direction, out hit, 4, groundOnly) || hit.Collider != box ||
+			hit.Rigidbody != null || hit.GameObject != ground || System.Math.Abs(hit.Point.Y) > 1e-4f ||
+			Physics.Raycast(ray, out hit, 4, LayerMask.None) || hit.Collider != null || hit.GameObject != null ||
+			hit.Distance != 0 || hit.Normal != Vector3.Zero || hit.Point != Vector3.Zero ||
+			Physics.Raycast(ray, 1) || !Physics.Raycast(ray.Origin, Vector3.Down, 2, LayerMask.FromLayer(31)))
+			throw new System.InvalidOperationException("Awake raycast identity, mask or miss result");
 		if (body.Mass == 2 && !body.UseGravity && sphere.Radius == 0.25f && box.Size.X == 12 &&
 			GameObject.GetComponent<RigidbodyComponent>() == body)
 			GameObject.Name = "Ready";
@@ -29,12 +41,20 @@ public sealed class PhysicsProbe : Behaviour
 		if (launched) return;
 		body.UseGravity = true;
 		body.LinearVelocity = new Vector3(1, 0, 0);
+		if (!Physics.Raycast(Vector3.Up * 4, Vector3.Down, out var hit, layerMask: LayerMask.FromLayer(31)) ||
+			hit.Rigidbody != body || hit.Rigidbody?.LinearVelocity != Vector3.Right || Transform.Position.Y != 2)
+			throw new System.InvalidOperationException("FixedUpdate query advanced physics or changed velocity");
 		launched = true;
 	}
 
 	public override void Update()
 	{
 		if (GameObject.Name == "Ready" && Transform.Position.X > 0 && body.LinearVelocity.Y < 0)
+		{
+			if (!Physics.Raycast(Transform.Position, Vector3.Down, out var hit) || hit.Collider is not BoxColliderComponent ||
+				System.Math.Abs(hit.Distance - Transform.Position.Y) > 1e-4f)
+				throw new System.InvalidOperationException("Post-step raycast missed the ground");
 			GameObject.Name = "Falling";
+		}
 	}
 }

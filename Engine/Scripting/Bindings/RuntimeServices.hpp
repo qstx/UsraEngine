@@ -55,6 +55,9 @@ struct RuntimeServices
 	static Result<Utf8View> GetComponentType(BindingCall& call, const Handle& component);
 	static Result<Handle> GetComponentOwner(BindingCall& call, const Handle& component);
 	template <class T> static T& PhysicsComponent(BindingCall& call, const Handle& component, bool write);
+	using RaycastHitValue = Wire::Value_Ursa_RaycastHitValue;
+	static Result<RaycastHitValue> Raycast(BindingCall& call, const VectorValue& origin, const VectorValue& direction,
+	                                       Float32 maxDistance, Int32 layerMask);
 	static Result<Float32> GetRigidbodyMass(BindingCall& call, const Handle& component);
 	static Result<void> SetRigidbodyMass(BindingCall& call, const Handle& component, Float32 value);
 	static Result<bool> GetRigidbodyUseGravity(BindingCall& call, const Handle& component);

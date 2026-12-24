@@ -174,6 +174,79 @@ void TestReconfiguration()
 	Expect(!scene.FixedUpdate(invalid), "Invalid physics step accepted");
 }
 
+void TestRaycast()
+{
+	Scene scene;
+	const Vec3 origin{0, 5, 0};
+	const Vec3 down{0, -3, 0};
+	Expect(!Take(scene.Raycast(origin, down)).collider, "Empty scene raycast");
+	auto* ground = Floor(scene);
+	const auto floorId = ground->Id();
+	auto parent = At(scene, {0, 2, 0});
+	auto ball = Take(scene.CreateGameObject("Target", parent));
+	auto* sphere = Take(ball->AddComponent<SphereColliderComponent>());
+	auto* body = Take(ball->AddComponent<RigidbodyComponent>());
+	Done(ball->SetLayer(2));
+	auto hit = Take(scene.Raycast(origin, down));
+	Expect(hit.collider == floorId && !hit.rigidbody && std::abs(hit.distance - 5) < 1.e-4f &&
+	           std::abs(hit.point.y) < 1.e-4f && hit.normal.y > 0.999f,
+	       "Default ray must skip layer 2 and hit the static floor");
+	hit = Take(scene.Raycast(origin, down, 2.5f, {LayerMask::allLayers}));
+	Expect(hit.collider == sphere->Id() && hit.rigidbody == body->Id() && std::abs(hit.distance - 2.5f) < 1.e-4f &&
+	           std::abs(hit.point.y - 2.5f) < 1.e-4f && hit.normal.y > 0.999f && Height(ball) == 2,
+	       "Endpoint, dynamic identity, normal or distance");
+	Done(ball->SetLayer(31));
+	Expect(Take(scene.Raycast(origin, down)).collider == sphere->Id() &&
+	           Take(scene.Raycast(origin, down, 5, LayerMask::FromLayer(0))).collider == floorId &&
+	           Take(scene.Raycast({0, 2, 0}, down)).collider == floorId,
+	       "Nearest after changing layers or ray from inside sphere");
+	Expect(!Take(scene.Raycast(origin, down, 2.49f)).collider && !Take(scene.Raycast(origin, {}, 10)).collider &&
+	           !Take(scene.Raycast(origin, down, 0)).collider && !Take(scene.Raycast(origin, down, NAN)).collider &&
+	           !Take(scene.Raycast(origin, down, 10, {})).collider &&
+	           !Take(scene.Raycast({NAN, 0, 0}, down)).collider && !Take(scene.Raycast({0, -0.5f, 0}, down)).collider,
+	       "Invalid or excluded ray hit");
+	const auto target = [&] { return Take(scene.Raycast(origin, down, 10, LayerMask::FromLayer(31))).collider; };
+	Done(parent->SetActive(false));
+	Expect(!target(), "Inactive ancestor hit");
+	Done(parent->SetActive(true));
+	Done(body->SetEnabled(false));
+	Expect(!target(), "Disabled body hit");
+	Done(body->SetEnabled(true));
+	Done(sphere->SetEnabled(false));
+	Expect(!target(), "Disabled sphere hit");
+	Done(sphere->SetEnabled(true));
+	Done(sphere->SetRadius(1));
+	Expect(std::abs(Take(scene.Raycast(origin, down)).distance - 2) < 1.e-4f, "Updated radius ignored");
+	auto pose = Take(ball->GetLocalTransform());
+	pose.scale = {1, 1, 2};
+	Done(ball->SetLocalTransform(pose));
+	Expect(std::abs(Take(scene.Raycast(origin, down)).distance - 1) < 1.e-4f, "Ray ignored maximum sphere scale");
+	pose.scale.x = 0;
+	Done(ball->SetLocalTransform(pose));
+	Expect(!target(), "Zero scale collider hit");
+	pose.scale = {1, 1, 1};
+	pose.position.x = 4;
+	Done(ball->SetLocalTransform(pose));
+	Expect(!target(), "Moved sphere still hit");
+	const auto old = sphere->Id();
+	Done(ball->Destroy());
+	Expect(!Take(scene.Raycast({4, 5, 0}, down, 10, LayerMask::FromLayer(31))).collider, "Destroyed sphere still hit");
+	auto* box = Take(At(scene, {0, 2, 0})->AddComponent<BoxColliderComponent>());
+	pose = {};
+	pose.position.y = 2;
+	pose.rotation = Quat::FromAxisAngle({0, 0, 1}, 0.78539816f);
+	pose.scale = {1, 4, 1};
+	Done(box->GetGameObject()->SetLocalTransform(pose));
+	hit = Take(scene.Raycast(origin, down));
+	Expect(hit.collider == box->Id() && hit.collider != old && !hit.rigidbody && !target() &&
+	           std::abs(hit.distance - (3 - std::sqrt(0.5f))) < 1.e-4f &&
+	           std::abs(hit.normal.x - std::sqrt(0.5f)) < 1.e-4f && std::abs(hit.normal.y - std::sqrt(0.5f)) < 1.e-4f,
+	       "Replaced collider, oriented box scale or world normal");
+	Scene next;
+	Done(scene.ReplaceGraph(next));
+	Expect(!Take(scene.Raycast(origin, down)).collider, "Ray hit previous scene");
+}
+
 void TestPrefab()
 {
 	VirtualFileSystem files;
@@ -212,6 +285,7 @@ int main()
 		TestLayerMask();
 		TestLifetime();
 		TestReconfiguration();
+		TestRaycast();
 		TestPrefab();
 		return 0;
 	}

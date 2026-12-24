@@ -26,7 +26,7 @@ void TestManagedPhysics(DotNetHost& host, const VirtualPath& content)
 	const auto height = Take(ball->GetLocalTransform()).position.y;
 	scene.Clear();
 	Done(host.CloseScriptSession(session));
-	Expect(observed, "C# FixedUpdate velocity did not reach the same step or Update missed the resulting pose");
+	Expect(observed, "C# Awake raycast, FixedUpdate velocity or post-step ground query failed");
 	Expect(std::abs(height - 0.25f) < 0.03f, "C# sphere did not land on the box at the configured radius");
 }
 } // namespace Ursa::Test

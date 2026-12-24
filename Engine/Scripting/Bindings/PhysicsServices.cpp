@@ -21,6 +21,34 @@ template <class T> T& RuntimeServices::PhysicsComponent(BindingCall& call, const
 	return *value;
 }
 
+Result<RuntimeServices::RaycastHitValue> RuntimeServices::Raycast(BindingCall& call, const VectorValue& origin,
+                                                                  const VectorValue& direction, Float32 maxDistance,
+                                                                  Int32 layerMask)
+{
+	auto& api = SceneApi(call);
+	api.RequireGameExecution();
+	const auto hit = TakeBindingResult(api.scene.Raycast(ReadVector3(origin), ReadVector3(direction), maxDistance,
+	                                                     LayerMask{static_cast<UInt32>(layerMask)}));
+	RaycastHitValue result{};
+	if (hit.collider)
+	{
+		auto* collider = api.scene.GetComponent(hit.collider);
+		const auto owner = collider->GetGameObject();
+		result.F_Owner = WriteManagedHandle<Handle>(TakeBindingResult(api.Register(owner)));
+		result.F_Collider = WriteManagedHandle<Handle>(TakeBindingResult(api.RegisterComponent(collider, owner)));
+		if (hit.rigidbody)
+		{
+			result.F_Rigidbody = WriteManagedHandle<Handle>(
+			    TakeBindingResult(api.RegisterComponent(api.scene.GetComponent(hit.rigidbody), owner)));
+		}
+		result.F_IsSphere = dynamic_cast<SphereColliderComponent*>(collider) != nullptr;
+		result.F_Point = WriteVector3<VectorValue>(hit.point);
+		result.F_Normal = WriteVector3<VectorValue>(hit.normal);
+		result.F_Distance = hit.distance;
+	}
+	return Result<RaycastHitValue>::Success(result);
+}
+
 Result<Float32> RuntimeServices::GetRigidbodyMass(BindingCall& call, const Handle& component)
 {
 	return Result<Float32>::Success(PhysicsComponent<RigidbodyComponent>(call, component, false).Mass());

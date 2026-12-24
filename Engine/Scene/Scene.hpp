@@ -5,6 +5,8 @@
 #include <Core/Result.hpp>
 #include <Scene/Component.hpp>
 #include <Scene/GameObject.hpp>
+#include <Scene/LayerMask.hpp>
+#include <Scene/RaycastHit.hpp>
 #include <Scene/RenderingComponents.hpp>
 #include <Serialization/ResourceId.hpp>
 #include <cstddef>
@@ -18,6 +20,7 @@
 namespace Ursa
 {
 class PhysicsWorld;
+class ColliderComponent;
 
 class Scene final : public Serializable
 {
@@ -192,6 +195,10 @@ public:
 
 	Result<void> FixedUpdate(const FrameContext& context);
 
+	Result<RaycastHit> Raycast(Vec3 origin, Vec3 direction,
+	                           Float32 maxDistance = std::numeric_limits<Float32>::infinity(),
+	                           LayerMask mask = {LayerMask::defaultRaycastLayers});
+
 	Result<void> LateUpdate(const FrameContext& context);
 
 	Result<void> CommitChanges();
@@ -203,6 +210,8 @@ public:
 	Result<void> ReplaceGraph(Scene& candidate);
 
 private:
+	Vector<ColliderComponent*> PreparePhysics(bool forQuery);
+
 	friend class GameObject;
 	friend class Rendering::RenderScene;
 

@@ -867,6 +867,24 @@ struct Value_Ursa_NativeHandle_
 };
 static_assert(sizeof(Value_Ursa_NativeHandle_) == 32, "Wire type size mismatch");
 static_assert(offsetof(Value_Ursa_NativeHandle_, F_value) == 8, "Wire field offset mismatch");
+struct Value_Ursa_RaycastHitValue
+{
+	Value_Ursa_NativeHandle F_Owner{};
+	Value_Ursa_NativeHandle F_Collider{};
+	Value_Ursa_NativeHandle F_Rigidbody{};
+	Value_Ursa_Vector3 F_Point{};
+	Value_Ursa_Vector3 F_Normal{};
+	Float32 F_Distance{};
+	UInt32 F_IsSphere{};
+};
+static_assert(sizeof(Value_Ursa_RaycastHitValue) == 104, "Wire type size mismatch");
+static_assert(offsetof(Value_Ursa_RaycastHitValue, F_Owner) == 0, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_RaycastHitValue, F_Collider) == 24, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_RaycastHitValue, F_Rigidbody) == 48, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_RaycastHitValue, F_Point) == 72, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_RaycastHitValue, F_Normal) == 84, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_RaycastHitValue, F_Distance) == 96, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_RaycastHitValue, F_IsSphere) == 100, "Wire field offset mismatch");
 struct Value_Ursa_Rect
 {
 	Float32 F_X{};
@@ -2195,6 +2213,17 @@ inline void CheckOwned_Wire_16c806ee9cbf244f(const DataView& value, const Bindin
 inline void Check_Wire_bdc54cbc1fea2999(const Int32& value)
 {
 	(void)value;
+}
+inline void Check_Wire_f82441562821e796(const Wire::Value_Ursa_RaycastHitValue& value)
+{
+	(void)value;
+	Check_Wire_72d28399c87ede76(value.F_Owner);
+	Check_Wire_72d28399c87ede76(value.F_Collider);
+	Check_Wire_72d28399c87ede76(value.F_Rigidbody);
+	Check_Wire_1c2f48d6e1e2a9c5(value.F_Point);
+	Check_Wire_1c2f48d6e1e2a9c5(value.F_Normal);
+	Check_Wire_76a7e234dc54e9c6(value.F_Distance);
+	Check_Wire_b760f44fa5965c24(value.F_IsSphere);
 }
 inline void Check_Wire_eb7e92ea40e22018(const Wire::Value_Ursa_Rect& value)
 {

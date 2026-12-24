@@ -1111,11 +1111,28 @@ Result<void> Scene::FixedUpdate(const FrameContext& context)
 	{
 		return result;
 	}
+	const auto colliders = PreparePhysics(false);
+	return physics ? physics->Step(colliders, context.fixedDeltaSeconds) : Result<void>{};
+}
+
+Result<RaycastHit> Scene::Raycast(Vec3 origin, Vec3 direction, Float32 maxDistance, LayerMask mask)
+{
+	if (mask.value == 0 || !(maxDistance > 0))
+	{
+		return {};
+	}
+	const auto colliders = PreparePhysics(true);
+	return physics ? physics->Raycast(colliders, origin, direction, maxDistance, mask) : Result<RaycastHit>{};
+}
+
+Vector<ColliderComponent*> Scene::PreparePhysics(bool forQuery)
+{
 	Vector<ColliderComponent*> colliders;
 	for (const auto& slot : components)
 	{
 		auto* collider = dynamic_cast<ColliderComponent*>(slot.object);
-		if (collider && !slot.pendingAdd && slot.availableFrame <= frameSerial &&
+		// Queries can see a component immediately after AddComponent, before its first lifecycle callback.
+		if (collider && (forQuery || (!slot.pendingAdd && slot.availableFrame <= frameSerial)) &&
 		    IsComponentActive(collider->Id()).value)
 		{
 			colliders.push_back(collider);
@@ -1130,7 +1147,7 @@ Result<void> Scene::FixedUpdate(const FrameContext& context)
 	{
 		physics = std::make_unique<PhysicsWorld>();
 	}
-	return physics->Step(colliders, context.fixedDeltaSeconds);
+	return colliders;
 }
 
 Result<void> Scene::LateUpdate(const FrameContext& context)

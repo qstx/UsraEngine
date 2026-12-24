@@ -7,6 +7,10 @@
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
@@ -68,6 +72,22 @@ struct Body
 	Vec3 halfSize;
 	Float32 mass;
 	bool seen;
+	UInt32 layer = 0;
+};
+
+struct RayLayerFilter final : JPH::BodyFilter
+{
+	RayLayerFilter(const Map<UInt32, Body>& bodies, LayerMask mask) : bodies(bodies), mask(mask)
+	{
+	}
+
+	bool ShouldCollideLocked(const JPH::Body& body) const override
+	{
+		return mask.Contains(bodies.at(static_cast<UInt32>(body.GetUserData())).layer);
+	}
+
+	const Map<UInt32, Body>& bodies;
+	LayerMask mask;
 };
 
 struct Writeback
@@ -139,7 +159,7 @@ struct PhysicsWorld::State
 		}
 	}
 
-	Result<void> Sync(ColliderComponent& collider, Vector<Writeback>& dynamic)
+	Result<void> Sync(ColliderComponent& collider, Vector<Writeback>* dynamic)
 	{
 		const auto object = collider.GetGameObject();
 		auto* rigidbody = object->FindComponent<RigidbodyComponent>();
@@ -216,6 +236,7 @@ struct PhysicsWorld::State
 			JPH::BodyCreationSettings settings(shape, position, orientation,
 			                                   rigidbody ? JPH::EMotionType::Dynamic : JPH::EMotionType::Static,
 			                                   rigidbody ? dynamicLayer : staticLayer);
+			settings.mUserData = id.index;
 			if (rigidbody)
 			{
 				settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
@@ -234,8 +255,9 @@ struct PhysicsWorld::State
 		}
 		auto& entry = found->second;
 		entry.seen = true;
+		entry.layer = object->Layer().value;
 		bodies.SetPositionAndRotationWhenChanged(entry.id, position, orientation, JPH::EActivation::DontActivate);
-		if (rigidbody)
+		if (rigidbody && dynamic)
 		{
 			bodies.SetGravityFactor(entry.id, rigidbody->useGravity ? 1.f : 0.f);
 			bodies.SetLinearVelocity(entry.id, ToJolt(rigidbody->LinearVelocity()));
@@ -244,7 +266,36 @@ struct PhysicsWorld::State
 			{
 				++depth;
 			}
-			dynamic.push_back({rigidbody, entry.id, depth});
+			dynamic->push_back({rigidbody, entry.id, depth});
+		}
+		return {};
+	}
+
+	Result<void> Synchronize(const Vector<ColliderComponent*>& colliders, Vector<Writeback>* dynamic)
+	{
+		for (auto& entry : records)
+		{
+			entry.second.seen = false;
+		}
+		for (auto* collider : colliders)
+		{
+			auto synced = Sync(*collider, dynamic);
+			if (!synced)
+			{
+				return synced;
+			}
+		}
+		for (auto it = records.begin(); it != records.end();)
+		{
+			if (!it->second.seen)
+			{
+				Remove(it->second.id);
+				it = records.erase(it);
+			}
+			else
+			{
+				++it;
+			}
 		}
 		return {};
 	}
@@ -258,32 +309,61 @@ PhysicsWorld::PhysicsWorld()
 
 PhysicsWorld::~PhysicsWorld() = default;
 
+Result<RaycastHit> PhysicsWorld::Raycast(const Vector<ColliderComponent*>& colliders, Vec3 origin, Vec3 direction,
+                                         Float32 maxDistance, LayerMask mask)
+{
+	const auto start = ToJolt(origin);
+	const auto axis = ToJolt(direction);
+	if (!Finite(start) || !Finite(axis) || axis.LengthSq() <= 1.e-10f)
+	{
+		return {};
+	}
+	auto synced = state->Synchronize(colliders, nullptr);
+	if (!synced)
+	{
+		return Result<RaycastHit>::Failure(synced.error);
+	}
+	if (state->records.empty())
+	{
+		return {};
+	}
+
+	// Jolt casts a finite segment. Bound even unbounded rays by the farthest corner of the scene.
+	auto& system = state->system;
+	const auto bounds = system.GetBounds();
+	const auto farthest = JPH::Vec3::sMax((bounds.mMin - start).Abs(), (bounds.mMax - start).Abs());
+	const auto length = std::min(maxDistance, farthest.Length() + 1.f);
+	const JPH::RRayCast ray(start, axis.Normalized() * length);
+	JPH::RayCastSettings settings;
+	settings.mTreatConvexAsSolid = false;
+	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
+	const RayLayerFilter filter(state->records, mask);
+	system.GetNarrowPhaseQuery().CastRay(ray, settings, collector, {}, {}, filter);
+	if (!collector.HadHit())
+	{
+		return {};
+	}
+	const auto& hit = collector.mHit;
+	JPH::BodyLockRead lock(system.GetBodyLockInterface(), hit.mBodyID);
+	if (!lock.Succeeded())
+	{
+		return {};
+	}
+	const auto& body = lock.GetBody();
+	const auto& record = state->records.at(static_cast<UInt32>(body.GetUserData()));
+	const auto point = ray.GetPointOnRay(hit.mFraction);
+	const auto normal = body.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point);
+	return Result<RaycastHit>::Success(
+	    {record.collider, record.rigidbody, FromJolt(point), FromJolt(normal), length * hit.mFraction});
+}
+
 Result<void> PhysicsWorld::Step(const Vector<ColliderComponent*>& colliders, Float32 seconds)
 {
-	for (auto& entry : state->records)
-	{
-		entry.second.seen = false;
-	}
 	Vector<Writeback> dynamic;
-	for (auto* collider : colliders)
+	auto synced = state->Synchronize(colliders, &dynamic);
+	if (!synced)
 	{
-		auto synced = state->Sync(*collider, dynamic);
-		if (!synced)
-		{
-			return synced;
-		}
-	}
-	for (auto it = state->records.begin(); it != state->records.end();)
-	{
-		if (!it->second.seen)
-		{
-			state->Remove(it->second.id);
-			it = state->records.erase(it);
-		}
-		else
-		{
-			++it;
-		}
+		return synced;
 	}
 	if (state->system.Update(seconds, 1, &state->scratch, &state->jobs) != JPH::EPhysicsUpdateError::None)
 	{
