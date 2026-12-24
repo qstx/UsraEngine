@@ -4178,7 +4178,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "278bac315c39d1d9e045e13f570a2a31caa91894874089428dd0827b5781fe9b",
+      "Hash": "a0641bf942384e646b9e8e4dd9e1308a9a32827321c7d7f0aaa62c2478655c2c",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -7049,6 +7049,21 @@
             {
               "Name": "tag",
               "Type": "string",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetTimeScale",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "value",
+              "Type": "float",
               "HandleKind": 0,
               "Session": false
             }

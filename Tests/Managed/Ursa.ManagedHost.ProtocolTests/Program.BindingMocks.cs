@@ -468,7 +468,8 @@ internal static unsafe partial class Program
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int BoundGetTime(nint context, WireTime* result, BindingOutcome* outcome) => BoundCall(context, outcome, _ =>
-		*result = new() { F_DeltaTime = 0.016f, F_FixedDeltaTime = 0.02f, F_ElapsedTime = 10.5, F_FixedElapsedTime = 10.4, F_FrameCount = 99 });
+		*result = new() { F_DeltaTime = 0.016f, F_FixedDeltaTime = 0.02f, F_ElapsedTime = 10.5, F_FixedElapsedTime = 10.4, F_FrameCount = 99,
+			F_TimeScale = 0.5f, F_UnscaledDeltaTime = 0.032f, F_UnscaledTime = 18.5 });
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int BoundWriteLog(nint context, uint level, Utf8View* message, BindingOutcome* outcome) => BoundCall(context, outcome, arena =>

@@ -2,6 +2,7 @@
 #include <Core/Profiler.hpp>
 #include <Core/Memory/LinearAllocator.hpp>
 #include <Application/SceneFrameRunner.hpp>
+#include <cmath>
 
 namespace Ursa
 {
@@ -62,7 +63,12 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 {
 	URSA_PROFILE_SCOPE("SceneFrameRunner.Tick");
 	Memory::TemporaryScope frameMemory;
-	const FrameSchedule schedule = simulate ? scheduler.Advance(elapsed) : FrameSchedule{0, 0, fixedElapsedSeconds};
+	// Sample once so a callback cannot change the timing of later phases in the same frame.
+	const Float32 scale = scene.TimeScale();
+	const Float32 unscaledDelta = simulate && std::isfinite(elapsed) && elapsed > 0 ? elapsed : 0.f;
+	const FrameSchedule schedule =
+	    simulate ? scheduler.Advance(unscaledDelta * scale) : FrameSchedule{0, 0, fixedElapsedSeconds};
+	unscaledSeconds += unscaledDelta;
 	fixedElapsedSeconds = schedule.fixedElapsedSeconds;
 	elapsedSeconds += schedule.deltaSeconds;
 	const UInt64 currentFrame = simulate ? ++frameIndex : frameIndex;
@@ -85,8 +91,10 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 
 	FrameContext context;
 	context.deltaSeconds = schedule.deltaSeconds;
+	context.unscaledDeltaSeconds = unscaledDelta;
 	context.fixedDeltaSeconds = scheduler.FixedSeconds();
 	context.elapsedSeconds = elapsedSeconds;
+	context.unscaledSeconds = unscaledSeconds;
 	context.fixedElapsedSeconds = schedule.fixedElapsedSeconds;
 	context.frameIndex = currentFrame;
 	context.window = window;
@@ -266,6 +274,7 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 				held.deltaX = held.deltaY = held.scrollX = held.scrollY = 0;
 			}
 			fixedContext.deltaSeconds = scheduler.FixedSeconds();
+			fixedContext.unscaledDeltaSeconds = scheduler.FixedSeconds() / scale;
 			fixedContext.elapsedSeconds =
 			    schedule.fixedElapsedSeconds -
 			    static_cast<Float64>(schedule.fixedSteps - step - 1) * scheduler.FixedSeconds();
@@ -304,6 +313,7 @@ void SceneFrameRunner::Reset()
 	previousInput = {};
 	frameIndex = 0;
 	elapsedSeconds = 0.0;
+	unscaledSeconds = 0.0;
 	fixedElapsedSeconds = 0.0;
 	suppressedKeys = {};
 	suppressedButtons = {};
@@ -336,6 +346,7 @@ FrameContext SceneFrameRunner::CurrentContext(Window* window, FrameInput input) 
 	FrameContext context;
 	context.fixedDeltaSeconds = scheduler.FixedSeconds();
 	context.elapsedSeconds = elapsedSeconds;
+	context.unscaledSeconds = unscaledSeconds;
 	context.fixedElapsedSeconds = fixedElapsedSeconds;
 	context.frameIndex = frameIndex;
 	context.window = window;

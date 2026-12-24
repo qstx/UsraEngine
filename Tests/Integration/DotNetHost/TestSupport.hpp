@@ -46,6 +46,7 @@ inline VirtualPath Path(const String& value)
 }
 
 void TestClassicRenderingExample(DotNetHost& host, const VirtualPath& contentPath, UInt32 objectCount = 1);
+void TestManagedTime(DotNetHost& host, const VirtualPath& content);
 void TestManagedPhysics(DotNetHost& host, const VirtualPath& content);
 void TestManagedPrefab(DotNetHost& host, const VirtualPath& content);
 void TestManagedGui(DotNetHost& host, const VirtualPath& contentPath);

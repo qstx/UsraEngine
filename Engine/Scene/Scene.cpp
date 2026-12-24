@@ -999,6 +999,16 @@ Result<void> Scene::ReorderComponent(ComponentId component, Ursa::Size index)
 	return {};
 }
 
+Result<void> Scene::SetTimeScale(Float32 value)
+{
+	if (!std::isfinite(value) || value < 0)
+	{
+		return Result<void>::Failure("Time scale must be finite and non-negative");
+	}
+	timeScale = value;
+	return {};
+}
+
 void Scene::BeginFrame(Float32 simulationDelta)
 {
 	++frameSerial;
@@ -1629,6 +1639,7 @@ void Scene::Clear()
 	rootObjects.clear();
 	destructionQueue.clear();
 	simulationTime = 0;
+	timeScale = 1;
 	activeCamera = {};
 	hasRuntimeFrame = false;
 }

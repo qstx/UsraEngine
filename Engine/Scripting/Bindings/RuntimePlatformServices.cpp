@@ -75,9 +75,17 @@ Result<Wire::Value_Ursa_TimeState> RuntimeServices::GetTime(BindingCall& call)
 	{
 		return Result<Wire::Value_Ursa_TimeState>::Failure("Time requires an active frame");
 	}
-	return Result<Wire::Value_Ursa_TimeState>::Success({frame->deltaSeconds, frame->fixedDeltaSeconds,
-	                                                    frame->elapsedSeconds, frame->fixedElapsedSeconds,
-	                                                    frame->frameIndex});
+	return Result<Wire::Value_Ursa_TimeState>::Success(
+	    {frame->deltaSeconds, frame->fixedDeltaSeconds, frame->elapsedSeconds, frame->fixedElapsedSeconds,
+	     frame->frameIndex, SceneApi(call).scene.TimeScale(), frame->unscaledDeltaSeconds, frame->unscaledSeconds});
+}
+
+Result<void> RuntimeServices::SetTimeScale(BindingCall& call, Float32 value)
+{
+	auto& api = SceneApi(call);
+	api.RequireGameExecution();
+	api.RequireSceneMutation();
+	return api.scene.SetTimeScale(value);
 }
 
 Result<void> RuntimeServices::WriteLog(BindingCall& call, UInt32 level, const Utf8View& message)

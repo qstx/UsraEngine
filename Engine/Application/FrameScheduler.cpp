@@ -17,12 +17,12 @@ Result<void> FrameScheduler::Configure(Ursa::Float32 stepSeconds, Ursa::UInt32 s
 	return {};
 }
 
-FrameSchedule FrameScheduler::Advance(Ursa::Float32 elapsedSeconds)
+FrameSchedule FrameScheduler::Advance(Ursa::Float32 scaledSeconds)
 {
-	const Ursa::Float32 delta = std::max(0.0f, std::min(elapsedSeconds, 0.25f));
+	const Ursa::Float32 delta = std::max(0.0f, std::min(scaledSeconds, 0.25f));
 	accumulator += static_cast<Ursa::Float64>(delta);
 	Ursa::UInt32 steps = 0;
-	while (accumulator + 1e-9 >= fixedSeconds && steps < maxSteps)
+	while (delta > 0 && accumulator + 1e-9 >= fixedSeconds && steps < maxSteps)
 	{
 		accumulator -= fixedSeconds;
 		fixedElapsedSeconds += fixedSeconds;

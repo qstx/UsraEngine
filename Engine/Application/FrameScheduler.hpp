@@ -18,7 +18,7 @@ class FrameScheduler final
 public:
 	Result<void> Configure(Ursa::Float32 stepSeconds, Ursa::UInt32 stepLimit);
 
-	FrameSchedule Advance(Ursa::Float32 elapsedSeconds);
+	FrameSchedule Advance(Ursa::Float32 scaledSeconds);
 
 	void Reset();
 

@@ -866,7 +866,8 @@ internal static unsafe partial class Program
 		Expect(Input.GetKey(KeyCode.W) && Input.GetKeyDown(KeyCode.W) && !Input.GetKeyUp(KeyCode.W),
 		       "Managed Input wrapper did not read the frame snapshot");
 		Expect(Time.DeltaTime == 0.016f && Time.FixedDeltaTime == 0.02f && Time.ElapsedTime == 10.5 &&
-		           Time.FixedElapsedTime == 10.4 && Time.FrameCount == 99,
+		           Time.FixedElapsedTime == 10.4 && Time.FrameCount == 99 && Time.TimeScale == 0.5f &&
+		           Time.UnscaledDeltaTime == 0.032f && Time.UnscaledTime == 18.5,
 		       "Managed Time wrapper did not expose frame timing");
 		Debug.LogWarning("托管日志");
 		Expect(fakeLogLevel == 3 && fakeLog == "托管日志", "Managed Debug wrapper did not preserve UTF-8 logs");

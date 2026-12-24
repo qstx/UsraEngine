@@ -105,7 +105,8 @@ int main(int argumentCount, char** arguments)
 		             std::string(arguments[3]) == "--importer-registration-only" ||
 		             std::string(arguments[3]) == "--editor-only" || std::string(arguments[3]) == "--profiling-only" ||
 		             std::string(arguments[3]) == "--profiling-capture" || std::string(arguments[3]) == "--gui-only" ||
-		             std::string(arguments[3]) == "--physics-only" || std::string(arguments[3]) == "--prefab-only" ||
+		             std::string(arguments[3]) == "--time-only" || std::string(arguments[3]) == "--physics-only" ||
+		             std::string(arguments[3]) == "--prefab-only" ||
 		             std::string(arguments[3]) == "--builtin-inspector-only")),
 		       "Managed host test requires managed output, writable cache and optional --import-only");
 		const auto managedOutput = std::filesystem::u8path(arguments[1]);
@@ -431,6 +432,12 @@ int main(int argumentCount, char** arguments)
 		       "Native-to-managed initialization or UTF-8/empty-data callback failed");
 		if (argumentCount == 4)
 		{
+			if (std::string(arguments[3]) == "--time-only")
+			{
+				TestManagedTime(*host, sessionContentPath);
+				Done(host->CloseEndpoint());
+				return 0;
+			}
 			if (std::string(arguments[3]) == "--physics-only")
 			{
 				TestManagedPhysics(*host, sessionContentPath);
@@ -584,6 +591,7 @@ int main(int argumentCount, char** arguments)
 		Expect(messages.size() >= 2, "Managed lifecycle dispatch damaged the host logging callback");
 		TestManagedGui(*host, sessionContentPath);
 		TestManagedPrefab(*host, sessionContentPath);
+		TestManagedTime(*host, sessionContentPath);
 		TestManagedPhysics(*host, sessionContentPath);
 		TestManagedRenderingComponentSerialization(*host, filesystem, sessionContentPath);
 		TestClassicRenderingExample(*host, sessionContentPath);

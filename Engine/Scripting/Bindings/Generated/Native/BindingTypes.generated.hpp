@@ -1218,13 +1218,19 @@ struct Value_Ursa_TimeState
 	Float64 F_ElapsedTime{};
 	Float64 F_FixedElapsedTime{};
 	UInt64 F_FrameCount{};
+	Float32 F_TimeScale{};
+	Float32 F_UnscaledDeltaTime{};
+	Float64 F_UnscaledTime{};
 };
-static_assert(sizeof(Value_Ursa_TimeState) == 32, "Wire type size mismatch");
+static_assert(sizeof(Value_Ursa_TimeState) == 48, "Wire type size mismatch");
 static_assert(offsetof(Value_Ursa_TimeState, F_DeltaTime) == 0, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_TimeState, F_FixedDeltaTime) == 4, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_TimeState, F_ElapsedTime) == 8, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_TimeState, F_FixedElapsedTime) == 16, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_TimeState, F_FrameCount) == 24, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_TimeState, F_TimeScale) == 32, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_TimeState, F_UnscaledDeltaTime) == 36, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_TimeState, F_UnscaledTime) == 40, "Wire field offset mismatch");
 } // namespace Wire
 inline void Check_Wire_b760f44fa5965c24(const UInt32& value)
 {
@@ -2631,5 +2637,8 @@ inline void Check_Wire_cafc070129b1a14f(const Wire::Value_Ursa_TimeState& value)
 	Check_Wire_2ce06a9e7f8c3e6b(value.F_ElapsedTime);
 	Check_Wire_2ce06a9e7f8c3e6b(value.F_FixedElapsedTime);
 	Check_Wire_6ccc44e523c092e7(value.F_FrameCount);
+	Check_Wire_76a7e234dc54e9c6(value.F_TimeScale);
+	Check_Wire_76a7e234dc54e9c6(value.F_UnscaledDeltaTime);
+	Check_Wire_2ce06a9e7f8c3e6b(value.F_UnscaledTime);
 }
 } // namespace Ursa::Scripting::Bindings

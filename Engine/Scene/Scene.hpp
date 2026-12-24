@@ -184,6 +184,13 @@ public:
 	// Uses a caller-owned camera without invoking component lifecycle callbacks.
 	Result<SceneRenderData> CollectPreviewRenderData(const Camera& camera, Ursa::Float32 aspect) const;
 
+	Float32 TimeScale() const
+	{
+		return timeScale;
+	}
+
+	Result<void> SetTimeScale(Float32 value);
+
 	void BeginFrame(Float32 simulationDelta = 0);
 
 	Result<void> PrepareFrame(const FrameContext& context, bool invokeStart = true);
@@ -317,6 +324,7 @@ private:
 	Vector<Ursa::UInt32> freeComponentIndices;
 	Ursa::UInt64 frameSerial = 0;
 	Float64 simulationTime = 0;
+	Float32 timeScale = 1;
 	Map<std::pair<Float64, UInt32>, ObjectHandle> destructionQueue;
 
 	struct RuntimePreparation

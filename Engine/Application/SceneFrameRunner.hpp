@@ -58,5 +58,6 @@ private:
 	Float64 fixedElapsedSeconds = 0;
 	UInt64 frameIndex = 0;
 	Float64 elapsedSeconds = 0.0;
+	Float64 unscaledSeconds = 0.0;
 };
 } // namespace Ursa

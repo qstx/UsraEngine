@@ -60,6 +60,37 @@ private:
 	Ursa::Vector<char>& events;
 };
 
+void TestTimeScale()
+{
+	Ursa::Scene scene;
+	Ursa::SceneFrameRunner runner;
+	Expect(!scene.SetTimeScale(-1) && !scene.SetTimeScale(NAN) && !scene.SetTimeScale(INFINITY) &&
+	           scene.TimeScale() == 1,
+	       "Invalid time scale changed the scene");
+	Expect(bool(runner.ConfigureFixedStep(0.02f)), "Fixed step setup failed");
+	Expect(bool(runner.Tick(scene, 0.01f, nullptr, {})), "Initial frame failed");
+	Expect(bool(scene.SetTimeScale(0)) && bool(runner.Tick(scene, 2, nullptr, {})), "Pause frame failed");
+	const auto paused = runner.CurrentContext();
+	Expect(std::abs(paused.unscaledSeconds - 2.01) < 1.e-6 && std::abs(paused.elapsedSeconds - 0.01) < 1.e-6 &&
+	           paused.fixedElapsedSeconds == 0 && paused.frameIndex == 2,
+	       "Pause or unscaled clock error");
+	Ursa::Gui::Session gui;
+	Expect(bool(runner.TickGui(scene, 1, nullptr, {}, gui, {}, {320, 240}, false)) &&
+	           runner.CurrentContext().unscaledSeconds == paused.unscaledSeconds && runner.FrameIndex() == 2,
+	       "Editor pause advanced a game clock");
+	Expect(bool(scene.SetTimeScale(2)) && bool(runner.Tick(scene, 0.005f, nullptr, {})) &&
+	           std::abs(runner.CurrentContext().fixedElapsedSeconds - 0.02) < 1.e-6,
+	       "Paused time created a backlog or lost the partial step");
+	Expect(bool(runner.Tick(scene, 0.2f, nullptr, {})) && std::abs(runner.ElapsedSeconds() - 0.27) < 1.e-6 &&
+	           std::abs(runner.CurrentContext().unscaledSeconds - 2.215) < 1.e-6,
+	       "Clamping changed the wall clock");
+	Ursa::Scene next;
+	Expect(bool(scene.ReplaceGraph(next)) && scene.TimeScale() == 1, "Replacement retained the old time scale");
+	runner.Reset();
+	Expect(runner.FrameIndex() == 0 && runner.CurrentContext().unscaledSeconds == 0 && runner.ElapsedSeconds() == 0,
+	       "Runner reset retained time");
+}
+
 void TestSharedFrameOrderAndTime()
 {
 	Ursa::SceneFrameRunner runner;
@@ -120,6 +151,7 @@ int main()
 	try
 	{
 		TestSharedFrameOrderAndTime();
+		TestTimeScale();
 		return 0;
 	}
 	catch (const std::exception& error)

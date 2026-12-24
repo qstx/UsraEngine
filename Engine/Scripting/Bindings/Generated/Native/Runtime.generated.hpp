@@ -171,6 +171,7 @@ struct Table
 	Int32 (*NativeRuntimeBindings_SetRigidbodyUseGravity)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetSphereColliderRadius)(void*, const Wire::Value_Ursa_NativeHandle*, Float32, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetTag)(void*, const Wire::Value_Ursa_NativeHandle*, const Utf8View*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_SetTimeScale)(void*, Float32, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetWindowTitle)(void*, const Utf8View*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetWorldPosition)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_Vector3*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetWorldRotation)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_Quaternion*, BindingOutcome*) = nullptr;
@@ -2405,8 +2406,8 @@ inline Int32 NativeRuntimeBindings_Raycast(void* context, const Wire::Value_Ursa
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:160
-#line 160 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:162
+#line 162 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_ReadFile(void* context, const Utf8View* p_path, DataView* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2459,8 +2460,8 @@ inline Int32 NativeRuntimeBindings_RemoveComponent(void* context, const Wire::Va
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:158
-#line 158 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:160
+#line 160 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_ReportHostMessage(void* context, UInt32 p_level, const Utf8View* p_message, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2818,8 +2819,21 @@ inline Int32 NativeRuntimeBindings_SetTag(void* context, const Wire::Value_Ursa_
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:164
-#line 164 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:156
+#line 156 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_SetTimeScale(void* context, Float32 p_value, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		Check_Wire_76a7e234dc54e9c6(p_value);
+		using TargetSignature = Result<void> (*)(BindingCall&, Float32);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::SetTimeScale), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.SetTimeScale");
+		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::SetTimeScale(call, p_value));
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:166
+#line 166 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetWindowTitle(void* context, const Utf8View* p_title, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2866,8 +2880,8 @@ inline Int32 NativeRuntimeBindings_SetWorldRotation(void* context, const Wire::V
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:162
-#line 162 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:164
+#line 164 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_WriteFile(void* context, const Utf8View* p_path, const DataView* p_bytes, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2882,8 +2896,8 @@ inline Int32 NativeRuntimeBindings_WriteFile(void* context, const Utf8View* p_pa
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:156
-#line 156 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:158
+#line 158 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_WriteLog(void* context, UInt32 p_level, const Utf8View* p_message, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -3248,6 +3262,7 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeRuntimeBindings_SetRigidbodyUseGravity,
 		&NativeRuntimeBindings_SetSphereColliderRadius,
 		&NativeRuntimeBindings_SetTag,
+		&NativeRuntimeBindings_SetTimeScale,
 		&NativeRuntimeBindings_SetWindowTitle,
 		&NativeRuntimeBindings_SetWorldPosition,
 		&NativeRuntimeBindings_SetWorldRotation,
@@ -3266,7 +3281,7 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeSceneBindings_LoadByName,
 		&NativeSceneBindings_LoadByReference,
 	};
-	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 174, &table, &ValidateBindingContext, {0x27, 0x8b, 0xac, 0x31, 0x5c, 0x39, 0xd1, 0xd9, 0xe0, 0x45, 0xe1, 0x3f, 0x57, 0x0a, 0x2a, 0x31, 0xca, 0xa9, 0x18, 0x94, 0x87, 0x40, 0x89, 0x42, 0x8d, 0xd0, 0x82, 0x7b, 0x57, 0x81, 0xfe, 0x9b}};
+	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 175, &table, &ValidateBindingContext, {0xa0, 0x64, 0x1b, 0xf9, 0x42, 0x38, 0x4e, 0x64, 0x6b, 0x9e, 0x8e, 0x4d, 0xd9, 0xe1, 0x30, 0x8a, 0x9a, 0x32, 0x82, 0x73, 0x21, 0xc7, 0xd7, 0xf0, 0xaa, 0xa6, 0x2c, 0x24, 0x78, 0x65, 0x5c, 0x2c}};
 	return descriptor;
 }
 } // namespace Ursa::Scripting::Bindings::Runtime

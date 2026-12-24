@@ -109,6 +109,8 @@ struct FrameInput
 struct FrameContext
 {
 	Ursa::Float32 deltaSeconds = 0.0f;
+	Ursa::Float32 unscaledDeltaSeconds = 0.0f;
+	Ursa::Float64 unscaledSeconds = 0.0;
 	Ursa::Float32 fixedDeltaSeconds = 0.0f;
 	Ursa::Float64 elapsedSeconds = 0.0;
 	Ursa::Float64 fixedElapsedSeconds = 0.0;

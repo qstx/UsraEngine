@@ -61,6 +61,9 @@ internal struct TimeState
 	public double ElapsedTime;
 	public double FixedElapsedTime;
 	public ulong FrameCount;
+	public float TimeScale;
+	public float UnscaledDeltaTime;
+	public double UnscaledTime;
 }
 
 [WireValue]

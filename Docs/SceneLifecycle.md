@@ -50,7 +50,7 @@ Update -> LateUpdate -> 结构变更与生命周期同步 -> 世界变换/呈现
 
 脚本在每个 FixedUpdate 中写入的线速度用于本次[物理模拟](RuntimePhysics.md)。同一渲染帧内后续固定步与 Update 可读取模拟结果。
 
-`FixedUpdate` 的 `deltaSeconds` 和 `fixedElapsedSeconds` 使用固定模拟时钟。`Update` 与 `LateUpdate` 的 `deltaSeconds` 使用本帧经过时间。单帧固定步数受配置上限约束，剩余过量积压会被丢弃。
+`FixedUpdate` 的 `deltaSeconds` 和 `fixedElapsedSeconds` 使用固定模拟时钟。`Update` 与 `LateUpdate` 的 `deltaSeconds` 使用本帧缩放后的时间。[Time.TimeScale](RuntimeTime.md) 为零时固定步停止，Update 和 LateUpdate 仍可读取非缩放时间。单帧固定步数受配置上限约束，剩余过量积压会被丢弃。
 
 窗口最小化时暂停场景行为和渲染，恢复时清除固定步长积压。场景外的 GameObject、Prefab 独立预览和编辑场景不会执行游戏生命周期。运行中结构修改在安全边界提交；新活动对象先完成初始化，再参与后续可执行阶段。
 

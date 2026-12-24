@@ -473,10 +473,16 @@ void Run()
 		frame.cursor = nullptr;
 		frame.window = nullptr;
 	}
+	frame.unscaledDeltaSeconds = 0.08f;
+	frame.unscaledSeconds = 8.75;
+	Complete(InvokeVoid(R::NativeRuntimeBindings_SetTimeScale, api, 0.5f));
+	Expect(!InvokeVoid(R::NativeRuntimeBindings_SetTimeScale, api, -1.f), "Invalid time scale accepted");
 	const auto timing = Value(Invoke<W::Value_Ursa_TimeState>(R::NativeRuntimeBindings_GetTime, api));
 	Expect(timing.F_DeltaTime == frame.deltaSeconds && timing.F_FixedDeltaTime == frame.fixedDeltaSeconds &&
 	           timing.F_ElapsedTime == frame.elapsedSeconds && timing.F_FixedElapsedTime == frame.fixedElapsedSeconds &&
-	           timing.F_FrameCount == frame.frameIndex,
+	           timing.F_FrameCount == frame.frameIndex && timing.F_TimeScale == 0.5f &&
+	           timing.F_UnscaledTime == frame.unscaledSeconds &&
+	           timing.F_UnscaledDeltaTime == frame.unscaledDeltaSeconds,
 	       "Frame timing changed");
 	for (const auto& root : scene.RootGameObjects())
 	{
