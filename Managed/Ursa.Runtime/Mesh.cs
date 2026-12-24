@@ -15,7 +15,7 @@ public struct SubMesh
 }
 
 [Ursa.Bindings.WireValue]
-public struct Bounds
+public partial struct Bounds
 {
 	public Vector3 Minimum;
 	public Vector3 Maximum;

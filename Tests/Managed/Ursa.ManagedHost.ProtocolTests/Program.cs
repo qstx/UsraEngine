@@ -551,6 +551,7 @@ internal static unsafe partial class Program
 			Console.WriteLine("Original framework/test source paths, checksums and DLL/PDB identities verified.");
 			return 0;
 		}
+		TestRuntimeMath();
 		InstallProtocolScriptIdentities();
 		TestCpuProfilerMarkers();
 		using var runtimeBindings = InstallRuntimeBindings();
