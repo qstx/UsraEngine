@@ -185,8 +185,9 @@ internal static unsafe partial class Program
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int BoundPrimitive(nint context, int type, WireHandle* result, BindingOutcome* outcome) => BoundCall(context, outcome, _ =>
 	{
-		if (type != 0) throw new ArgumentOutOfRangeException(nameof(type));
-		*result = CreateBoundObject("Cube");
+		var primitive = (Ursa.PrimitiveType)type;
+		if (!Enum.IsDefined(primitive)) throw new ArgumentOutOfRangeException(nameof(type));
+		*result = CreateBoundObject(primitive.ToString());
 	});
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]

@@ -829,8 +829,11 @@ void CheckPrimitiveBinding()
 	}
 	Expect(scene.RootGameObjects().size() == 1, "Typed primitive was not created once");
 	B::CallbackResult<B::Wire::Value_Ursa_NativeHandle> invalid;
-	invalid.status = table.NativeRuntimeBindings_CreatePrimitive(api.Token(), 1, &invalid.value, &invalid.outcome);
+	invalid.status = table.NativeRuntimeBindings_CreatePrimitive(api.Token(), -1, &invalid.value, &invalid.outcome);
 	Expect(!invalid && scene.RootGameObjects().size() == 1, "Unsupported typed primitive caused a partial creation");
+	B::CallbackResult<B::Wire::Value_Ursa_NativeHandle> missing;
+	missing.status = table.NativeRuntimeBindings_CreatePrimitive(api.Token(), 1, &missing.value, &missing.outcome);
+	Expect(!missing && scene.RootGameObjects().size() == 1, "Missing Sphere mesh caused a partial creation");
 	String guid = BuiltinCubeMeshId().ToString();
 	B::Utf8View asset{reinterpret_cast<const UInt8*>(guid.data()), guid.size(), 1, 0};
 	B::CallbackResult<B::Wire::Value_Ursa_NativeHandle> loaded;

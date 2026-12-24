@@ -30,6 +30,23 @@ Scene/Prefab 使用 `localResourceVersion: 1` 与 `localResources` 表保存无�
 
 Run 使用独立资源会话，复制可修改的资产 Mesh/Material，并恢复独立的文档本地资源；停止后释放运行资源，编辑对象与 Dirty 状态保留。
 
+## 内置几何体
+
+`GameObject.CreatePrimitive()` 默认创建 Cube，传入 `PrimitiveType` 可选择下表任一形状。对象初始名称与枚举名一致，原点在几何中心。
+
+| 类型 | 局部尺寸和朝向 |
+|---|---|
+| Cube | 边长 1 |
+| Sphere | 半径 0.5 |
+| Capsule | Y 轴竖直，半径 0.5，含两端半球总高 2 |
+| Cylinder | Y 轴竖直，半径 0.5，高 2，包含上下端盖 |
+| Plane | XZ 平面，10 × 10，法线朝 +Y |
+| Quad | XY 平面，1 × 1，法线朝 -Z |
+
+每个对象各有 MeshFilterComponent 和 MeshRendererComponent。同一资源会话中，同种形状共用内置网格，各形状共用默认材质。需要单独改动某个实例时读取 Mesh 或 Material。当前创建流程不添加碰撞体。
+
+提交的网格在 [Assets/Meshes](../Assets/Meshes) 中。开发时使用 `python Tools/GeneratePrimitiveMeshes.py --check` 校验五个生成的网格、配套元数据和 GUID 占用情况。修改生成规则后去掉 `--check` 重新生成，保持对应 GUID 与 [原生工厂](../Engine/Mesh/Primitive.cpp) 一致。Cube 继续使用原有网格。
+
 ## C# 示例
 
 ```csharp

@@ -55,6 +55,16 @@ GameObject.Tag 沿用原生标签，默认值为 `Untagged`，长度 1 到 256 �
 
 GameObject 和 Component 都提供 TryGetComponent、GetComponent(s)InChildren 和 GetComponent(s)InParent。调用节点总是参与搜索。子树按深度优先遍历，父链由近到远，同节点按组件顺序返回。默认过滤其余未激活节点，传 true 可包含它们。高频使用的组件建议在初始化时缓存。
 
+## 创建基础几何体
+
+```csharp
+var projectile = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+projectile.Transform.Position = new Vector3(0, 1, 3);
+projectile.Destroy(2f);
+```
+
+支持 Cube、Sphere、Capsule、Cylinder、Plane 和 Quad，详见[尺寸与共享规则](Mesh.md#内置几何体)。物理碰撞列入 B01。更新后重建原生和托管目标，使用包含新网格及其 .meta 文件的 Engine/Assets 重新运行 UrsaAssetImport。使用本地引擎资源副本时也要同步这些文件。
+
 ## 延迟销毁
 
 用 `projectile.Destroy(2f)` 让投射物在两秒模拟时间后销毁。计时从请求所在帧的模拟时刻开始，按后续帧的 DeltaTime 累加。暂停和额外的 GUI 事件不计时。正延迟只用于运行场景内的对象，负数、NaN 和无穷大抛出 ArgumentOutOfRangeException。
@@ -80,11 +90,11 @@ if ($LASTEXITCODE -eq 0) { dotnet "$out/Tests/Ursa.ManagedHost.ProtocolTests.dll
 原生回归在启用测试和 Editor 的 CMake 构建目录执行。快照测试创建默认材质，场景绑定测试需要图形设备，CTest 会为两者准备隔离的运行时资源。
 
 ```powershell
-cmake --build . --config Debug --target UrsaGameObjectTests UrsaSceneGraphTests UrsaManagedHandleTests UrsaBindingSnapshotTests UrsaManagedSceneApiTests UrsaFrameSchedulerTests UrsaGuiFrameTests UrsaPlaySessionTests UrsaEditorPlayToolbarTests UrsaImGuiBridgeTests UrsaDotNetHostTests
-ctest -C Debug -R '^Ursa(GameObject|SceneGraph|ManagedHandle|BindingSnapshot|ManagedSceneApi|FrameScheduler|GuiFrame|PlaySession|EditorPlayToolbar|ImGuiBridge|ManagedGui|ManagedProtocol)Tests$' --output-on-failure
+cmake --build . --config Debug --target UrsaMeshAssetEditorTests UrsaGameObjectTests UrsaSceneGraphTests UrsaManagedHandleTests UrsaBindingSnapshotTests UrsaManagedSceneApiTests UrsaFrameSchedulerTests UrsaGuiFrameTests UrsaPlaySessionTests UrsaEditorPlayToolbarTests UrsaImGuiBridgeTests UrsaDotNetHostTests
+ctest -C Debug -R '^Ursa(MeshAssetEditor|GameObject|SceneGraph|ManagedHandle|BindingSnapshot|ManagedSceneApi|FrameScheduler|GuiFrame|PlaySession|EditorPlayToolbar|ImGuiBridge|ManagedGui|ManagedProtocol)Tests$' --output-on-failure
 ```
 
-2026-12-24 在 Windows x64、VS 2026 Debug、Tracy 关闭的环境下，以上 12 项测试均通过。数学阶段 `d7c64b7` 和场景阶段 `7797645` 的托管代码也分别独立构建并通过协议测试。输入阶段 `13b92a9` 的绑定快照覆盖 5 个模块、369 个方法、130 种传输类型。
+2026-12-24 在 Windows x64、VS 2026 Debug、Tracy 关闭的环境下，以上 13 项测试均通过。[网格测试](../Tests/Editor/Assets/MeshAssetEditorTests.cpp) 使用已导入的默认材质，检查网格共享、对象独立性、尺寸、法线与三角形绕序。数学阶段 `d7c64b7` 和场景阶段 `7797645` 的托管代码也分别独立构建并通过协议测试。输入阶段 `13b92a9` 的绑定快照覆盖 5 个模块、369 个方法、130 种传输类型。
 
 [GuiFrameTests](../Tests/Engine/Gui/GuiFrameTests.cpp) 验证快速点击、键盘轻按、UI 消费、离开 Game、失焦、暂停及固定补步。[宿主集成测试](../Tests/Integration/DotNetHost/Gui.cpp) 在真实 .NET 脚本中确认按钮消费的点击不会传给玩法。下一次画面内点击在 Update 和首个 FixedUpdate 各可见一次，补步不重复，240 像素高的画面中输入 Y=180 转换为 60，滚轮增量为 2。[原生场景绑定测试](../Tests/Engine/Scripting/ManagedSceneApiTests.cpp) 使用隐藏窗口验证锁定状态读取、脚本释放及失焦拒绝锁定。
 
@@ -96,15 +106,29 @@ ctest -C Debug -R '^Ursa(GameObject|SceneGraph|ManagedHandle|BindingSnapshot|Man
 
 2026-12-24 使用 Engine `13b92a9`、Windows x64 Debug 和 Vulkan，在临时项目运行 7 帧。第 6 帧的回放断言通过，Update 计数为 6，相机世界坐标与 `(0, 3, -5)` 的距离小于 0.001。回放记录包含 ThirdPersonMovement 的 FollowCamera 引用，场景加载无错误。隐藏窗口的 IsFocused 为 false，未注入移动输入。
 
+A04 在同一临时项目中加入六种基础几何体后重新导入并复测独立 Player。第 6 帧记录到 primitives 为 6，表示六个对象的名称、共享网格和默认材质均符合预期。expired 为 true，表示延迟销毁的 M1 Sphere 已无法查到。相机跟随和 Update 次数仍通过。下面的复测脚本包含这些断言。A04 未重新执行 Editor Play。
+
 复测时把 [SampleAssets](../Tests/Fixtures/SampleAssets) 复制到一个空测试项目的 Assets，加入 [ThirdPersonMovement.cs](Examples/ThirdPersonMovement.cs)。仅在副本中修改 MaterialShowcaseBehaviour，保留原脚本的类型和材质引用字段，用下面的代码替换 Awake 和 Update。
 
 ```csharp
 public int updates;
 public bool tracked;
 public bool focused;
+public int primitives;
+public bool expired;
 
 public override void Awake()
 {
+    foreach (var type in System.Enum.GetValues<PrimitiveType>())
+    {
+        var shape = GameObject.CreatePrimitive(type);
+        if (shape.Name == type.ToString() &&
+            shape.GetComponent<MeshFilterComponent>()?.SharedMesh != null &&
+            shape.GetComponent<MeshRendererComponent>()?.SharedMaterial != null)
+            primitives++;
+        shape.Name = "M1 " + type;
+        shape.Destroy(0.001f);
+    }
     var actor = GameObject.CreatePrimitive();
     actor.Name = "M1 Actor";
     var move = actor.AddComponent<Ursa.Examples.ThirdPersonMovement>();
@@ -114,6 +138,7 @@ public override void Awake()
 public override void Update()
 {
     updates++;
+    expired = GameObject.Find("M1 Sphere") == null;
     focused = Input.Current.IsFocused;
     var camera = GameObject.Find("Showcase Camera")!;
     tracked = Vector3.Distance(camera.Transform.Position, new Vector3(0, 3, -5)) < 0.001f;
@@ -131,7 +156,7 @@ public override void Update()
       "frame": 6,
       "expect": {
         "behaviours": {
-          "MaterialShowcaseBehaviour, Ursa.Game": { "tracked": true, "updates": 6 }
+          "MaterialShowcaseBehaviour, Ursa.Game": { "tracked": true, "updates": 6, "primitives": 6, "expired": true }
         }
       }
     }

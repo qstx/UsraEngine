@@ -89,6 +89,7 @@ if(URSA_BUILD_EDITOR)
   target_link_libraries(UrsaMeshAssetEditorTests PRIVATE Ursa::Editor)
   target_compile_definitions(UrsaMeshAssetEditorTests PRIVATE URSA_TEST_BUILTIN_SOURCE="${URSA_SOURCE_ROOT}/Assets")
   add_test(NAME UrsaMeshAssetEditorTests COMMAND UrsaMeshAssetEditorTests)
+  ursa_require_test_content(UrsaMeshAssetEditorTests UrsaMeshAssetEditorTests)
 
   ursa_add_test_executable(UrsaAssetDatabaseTests AssetDatabaseTests.cpp)
 

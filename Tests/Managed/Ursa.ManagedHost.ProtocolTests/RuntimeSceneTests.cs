@@ -171,6 +171,12 @@ internal static unsafe partial class Program
 
 	private static void TestRuntimeQueries()
 	{
+		foreach (var type in Enum.GetValues<PrimitiveType>())
+		{
+			var primitive = GameObject.CreatePrimitive(type);
+			Expect(primitive.Name == type.ToString(), "Primitive type was lost in the generated binding");
+			primitive.Destroy();
+		}
 		GameObject root = GameObject.Create("R"), child = GameObject.Create("C");
 		child.Parent = root;
 		child.Tag = "目标";

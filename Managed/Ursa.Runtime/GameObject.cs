@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Ursa;
 
 [Ursa.Bindings.WireValue]
-public enum PrimitiveType { Cube }
+public enum PrimitiveType { Cube = 0, Sphere = 1, Capsule = 2, Cylinder = 3, Plane = 4, Quad = 5 }
 
 public sealed class GameObject : IEquatable<GameObject>
 {

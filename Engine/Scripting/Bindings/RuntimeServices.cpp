@@ -198,11 +198,12 @@ Result<RuntimeServices::Handle> RuntimeServices::CreatePrimitive(BindingCall& ca
 {
 	auto& api = SceneApi(call);
 	api.RequireSceneMutation();
-	if (type != 0 || !api.Resources())
+	if (!api.Resources())
 	{
-		return Result<Handle>::Failure("Primitive creation requires Cube and a ResourceSession");
+		return Result<Handle>::Failure("Primitive creation requires a ResourceSession");
 	}
-	auto object = TakeBindingResult(Ursa::CreatePrimitive(api.scene, *api.Resources(), PrimitiveType::Cube));
+	auto object =
+	    TakeBindingResult(Ursa::CreatePrimitive(api.scene, *api.Resources(), static_cast<PrimitiveType>(type)));
 	auto handle = api.Register(object);
 	if (!handle)
 	{

@@ -143,7 +143,12 @@ struct Enum_Ursa_MaterialType
 };
 struct Enum_Ursa_PrimitiveType
 {
+	static constexpr Int32 V_Capsule = static_cast<Int32>(0x0000000000000002ull);
 	static constexpr Int32 V_Cube = static_cast<Int32>(0x0000000000000000ull);
+	static constexpr Int32 V_Cylinder = static_cast<Int32>(0x0000000000000003ull);
+	static constexpr Int32 V_Plane = static_cast<Int32>(0x0000000000000004ull);
+	static constexpr Int32 V_Quad = static_cast<Int32>(0x0000000000000005ull);
+	static constexpr Int32 V_Sphere = static_cast<Int32>(0x0000000000000001ull);
 };
 struct Enum_Ursa_Rendering_GraphicsBufferTarget
 {

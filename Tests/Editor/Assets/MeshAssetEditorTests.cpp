@@ -7,6 +7,7 @@
 #include <Serialization/MeshResource.hpp>
 #include <Core/StringInterop.hpp>
 #include <Vfs/MemoryFileProvider.hpp>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 
@@ -94,6 +95,65 @@ private:
 	MemoryFileProvider memory;
 };
 
+void TestBuiltinMeshes(Scene& scene, ResourceSession& resources)
+{
+	struct Shape
+	{
+		PrimitiveType type;
+		const char* name;
+		Vec3 extents;
+	};
+
+	const Shape shapes[] = {
+	    {PrimitiveType::Sphere, "Sphere", {0.5f, 0.5f, 0.5f}},  {PrimitiveType::Capsule, "Capsule", {0.5f, 1, 0.5f}},
+	    {PrimitiveType::Cylinder, "Cylinder", {0.5f, 1, 0.5f}}, {PrimitiveType::Plane, "Plane", {5, 0, 5}},
+	    {PrimitiveType::Quad, "Quad", {0.5f, 0.5f, 0}},
+	};
+	Vector<ResourceId> ids{BuiltinCubeMeshId()};
+	for (const auto& shape : shapes)
+	{
+		auto first = Take(CreatePrimitive(scene, resources, shape.type));
+		auto second = Take(CreatePrimitive(scene, resources, shape.type, "Copy"));
+		Expect(Take(first->Name()) == shape.name && Take(second->Name()) == "Copy", "Wrong primitive name");
+		auto mesh = first->FindComponent<MeshFilterComponent>()->SharedMesh();
+		auto* renderer = first->FindComponent<MeshRendererComponent>();
+		Expect(mesh && mesh == second->FindComponent<MeshFilterComponent>()->SharedMesh() &&
+		           renderer->SharedMaterial() &&
+		           renderer->SharedMaterial() == second->FindComponent<MeshRendererComponent>()->SharedMaterial(),
+		       "Missing or unshared primitive resources");
+		for (auto id : ids)
+		{
+			Expect(!(mesh->AssetIdentity().guid == id), "Two shapes use the same mesh");
+		}
+		ids.push_back(mesh->AssetIdentity().guid);
+		const auto snapshot = mesh->Snapshot();
+		const auto& data = snapshot->data;
+		const auto size = data.positions.size();
+		const auto lo = data.bounds.minimum;
+		const auto hi = data.bounds.maximum;
+		Expect(!data.bounds.empty && hi.x == shape.extents.x && hi.y == shape.extents.y && hi.z == shape.extents.z &&
+		           lo.x == -hi.x && lo.y == -hi.y && lo.z == -hi.z,
+		       "Wrong primitive bounds");
+		Expect(size && data.normals.size() == size && data.uv0.size() == size && data.tangents.size() == size &&
+		           !data.indices.empty() && data.indices.size() % 3 == 0,
+		       "Incomplete primitive geometry");
+		for (const auto& normal : data.normals)
+		{
+			Expect(std::abs(Dot(normal, normal) - 1.f) < 0.0001f, "Non-unit primitive normal");
+		}
+		for (Size i = 0; i < data.indices.size(); i += 3)
+		{
+			const auto a = data.indices[i], b = data.indices[i + 1], c = data.indices[i + 2];
+			Expect(a < size && b < size && c < size, "Primitive index outside vertex buffer");
+			const auto face = Cross(data.positions[b] - data.positions[a], data.positions[c] - data.positions[a]);
+			Expect(Dot(face, data.normals[a]) < 0, "Degenerate triangle or winding inconsistent with Cube");
+		}
+		Done(first->Destroy());
+		Expect(second->FindComponent<MeshFilterComponent>()->SharedMesh() == mesh, "Destroy invalidated shared mesh");
+		Done(second->Destroy());
+	}
+}
+
 void Run()
 {
 	VirtualFileSystem files;
@@ -102,6 +162,7 @@ void Run()
 	Done(files.MountProvider("lib", std::make_shared<MemoryFileProvider>(), MountAccess::ReadWrite));
 	auto resources = Take(ResourceSession::Open(files));
 	Scene scene;
+	TestBuiltinMeshes(scene, *resources);
 	auto a = Take(CreatePrimitive(scene, *resources, PrimitiveType::Cube));
 	auto b = Take(CreatePrimitive(scene, *resources, PrimitiveType::Cube));
 	auto* filterA = a->FindComponent<MeshFilterComponent>();
