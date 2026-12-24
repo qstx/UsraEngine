@@ -67,11 +67,18 @@ Result<void> BoxColliderComponent::SetSize(Vec3 value)
 
 Result<void> BoxColliderComponent::Serialize(ArchiveWriter& writer) const
 {
-	return WriteNumbers(writer, "size", {size.x, size.y, size.z});
+	auto saved = writer.Write("isTrigger", isTrigger);
+	return saved ? WriteNumbers(writer, "size", {size.x, size.y, size.z}) : saved;
 }
 
 Result<void> BoxColliderComponent::Deserialize(const ArchiveReader& reader, SerializationContext&)
 {
+	auto trigger = reader.Boolean("isTrigger");
+	if (!trigger)
+	{
+		return Result<void>::Failure(trigger.error);
+	}
+	isTrigger = trigger.value;
 	auto values = ReadNumbers(reader, "size", 3);
 	return values ? SetSize({values.value[0], values.value[1], values.value[2]}) : Result<void>::Failure(values.error);
 }
@@ -88,11 +95,18 @@ Result<void> SphereColliderComponent::SetRadius(Float32 value)
 
 Result<void> SphereColliderComponent::Serialize(ArchiveWriter& writer) const
 {
-	return writer.Write("radius", Float64(radius));
+	auto saved = writer.Write("isTrigger", isTrigger);
+	return saved ? writer.Write("radius", Float64(radius)) : saved;
 }
 
 Result<void> SphereColliderComponent::Deserialize(const ArchiveReader& reader, SerializationContext&)
 {
+	auto trigger = reader.Boolean("isTrigger");
+	if (!trigger)
+	{
+		return Result<void>::Failure(trigger.error);
+	}
+	isTrigger = trigger.value;
 	auto value = reader.Number("radius");
 	return value ? SetRadius(Float32(value.value)) : Result<void>::Failure(value.error);
 }

@@ -21,5 +21,6 @@ struct PhysicsContact
 	Vec3 point;
 	Vec3 normal;
 	Vec3 relativeVelocity;
+	bool trigger = false;
 };
 } // namespace Ursa

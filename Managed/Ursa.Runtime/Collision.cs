@@ -13,6 +13,7 @@ internal struct PhysicsContactValue
 	public Vector3 RelativeVelocity;
 	public uint Phase;
 	public bool IsSphere;
+	public bool Trigger;
 }
 
 public readonly struct Collision

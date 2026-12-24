@@ -94,6 +94,17 @@ Result<void> RuntimeServices::SetBoxColliderSize(BindingCall& call, const Handle
 	return PhysicsComponent<BoxColliderComponent>(call, component, true).SetSize(ReadVector3(value));
 }
 
+Result<bool> RuntimeServices::GetColliderIsTrigger(BindingCall& call, const Handle& component)
+{
+	return Result<bool>::Success(PhysicsComponent<ColliderComponent>(call, component, false).isTrigger);
+}
+
+Result<void> RuntimeServices::SetColliderIsTrigger(BindingCall& call, const Handle& component, bool value)
+{
+	PhysicsComponent<ColliderComponent>(call, component, true).isTrigger = value;
+	return {};
+}
+
 Result<Float32> RuntimeServices::GetSphereColliderRadius(BindingCall& call, const Handle& component)
 {
 	return Result<Float32>::Success(PhysicsComponent<SphereColliderComponent>(call, component, false).Radius());

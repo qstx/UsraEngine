@@ -146,6 +146,17 @@ internal static class BehaviourRegistry
 	{
 		Behaviour behaviour = RequireInstance(token);
 		var collision = new Collision(value);
+		if (value.Trigger)
+		{
+			switch (value.Phase)
+			{
+				case 0: behaviour.OnTriggerEnter(collision.Collider!); break;
+				case 1: behaviour.OnTriggerStay(collision.Collider!); break;
+				case 2: behaviour.OnTriggerExit(collision.Collider); break;
+				default: throw new ArgumentOutOfRangeException(nameof(value.Phase));
+			}
+			return;
+		}
 		switch (value.Phase)
 		{
 			case 0: behaviour.OnCollisionEnter(collision); break;

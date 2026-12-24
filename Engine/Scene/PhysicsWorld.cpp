@@ -74,6 +74,7 @@ struct Body
 	Vec3 halfSize;
 	Float32 mass;
 	bool seen;
+	bool trigger;
 	UInt32 layer = 0;
 };
 
@@ -96,6 +97,7 @@ struct ContactSample
 	Vec3 point;
 	Vec3 normal;
 	Vec3 velocity;
+	bool trigger;
 };
 
 Vec3 Opposite(Vec3 v)
@@ -136,31 +138,38 @@ struct Contacts final : JPH::ContactListener
 		const auto point = (manifold.GetWorldSpaceContactPointOn1(0) + manifold.GetWorldSpaceContactPointOn2(0)) * 0.5f;
 		const auto velocity = a.GetLinearVelocity() - b.GetLinearVelocity();
 		current[{first.collider, second.collider}] = {
-		    first.rigidbody, second.rigidbody, FromJolt(point),
+		    first.rigidbody,
+		    second.rigidbody,
+		    FromJolt(point),
 		    FromJolt(flip ? manifold.mWorldSpaceNormal : -manifold.mWorldSpaceNormal),
-		    FromJolt(flip ? -velocity : velocity)};
+		    FromJolt(flip ? -velocity : velocity),
+		    left.trigger || right.trigger};
 	}
 
 	void Finish(Vector<PhysicsContact>& events)
 	{
 		auto emit = [&](const ContactPair& pair, const ContactSample& sample, ContactPhase phase)
 		{
-			events.push_back(
-			    {pair.first, pair.second, sample.secondBody, phase, sample.point, sample.normal, sample.velocity});
+			events.push_back({pair.first, pair.second, sample.secondBody, phase, sample.point, sample.normal,
+			                  sample.velocity, sample.trigger});
 			events.push_back({pair.second, pair.first, sample.firstBody, phase, sample.point, Opposite(sample.normal),
-			                  Opposite(sample.velocity)});
+			                  Opposite(sample.velocity), sample.trigger});
 		};
 		// Slot generations distinguish a replacement from a persistent contact. Always exit old pairs first.
 		for (const auto& entry : previous)
 		{
-			if (current.find(entry.first) == current.end())
+			const auto now = current.find(entry.first);
+			if (now == current.end() || now->second.trigger != entry.second.trigger)
 			{
 				emit(entry.first, entry.second, ContactPhase::Exit);
 			}
 		}
 		for (const auto& entry : current)
 		{
-			const auto phase = previous.find(entry.first) == previous.end() ? ContactPhase::Enter : ContactPhase::Stay;
+			const auto old = previous.find(entry.first);
+			const auto phase = old == previous.end() || old->second.trigger != entry.second.trigger
+			                       ? ContactPhase::Enter
+			                       : ContactPhase::Stay;
 			emit(entry.first, entry.second, phase);
 		}
 		previous.swap(current);
@@ -312,7 +321,7 @@ struct PhysicsWorld::State
 		{
 			const auto& old = found->second;
 			if (old.collider != id || old.rigidbody != rigidId || old.mass != mass ||
-			    !ToJolt(old.halfSize).IsClose(ToJolt(halfSize), 1.0e-10f))
+			    old.trigger != collider.isTrigger || !ToJolt(old.halfSize).IsClose(ToJolt(halfSize), 1.0e-10f))
 			{
 				Remove(old.id);
 				records.erase(found);
@@ -335,6 +344,7 @@ struct PhysicsWorld::State
 			                                   rigidbody ? JPH::EMotionType::Dynamic : JPH::EMotionType::Static,
 			                                   rigidbody ? dynamicLayer : staticLayer);
 			settings.mUserData = id.index;
+			settings.mIsSensor = collider.isTrigger;
 			if (rigidbody)
 			{
 				settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
@@ -349,7 +359,8 @@ struct PhysicsWorld::State
 			{
 				return Result<void>::Failure("Scene physics body capacity exceeded");
 			}
-			found = records.emplace(id.index, Body{bodyId, id, rigidId, halfSize, mass, true}).first;
+			found =
+			    records.emplace(id.index, Body{bodyId, id, rigidId, halfSize, mass, true, collider.isTrigger}).first;
 		}
 		auto& entry = found->second;
 		entry.seen = true;

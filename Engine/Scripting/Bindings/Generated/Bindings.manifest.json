@@ -2181,7 +2181,7 @@
     {
       "Id": 14281836054586644981,
       "Name": "ManagedHost",
-      "Hash": "a513ceb73e87f257d5b18599188c562bb4319679bd256a10c2b80e8bac08ca9d",
+      "Hash": "2f03249a0f401f35e5344a041ac4b027108a8c049bb5f7eba275bb3b33db3854",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -4178,7 +4178,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "b1774edcd9a8faec30ff53843fbfbe55a982ff226db16216f66fb3cdd17ad7a2",
+      "Hash": "b0db3a987de44bbe34647919dfd7bccdef4fcce246737926395f835a20f0e146",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -6099,6 +6099,21 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.GetColliderIsTrigger",
+          "Direction": "NativeMethod",
+          "Return": "bool",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.GetComponentEnabled",
           "Direction": "NativeMethod",
           "Return": "bool",
@@ -6674,6 +6689,27 @@
             {
               "Name": "value",
               "Type": "global::Ursa.CameraRenderingSettings",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetColliderIsTrigger",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            },
+            {
+              "Name": "value",
+              "Type": "bool",
               "HandleKind": 0,
               "Session": false
             }

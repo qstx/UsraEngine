@@ -312,6 +312,66 @@ void TestCollisions()
 	       "Replacement or destruction during callback left stale contacts");
 }
 
+void TestTriggers()
+{
+	Scene scene;
+	SceneFrameRunner runner;
+	auto* gate = Floor(scene);
+	gate->isTrigger = true;
+	auto* sensor = Take(gate->GetGameObject()->AddComponent<ContactProbe>());
+	auto ball = At(scene, {0, 1, 0});
+	auto* sphere = Take(ball->AddComponent<SphereColliderComponent>());
+	auto* body = Take(ball->AddComponent<RigidbodyComponent>());
+	body->useGravity = false;
+	Done(body->SetLinearVelocity({0, -3, 0}));
+	auto* probe = Take(ball->AddComponent<ContactProbe>());
+	Tick(scene, runner, 60);
+	Expect(std::abs(Height(ball) + 2) < 1.e-4f && body->LinearVelocity().y == -3,
+	       "Trigger blocked motion or changed velocity");
+	Expect(probe->events.size() > 3 && sensor->events.size() == probe->events.size(), "Missing trigger callbacks");
+	for (Size i = 0; i < probe->events.size(); ++i)
+	{
+		const auto phase = i == 0                          ? ContactPhase::Enter
+		                   : i + 1 == probe->events.size() ? ContactPhase::Exit
+		                                                   : ContactPhase::Stay;
+		const auto& a = probe->events[i];
+		const auto& b = sensor->events[i];
+		Expect(a.trigger && b.trigger && a.phase == phase && b.phase == phase && a.other == gate->Id() &&
+		           b.other == sphere->Id(),
+		       "Trigger sequence or identity");
+	}
+	Expect(Take(scene.Raycast({0, 1, 0}, {0, -1, 0})).collider == gate->Id(), "Trigger not queryable");
+
+	LocalTransform pose;
+	pose.position.y = 0.49f;
+	Done(ball->SetLocalTransform(pose));
+	Done(body->SetLinearVelocity({}));
+	probe->events.clear();
+	Tick(scene, runner, 1);
+	gate->isTrigger = false;
+	Tick(scene, runner, 1);
+	sphere->isTrigger = true;
+	Tick(scene, runner, 1);
+	Expect(probe->events.size() == 5 && probe->events[1].trigger && probe->events[1].phase == ContactPhase::Exit &&
+	           !probe->events[2].trigger && probe->events[2].phase == ContactPhase::Enter &&
+	           !probe->events[3].trigger && probe->events[3].phase == ContactPhase::Exit && probe->events[4].trigger &&
+	           probe->events[4].phase == ContactPhase::Enter,
+	       "Mode change did not exit before enter");
+	Done(gate->SetEnabled(false));
+	Tick(scene, runner, 2);
+	Expect(probe->events.size() == 6 && probe->events.back().trigger &&
+	           probe->events.back().phase == ContactPhase::Exit,
+	       "Disabled overlap did not exit exactly once");
+	Done(gate->SetEnabled(true));
+	Tick(scene, runner, 1);
+	Expect(probe->events.back().phase == ContactPhase::Enter, "Re-enabled trigger did not enter");
+	Scene next;
+	auto* fresh = Take(Floor(next)->GetGameObject()->AddComponent<ContactProbe>());
+	Done(scene.ReplaceGraph(next));
+	Tick(scene, runner, 2);
+	Expect(fresh->events.empty(), "Replaced scene leaked trigger events");
+}
+
 void TestPrefab()
 {
 	VirtualFileSystem files;
@@ -324,10 +384,14 @@ void TestPrefab()
 	Done(body->SetMass(2));
 	body->useGravity = false;
 	Done(body->SetLinearVelocity({3, 4, 5}));
-	Done(Take(root->AddComponent<SphereColliderComponent>())->SetRadius(0.25f));
+	auto* sphere = Take(root->AddComponent<SphereColliderComponent>());
+	sphere->isTrigger = true;
+	Done(sphere->SetRadius(0.25f));
 	auto child = GameObject::Create("Box");
 	Done(child->SetParent(root));
-	Done(Take(child->AddComponent<BoxColliderComponent>())->SetSize({2, 3, 4}));
+	auto* box = Take(child->AddComponent<BoxColliderComponent>());
+	box->isTrigger = true;
+	Done(box->SetSize({2, 3, 4}));
 	PrefabAsset prefab(ResourceId::Generate(), root);
 	Scene scene;
 	ComponentLoadContext context(*resources);
@@ -335,6 +399,8 @@ void TestPrefab()
 	auto* copy = clone->FindComponent<RigidbodyComponent>();
 	Expect(copy && copy->Mass() == 2 && !copy->useGravity && copy->LinearVelocity().x == 0 &&
 	           clone->FindComponent<SphereColliderComponent>()->Radius() == 0.25f &&
+	           clone->FindComponent<SphereColliderComponent>()->isTrigger &&
+	           clone->Children()[0]->FindComponent<BoxColliderComponent>()->isTrigger &&
 	           clone->Children()[0]->FindComponent<BoxColliderComponent>()->Size().z == 4,
 	       "Physics prefab state");
 }
@@ -352,6 +418,7 @@ int main()
 		TestReconfiguration();
 		TestRaycast();
 		TestCollisions();
+		TestTriggers();
 		TestPrefab();
 		return 0;
 	}

@@ -18,8 +18,8 @@ struct Module
 inline constexpr std::array<Module, 5> modules{{
 	{0x054b31391c166a93ull, "Editor", "6ce94efbffd7b6b153ec10d5b9d0bb17a33222b4dcb9546dd0717eb83f4ab800", 102, false, true},
 	{0x00ca56bfaa9bff2cull, "Import", "2e814cf85b9b3aa4d4e0d655031c2d97378d3a9eb6137fc1367e66db5f854d37", 24, false, true},
-	{0xc63346392600d9f5ull, "ManagedHost", "a513ceb73e87f257d5b18599188c562bb4319679bd256a10c2b80e8bac08ca9d", 38, true, false},
+	{0xc63346392600d9f5ull, "ManagedHost", "2f03249a0f401f35e5344a041ac4b027108a8c049bb5f7eba275bb3b33db3854", 38, true, false},
 	{0x1a11e6863935fee2ull, "Rendering", "4ea661d2bfddf6bc2636c6bf84ab9930a837440385c7610793dd6c45c1068693", 19, true, false},
-	{0xa39a879758119310ull, "Runtime", "b1774edcd9a8faec30ff53843fbfbe55a982ff226db16216f66fb3cdd17ad7a2", 168, true, false},
+	{0xa39a879758119310ull, "Runtime", "b0db3a987de44bbe34647919dfd7bccdef4fcce246737926395f835a20f0e146", 170, true, false},
 }};
 } // namespace Ursa::Scripting::Bindings::Manifest

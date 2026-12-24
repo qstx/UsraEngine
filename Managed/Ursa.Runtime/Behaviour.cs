@@ -30,6 +30,18 @@ public abstract class Behaviour : Component
 	{
 	}
 
+	public virtual void OnTriggerEnter(ColliderComponent other)
+	{
+	}
+
+	public virtual void OnTriggerStay(ColliderComponent other)
+	{
+	}
+
+	public virtual void OnTriggerExit(ColliderComponent? other)
+	{
+	}
+
 	public virtual void Update()
 	{
 	}

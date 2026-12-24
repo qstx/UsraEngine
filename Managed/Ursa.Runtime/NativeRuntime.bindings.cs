@@ -83,6 +83,10 @@ internal static partial class NativeRuntimeBindings
 	internal static partial Vector3 GetRigidbodyLinearVelocity([HandleKind(2)] NativeHandle component);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyLinearVelocity")]
 	internal static partial void SetRigidbodyLinearVelocity([HandleKind(2)] NativeHandle component, Vector3 value);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetColliderIsTrigger")]
+	internal static partial bool GetColliderIsTrigger([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetColliderIsTrigger")]
+	internal static partial void SetColliderIsTrigger([HandleKind(2)] NativeHandle component, bool value);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetBoxColliderSize")]
 	internal static partial Vector3 GetBoxColliderSize([HandleKind(2)] NativeHandle component);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetBoxColliderSize")]

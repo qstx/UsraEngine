@@ -331,6 +331,7 @@ Result<void> ManagedScriptRuntime::InvokeContact(UInt64 token, const PhysicsCont
 	using VectorValue = Wire::Value_Ursa_Vector3;
 	Wire::Value_Ursa_PhysicsContactValue value{};
 	value.F_Phase = static_cast<UInt32>(contact.phase);
+	value.F_Trigger = contact.trigger;
 	value.F_Point = WriteVector3<VectorValue>(contact.point);
 	value.F_Normal = WriteVector3<VectorValue>(contact.normal);
 	value.F_RelativeVelocity = WriteVector3<VectorValue>(contact.relativeVelocity);

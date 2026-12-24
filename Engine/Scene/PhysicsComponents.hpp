@@ -44,6 +44,8 @@ private:
 class ColliderComponent : public Component
 {
 public:
+	bool isTrigger = false;
+
 	const char* UniquenessGroup() const override
 	{
 		return "Collider";

@@ -67,6 +67,8 @@ struct RuntimeServices
 	                                               const VectorValue& value);
 	static Result<VectorValue> GetBoxColliderSize(BindingCall& call, const Handle& component);
 	static Result<void> SetBoxColliderSize(BindingCall& call, const Handle& component, const VectorValue& value);
+	static Result<bool> GetColliderIsTrigger(BindingCall& call, const Handle& component);
+	static Result<void> SetColliderIsTrigger(BindingCall& call, const Handle& component, bool value);
 	static Result<Float32> GetSphereColliderRadius(BindingCall& call, const Handle& component);
 	static Result<void> SetSphereColliderRadius(BindingCall& call, const Handle& component, Float32 value);
 	static Result<bool> GetComponentEnabled(BindingCall& call, const Handle& component);

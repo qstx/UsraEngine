@@ -3,6 +3,7 @@
 #include <Core/StringInterop.hpp>
 #include <Core/Containers.hpp>
 #include <Serialization/SceneResource.hpp>
+#include <Scene/PhysicsComponents.hpp>
 #include <Serialization/Archive.hpp>
 #include <Serialization/MaterialResource.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
@@ -165,6 +166,12 @@ void TestScene(const std::filesystem::path& root)
 	const auto script =
 	    Take(scene.AddComponent<Ursa::Scripting::ScriptBehaviourComponent>(first, "Demo.MoveWithInput"));
 	auto* scriptObject = static_cast<Ursa::Scripting::ScriptBehaviourComponent*>(scene.GetComponent(script));
+	auto* gate = Take(first->AddComponent<BoxColliderComponent>());
+	gate->isTrigger = true;
+	auto* sphere = Take(child->AddComponent<SphereColliderComponent>());
+	sphere->isTrigger = false;
+	const auto gateId = gate->PersistentId();
+	const auto sphereId = sphere->PersistentId();
 	const auto savedChildId = Take(scene.PersistentId(child));
 	const auto savedCameraId = Take(scene.ComponentPersistentId(camera));
 	nlohmann::json scriptPayload = nlohmann::json::object();
@@ -219,6 +226,11 @@ void TestScene(const std::filesystem::path& root)
 	       "Scene root identity or order was lost");
 	const auto restoredFirst = Take(loaded.scene->GameObjectById(firstId));
 	const auto restoredChild = Take(loaded.scene->GameObjectById(childId));
+	auto* restoredGate = restoredFirst->FindComponent<BoxColliderComponent>();
+	auto* restoredSphere = restoredChild->FindComponent<SphereColliderComponent>();
+	Expect(restoredGate && restoredGate->isTrigger && restoredGate->PersistentId() == gateId && restoredSphere &&
+	           !restoredSphere->isTrigger && restoredSphere->PersistentId() == sphereId,
+	       "Scene reload lost trigger settings or collider identities");
 	Expect(Take(loaded.scene->ParentOf(restoredChild)) == restoredFirst &&
 	           Take(loaded.scene->GetLocalTransform(restoredChild)).position.x == 2.0f &&
 	           !Take(loaded.scene->ActiveSelf(restoredChild)),

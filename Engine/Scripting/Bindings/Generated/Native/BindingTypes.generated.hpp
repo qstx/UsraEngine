@@ -877,6 +877,7 @@ struct Value_Ursa_PhysicsContactValue
 	Value_Ursa_Vector3 F_RelativeVelocity{};
 	UInt32 F_Phase{};
 	UInt32 F_IsSphere{};
+	UInt32 F_Trigger{};
 };
 static_assert(sizeof(Value_Ursa_PhysicsContactValue) == 120, "Wire type size mismatch");
 static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Owner) == 0, "Wire field offset mismatch");
@@ -887,6 +888,7 @@ static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Normal) == 84, "Wire fi
 static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_RelativeVelocity) == 96, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Phase) == 108, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_IsSphere) == 112, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Trigger) == 116, "Wire field offset mismatch");
 struct Value_Ursa_RaycastHitValue
 {
 	Value_Ursa_NativeHandle F_Owner{};
@@ -2241,6 +2243,7 @@ inline void Check_Wire_2ae84ea0e164e094(const Wire::Value_Ursa_PhysicsContactVal
 	Check_Wire_1c2f48d6e1e2a9c5(value.F_RelativeVelocity);
 	Check_Wire_c3f2029bb0eab1c0(value.F_Phase);
 	Check_Wire_b760f44fa5965c24(value.F_IsSphere);
+	Check_Wire_b760f44fa5965c24(value.F_Trigger);
 }
 inline void Check_Wire_bdc54cbc1fea2999(const Int32& value)
 {

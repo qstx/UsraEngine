@@ -424,6 +424,13 @@ Result<void> ScriptBehaviourComponent::Dispatch(BehaviourEvent event, const Fram
 			callbackName = "OnDestroy";
 			break;
 		case BehaviourEvent::PhysicsContact:
+			if (contact->trigger)
+			{
+				callbackName = contact->phase == ContactPhase::Enter  ? "OnTriggerEnter"
+				               : contact->phase == ContactPhase::Stay ? "OnTriggerStay"
+				                                                      : "OnTriggerExit";
+				break;
+			}
 			callbackName = contact->phase == ContactPhase::Enter  ? "OnCollisionEnter"
 			               : contact->phase == ContactPhase::Stay ? "OnCollisionStay"
 			                                                      : "OnCollisionExit";

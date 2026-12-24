@@ -24,6 +24,11 @@ public sealed class RigidbodyComponent : Component
 
 public abstract class ColliderComponent : Component
 {
+	public bool IsTrigger
+	{
+		get => NativeRuntimeBindings.GetColliderIsTrigger(NativeHandle);
+		set => NativeRuntimeBindings.SetColliderIsTrigger(NativeHandle, value);
+	}
 }
 
 [NativeComponentType("ursa.BoxCollider")]

@@ -39,7 +39,7 @@ public sealed class DropProbe : Behaviour
 
 碰撞体以对象原点为中心。只有碰撞体的对象是静态物体。刚体停用时暂停该对象的碰撞和运动。停用碰撞体、停用祖先或销毁对象后，下次求解不再使用原物体。碰撞体尺寸和质量必须为有限正数。零缩放的物体不参与求解。动态对象有父节点时，引擎将求解结果转换回局部变换，建议避免不可逆的父变换和层级剪切。
 
-场景与 Prefab 保存尺寸、质量、重力开关和启用状态。线速度属于运行状态，新实例速度从零开始。向刚体写入初速度可在实例化后执行。要在同一个物理步响应操作，在 FixedUpdate 中赋值。
+场景与 Prefab 保存尺寸、质量、重力开关、IsTrigger 和启用状态。线速度属于运行状态，新实例速度从零开始。向刚体写入初速度可在实例化后执行。要在同一个物理步响应操作，在 FixedUpdate 中赋值。
 
 ## LayerMask
 
@@ -108,15 +108,50 @@ public sealed class Landing : Behaviour
 - 禁用碰撞体、刚体或对象时，仍参与模拟的一方在下次固定步收到 Exit。对方已销毁时引用为空，数值使用上次接触样本。替换场景会清空接触记录，不向新场景发送旧事件。
 - 同一步内先派发旧接触的 Exit，再按碰撞体槽位顺序派发 Enter 或 Stay。脚本可以在回调中查询场景或销毁对象。已销毁或禁用的接收方不会继续收到回调。
 
+## 触发回调
+
+盒体、球体均可将 `IsTrigger` 设为 true，默认 false。任意一方开启时，这一对物体只派发触发事件，重叠不会产生接触冲量。至少一方要有启用的刚体。射线仍可命中触发器，需要忽略时可使用单独的层。
+
+```csharp
+using Ursa;
+
+public sealed class Checkpoint : Behaviour
+{
+    public override void Awake()
+    {
+        var gate = GameObject.AddComponent<BoxColliderComponent>();
+        gate.Size = new Vector3(4, 2, 1);
+        gate.IsTrigger = true;
+    }
+
+    public override void OnTriggerEnter(ColliderComponent other)
+    {
+        if (other.GameObject.Tag == "Player") GameObject.Name = "Entered";
+    }
+
+    public override void OnTriggerStay(ColliderComponent other)
+    {
+        if (other.GameObject.Tag == "Player") GameObject.Name = "Inside";
+    }
+
+    public override void OnTriggerExit(ColliderComponent? other)
+    {
+        if (other == null || other.GameObject.Tag == "Player") GameObject.Name = "Exited";
+    }
+}
+```
+
+触发事件采用碰撞回调的时序和生命周期规则。参数为对方碰撞体，对方已被销毁时 OnTriggerExit 参数为空。重叠中改变 IsTrigger，若交互类型发生变化，下个固定步先退出旧类型，再进入新类型。当前使用离散检测，跨越整个触发区域的高速物体可能漏检。
+
 ## 调度和实现范围
 
 [Scene::FixedUpdate](../Engine/Scene/Scene.cpp) 在每个固定步执行脚本回调，提交场景结构修改，再调用 [PhysicsWorld](../Engine/Scene/PhysicsWorld.cpp)。物理世界同步变换、形状和刚体参数，按固定步长求解，按父节点优先的顺序回写位置和旋转，同时更新线速度。默认步长 1/60 秒，重力 (0, -9.81, 0)。暂停不会推进模拟。清空或替换场景会释放原物理世界。
 
-当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每个固定步或射线查询会扫描组件并同步碰撞体。射线使用 Jolt 的场景查询，按游戏层过滤候选物体。高频批量查询尚未优化。触发器、复合形状和角色控制仍待实现。尚未进行大规模场景性能测试。
+当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每个固定步或射线查询会扫描组件并同步碰撞体。射线使用 Jolt 的场景查询，按游戏层过滤候选物体。高频批量查询尚未优化。复合形状和角色控制仍待实现。尚未进行大规模场景性能测试。
 
 ## 构建与复测
 
-首次拉取在工作区根目录执行 `git submodule update --init --recursive`。迁移后请使用新构建目录，重新生成工程，重建 Editor、Player 和托管脚本，并用同一构建的 UrsaAssetImport 准备游戏项目。Raycast 增加了 Runtime 绑定方法和传输类型。请同时重建原生宿主和托管程序集，遇到绑定布局不一致时使用干净的构建目录。无需重写既有场景。
+首次拉取在工作区根目录执行 `git submodule update --init --recursive`。迁移后请使用新构建目录，重新生成工程，重建 Editor、Player 和托管脚本，并用同一构建的 UrsaAssetImport 准备游戏项目。射线和接触事件更新了 Runtime、ManagedHost 绑定及传输类型。请同时重建原生宿主和托管程序集，遇到绑定布局不一致时使用干净的构建目录。当前版本的 BoxCollider 和 SphereCollider 序列化数据必须包含布尔字段 `isTrigger`。如有外部旧场景或 Prefab，在重新导入前为其碰撞体补齐该字段，实体碰撞填 false。
 
 在启用测试和 Editor 的构建目录运行以下命令。
 
@@ -126,5 +161,6 @@ ctest -C Debug -R '^Ursa(Physics|ManagedPhysics|ManagedProtocol|BindingSnapshot)
 ```
 
 - [原生测试](../Tests/Engine/Scene/PhysicsTests.cpp) 对比 30 与 120 FPS 下的自由落体，验证球体、盒体落地、暂停、禁用与重启、半径变更、缩放、父子变换、槽位复用、场景替换和 Prefab 克隆。射线用例覆盖最近命中、层过滤、最大距离端点、内部起点、旋转盒体的世界法线及即时变更。
-- [真实 .NET 宿主测试](../Tests/Integration/DotNetHost/Physics.cpp) 使用 [PhysicsProbe](../Tests/Managed/Ursa.SessionFixtures/PhysicsProbe.cs) 检查脚本创建组件、参数读写、FixedUpdate 写速度、同帧 Update 读位姿以及落地高度。另检查 Awake 和 Update 查询、命中对象与组件身份、静态物体空刚体以及未命中清空输出。碰撞测试检查双向法线、固定步事件顺序、禁用、槽位复用、回调内射线和销毁，以及 C# 在地板销毁后收到退出事件。
+- [真实 .NET 宿主测试](../Tests/Integration/DotNetHost/Physics.cpp) 使用 [PhysicsProbe](../Tests/Managed/Ursa.SessionFixtures/PhysicsProbe.cs) 检查脚本创建组件、参数读写、FixedUpdate 写速度、同帧 Update 读位姿以及落地高度。另检查 Awake 和 Update 查询、命中对象与组件身份、静态物体空刚体以及未命中清空输出。碰撞测试检查双向法线、固定步事件顺序、禁用、槽位复用、回调内射线和销毁，以及 C# 在地板销毁后收到退出事件。触发用例覆盖无阻挡穿越、双向回调、模式切换、禁用、场景替换和 Prefab 配置。
 - 独立 Player 复测可沿用 [MaterialShowcase 临时项目](RuntimeGameplay.md#第三人称示例的-player-和-editor-play-验证)，保留材质引用字段，改用上面的落地逻辑。Update 记录是否曾有 Y 速度低于 -0.3，以及当前球心与 Y=0.5 的距离是否小于 0.03 且竖直速率小于 0.05。运行 121 帧，第 120 帧回放断言两项均为真。射线复测时将球放在第 31 层，另断言 Awake 从 Y=4 向下命中球体时距离为 1.5、刚体为该球的刚体，并在第 120 帧确认仅选第 0 层时命中地板，距离为 4、命中点 Y 为 0、法线朝上。距离和坐标误差小于 0.0001。
+- 回调复测让脚本对象自身作为球体。在 Y=1.3 处创建尺寸 (4, 0.1, 4) 的静态盒体，设为触发器并放到第 2 层。分别统计六种回调。第 120 帧应先后记录触发 Enter 一次、Stay 至少一次、Exit 一次，再记录地板碰撞 Enter 一次、Stay 多次、Exit 零次。球体应保持落地。

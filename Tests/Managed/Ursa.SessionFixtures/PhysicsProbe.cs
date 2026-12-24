@@ -6,6 +6,9 @@ public sealed class PhysicsProbe : Behaviour
 {
 	private RigidbodyComponent body = null!;
 	private bool launched;
+	private BoxColliderComponent gate = null!;
+	private int overlaps;
+	private bool crossed;
 
 	public override void Awake()
 	{
@@ -34,6 +37,36 @@ public sealed class PhysicsProbe : Behaviour
 		if (body.Mass == 2 && !body.UseGravity && sphere.Radius == 0.25f && box.Size.X == 12 &&
 			GameObject.GetComponent<RigidbodyComponent>() == body)
 			GameObject.Name = "Ready";
+
+		var sensor = Ursa.GameObject.Create("Gate");
+		sensor.Layer = 2;
+		sensor.Transform.Position = Vector3.Up * 1.25f;
+		gate = sensor.AddComponent<BoxColliderComponent>();
+		gate.Size = new Vector3(6, 0.1f, 6);
+		gate.IsTrigger = true;
+		if (!gate.IsTrigger || sphere.IsTrigger || box.IsTrigger)
+			throw new System.InvalidOperationException("Collider trigger settings");
+	}
+
+	public override void OnTriggerEnter(ColliderComponent other)
+	{
+		if (other != gate || overlaps != 0 || crossed)
+			throw new System.InvalidOperationException("Unexpected trigger enter");
+		++overlaps;
+	}
+
+	public override void OnTriggerStay(ColliderComponent other)
+	{
+		if (other != gate || overlaps == 0 || crossed)
+			throw new System.InvalidOperationException("Unexpected trigger stay");
+		++overlaps;
+	}
+
+	public override void OnTriggerExit(ColliderComponent? other)
+	{
+		if (other != gate || overlaps < 2 || crossed)
+			throw new System.InvalidOperationException("Unexpected trigger exit");
+		crossed = true;
 	}
 
 	public override void FixedUpdate()
@@ -49,7 +82,7 @@ public sealed class PhysicsProbe : Behaviour
 
 	public override void OnCollisionEnter(Collision collision)
 	{
-		if (GameObject.Name != "Falling" || collision.GameObject?.Name != "Floor" ||
+		if (!crossed || GameObject.Name != "Falling" || collision.GameObject?.Name != "Floor" ||
 			collision.Collider is not BoxColliderComponent || collision.Rigidbody != null ||
 			collision.Normal.Y < 0.99f || System.Math.Abs(collision.Point.Y) > 0.05f ||
 			!Physics.Raycast(Transform.Position, Vector3.Down, out var hit) || hit.Collider != collision.Collider)
@@ -75,7 +108,7 @@ public sealed class PhysicsProbe : Behaviour
 	{
 		if (GameObject.Name == "Ready" && Transform.Position.X > 0 && body.LinearVelocity.Y < 0)
 		{
-			if (!Physics.Raycast(Transform.Position, Vector3.Down, out var hit) || hit.Collider is not BoxColliderComponent ||
+			if (!Physics.Raycast(Transform.Position, Vector3.Down, out var hit, layerMask: LayerMask.FromLayer(0)) || hit.Collider is not BoxColliderComponent ||
 				System.Math.Abs(hit.Distance - Transform.Position.Y) > 1e-4f)
 				throw new System.InvalidOperationException("Post-step raycast missed the ground");
 			GameObject.Name = "Falling";
