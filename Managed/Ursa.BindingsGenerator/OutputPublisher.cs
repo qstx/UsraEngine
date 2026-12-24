@@ -22,13 +22,20 @@ internal static class OutputPublisher
 			return path;
 		}
 		const string index = "Bindings.outputs.json";
-		var files = generated.ToDictionary(p => p.Key, p => p.Value.Replace("\r\n", "\n"), StringComparer.Ordinal);
-		files[index] = JsonSerializer.Serialize(generated.Keys.Order(StringComparer.Ordinal).ToArray(), new JsonSerializerOptions { WriteIndented = true }) + "\n";
+		var files = generated.ToDictionary(p => p.Key, p => NormalizeLineEndings(p.Value), StringComparer.Ordinal);
+		string serializedIndex = JsonSerializer.Serialize(generated.Keys.Order(StringComparer.Ordinal).ToArray(), new JsonSerializerOptions { WriteIndented = true });
+		files[index] = NormalizeLineEndings(serializedIndex) + "\n";
 		string indexPath = Safe(index);
 		string[] previous = File.Exists(indexPath) ? JsonSerializer.Deserialize<string[]>(File.ReadAllText(indexPath)) ?? Array.Empty<string>() : Array.Empty<string>();
 		var stale = previous.Where(p => !files.ContainsKey(p)).ToArray();
 		foreach (string path in previous) _ = Safe(path);
-		string[] changed = files.Where(p => !File.Exists(Safe(p.Key)) || File.ReadAllText(Safe(p.Key)) != p.Value).Select(p => p.Key).ToArray();
+		string[] changed = files.Where(file =>
+		{
+			string path = Safe(file.Key);
+			if (!File.Exists(path)) return true;
+			string existing = File.ReadAllText(path);
+			return (check ? NormalizeLineEndings(existing) : existing) != file.Value;
+		}).Select(file => file.Key).ToArray();
 		if (check)
 		{
 			if (changed.Length != 0 || stale.Any(p => File.Exists(Safe(p))))
@@ -66,4 +73,6 @@ internal static class OutputPublisher
 			foreach (string path in temporary) if (File.Exists(path)) File.Delete(path);
 		}
 	}
+
+	private static string NormalizeLineEndings(string text) => text.Replace("\r\n", "\n");
 }
