@@ -1,5 +1,6 @@
 #include <Application/FrameReplay.hpp>
 #include <Core/StringInterop.hpp>
+#include <cmath>
 #include <fstream>
 
 namespace Ursa
@@ -40,6 +41,15 @@ Result<std::unique_ptr<FrameReplay>> FrameReplay::Open(const std::filesystem::pa
 			return Result<std::unique_ptr<FrameReplay>>::Failure("Unsupported frame replay format");
 		}
 		auto result = std::make_unique<FrameReplay>();
+		if (document.contains("framesPerSecond"))
+		{
+			const auto rate = document.at("framesPerSecond").get<Float32>();
+			if (!std::isfinite(rate) || rate <= 0 || !std::isfinite(1.f / rate))
+			{
+				return Result<std::unique_ptr<FrameReplay>>::Failure("Invalid replay frame rate");
+			}
+			result->frameSeconds = 1.f / rate;
+		}
 		result->steps = document.at("steps");
 		result->output = path.parent_path() / std::filesystem::u8path(document.value("output", "ReplayResult.json"));
 		UInt32 previous = 0;
@@ -80,16 +90,36 @@ Result<void> FrameReplay::Feed(UInt32 frame, Window& window,
 					event.type = WindowEventType::CursorMoved;
 					event.x = input.at("x");
 					event.y = input.at("y");
+					physical.mouseX = static_cast<Float32>(event.x);
+					physical.mouseY = static_cast<Float32>(event.y);
+				}
+				else if (type == "Focus")
+				{
+					event.type = WindowEventType::Focused;
+					event.focused = input.at("focused").get<bool>();
+					physical.focused = event.focused;
 				}
 				else if (type == "Down" || type == "Up")
 				{
 					event.type = type == "Down" ? WindowEventType::MousePressed : WindowEventType::MouseReleased;
-					event.button = static_cast<MouseButton>(input.value("button", 0));
+					const int button = input.value("button", 0);
+					if (button < 0 || button >= static_cast<int>(MouseButton::Other))
+					{
+						return Result<void>::Failure("Invalid replay button");
+					}
+					event.button = static_cast<MouseButton>(button);
+					physical.mouseButtons[button] = type == "Down";
 				}
 				else if (type == "KeyDown" || type == "KeyUp")
 				{
 					event.type = type == "KeyDown" ? WindowEventType::KeyPressed : WindowEventType::KeyReleased;
-					event.key = static_cast<Key>(input.at("key").get<UInt32>());
+					const auto key = input.at("key").get<UInt32>();
+					if (key >= physical.keys.size() || key == static_cast<UInt32>(Key::Unknown))
+					{
+						return Result<void>::Failure("Invalid replay key");
+					}
+					event.key = static_cast<Key>(key);
+					physical.keys[key] = type == "KeyDown";
 				}
 				else if (type == "Text")
 				{

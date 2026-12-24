@@ -31,8 +31,15 @@ def recording(direct=False):
                 {'type':'KeyUp','key':7}, {'type':'KeyUp','key':22}]
     if direct:
         expect(1, 'OnGUI', {'clicks':0, 'visits':1})
-        click(2, 60, 26)
-        expect(4, 'Menu')
+        steps.append({'frame':2,'events':[{'type':'Focus','focused':False},{'type':'KeyDown','key':6}]})
+        steps.append({'frame':3,'events':[{'type':'Focus','focused':True}]})
+        expect(4, 'OnGUI', {'simulatedW':0})
+        steps.append({'frame':5,'events':[{'type':'KeyUp','key':6}]})
+        steps.append({'frame':6,'events':[{'type':'KeyDown','key':6}]})
+        expect(7, 'OnGUI', {'simulatedW':1})
+        steps.append({'frame':8,'events':[{'type':'KeyUp','key':6}]})
+        click(9, 60, 26)
+        expect(11, 'Menu')
         return steps
     expect(1, 'Menu')
     click(2, 90, 116)
@@ -97,7 +104,7 @@ def main():
         directory.mkdir(exist_ok=True)
         path = directory / 'Replay.json'
         steps = recording(mode == 'direct')
-        path.write_text(json.dumps({'format':'UrsaFrameReplay','version':1,'steps':steps}), encoding='utf-8')
+        path.write_text(json.dumps({'format':'UrsaFrameReplay','version':1,'framesPerSecond':60,'steps':steps}), encoding='utf-8')
         if mode == 'pak':
             package = directory / 'Content.pak'
             run([args.package_tool, '--project-root', args.project, '--configuration', args.configuration, '--output', package], directory, env)

@@ -6,6 +6,26 @@
 
 在 Game 画面内单击右键锁定光标，水平移动鼠标控制偏航，按 Esc 释放。默认每像素旋转 0.2°，方向键每秒旋转 120°。斜向和直行速度均为每秒 5 个单位。示例直接写入世界坐标，可穿过障碍。B02 将位移交给角色控制器。
 
+## Player 玩法回放
+
+使用 `--hidden --frames 61 --replay Replay.json` 启动。Player 在回放期间从窗口事件维护按住状态，初始聚焦，按键和鼠标按钮保持到松开。Focus 事件可模拟失焦和恢复，跨失焦仍按住的键需要松开再按。回放输入继续经过 GUI 消费和固定步调度。显式设置有限正数 framesPerSecond 可固定每帧模拟间隔，省略时使用宿主计时。场景切换的激活帧仍清空时间增量。
+
+```json
+{
+  "format": "UrsaFrameReplay",
+  "version": 1,
+  "framesPerSecond": 60,
+  "steps": [
+    {"frame": 1, "events": [{"type": "KeyDown", "key": 6}]},
+    {"frame": 31, "events": [{"type": "Focus", "focused": false}]},
+    {"frame": 41, "events": [{"type": "Focus", "focused": true}]},
+    {"frame": 61, "events": [{"type": "KeyUp", "key": 6}]}
+  ]
+}
+```
+
+ReplayResult.json 标注注入输入并记录指定帧的脚本字段。实际窗口切换、系统光标锁定及浮动窗口仍需单独验证。
+
 ## 键鼠输入与光标
 
 在 Update 开头读取一次 `Input.Current`。它返回只读值快照，访问其中的按键、鼠标和轴无需再次跨语言调用。单项查询也可以直接用 `Input.GetKeyDown` 等静态方法，每次会重新读取快照。

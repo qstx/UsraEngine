@@ -185,7 +185,7 @@ private:
 				guiCanvas->Discard();
 			}
 			FrameRunner().ResetAccumulator();
-			FrameRunner().SynchronizeInput(FrameInput::Capture(*window));
+			FrameRunner().SynchronizeInput(SampleInput());
 		};
 		guiCanvas = Take(Gui::Canvas::Create(device, *files));
 		gui.measureText = [canvas = std::weak_ptr(guiCanvas)](const String& text)
@@ -203,9 +203,14 @@ private:
 		return {};
 	}
 
+	FrameInput SampleInput() const
+	{
+		return replay ? replay->Input() : FrameInput::Capture(*window);
+	}
+
 	Result<void> OnSceneFrame(Float32 elapsed) override
 	{
-		auto result = RunSceneFrame(elapsed);
+		auto result = RunSceneFrame(replay ? replay->FrameDelta(elapsed) : elapsed);
 		if (!result || !replay)
 		{
 			return result;
@@ -238,7 +243,7 @@ private:
 
 	Result<void> RunSceneFrame(Float32 elapsed)
 	{
-		const auto beforeLoad = FrameRunner().CurrentContext(window.get(), FrameInput::Capture(*window));
+		const auto beforeLoad = FrameRunner().CurrentContext(window.get(), SampleInput());
 		if (!sceneInitialized)
 		{
 			Done(sceneManager->Initialize(beforeLoad));
@@ -261,9 +266,9 @@ private:
 		if (guiInput.TakeFocusLost())
 		{
 			gui.CancelInput();
-			FrameRunner().SynchronizeInput(FrameInput::Capture(*window));
+			FrameRunner().SynchronizeInput(SampleInput());
 		}
-		auto input = FrameInput::Capture(*window);
+		auto input = SampleInput();
 		const Gui::Point viewport{Float32(window->FramebufferWidth()), Float32(window->FramebufferHeight())};
 		if (viewport.x <= 0 || viewport.y <= 0 || !scene->CollectRenderData(viewport.x / viewport.y))
 		{
@@ -322,7 +327,7 @@ private:
 		{
 			guiCanvas->Discard();
 		}
-		FrameRunner().SynchronizeInput(FrameInput::Capture(*window));
+		FrameRunner().SynchronizeInput(SampleInput());
 	}
 
 	void OnStop() override
