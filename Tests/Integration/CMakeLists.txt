@@ -319,13 +319,18 @@ if(WIN32 AND TARGET UrsaScriptPlayer AND TARGET UrsaDemoSuiteEditorTests
   set_tests_properties(UrsaDemoSuiteEditorTests PROPERTIES FIXTURES_REQUIRED UrsaDemoSuite TIMEOUT 600
     DEPENDS UrsaDemoSuitePlayerTests)
   ursa_require_test_content(UrsaDemoSuiteEditorTests UrsaDemoSuiteEditorTests)
+  add_test(NAME UrsaDemoSuiteRangeTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DemoSuiteRangeTests.py"
+    --player "$<TARGET_FILE:UrsaScriptPlayer>" --project "${URSA_TEST_DEMO_SUITE_PROJECT}"
+    --output "${URSA_BINARY_ROOT}/TestProjects/DemoSuiteEvidence/$<CONFIG>/Range")
+  set_tests_properties(UrsaDemoSuiteRangeTests PROPERTIES FIXTURES_REQUIRED UrsaDemoSuite TIMEOUT 900)
   add_test(NAME UrsaDemoSuiteBuildSettingsTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
     "${CMAKE_CURRENT_SOURCE_DIR}/DemoSuiteBuildSettingsTests.py" --importer "$<TARGET_FILE:UrsaAssetImport>"
     --project "${URSA_TEST_DEMO_SUITE_PROJECT}" --configuration "$<CONFIG>"
     --output "${URSA_BINARY_ROOT}/TestProjects/DemoSuiteEvidence/$<CONFIG>/BuildSettings")
   set_tests_properties(UrsaDemoSuiteBuildSettingsTests PROPERTIES FIXTURES_REQUIRED UrsaDemoSuite TIMEOUT 400)
   set_property(TEST UrsaDemoSuiteBuildSettingsTests APPEND PROPERTY LABELS import)
-  set_tests_properties(UrsaDemoSuitePlayerTests UrsaDemoSuiteEditorTests UrsaDemoSuiteBuildSettingsTests
+  set_tests_properties(UrsaDemoSuitePlayerTests UrsaDemoSuiteEditorTests UrsaDemoSuiteBuildSettingsTests UrsaDemoSuiteRangeTests
     PROPERTIES RESOURCE_LOCK UrsaDemoSuiteProject)
 endif()
 ursa_finalize_test_directory()

@@ -22,7 +22,7 @@ baseline = json.loads(original)
 ready_path = project / f'Library/RuntimeContent/WindowsVulkan/{args.configuration}/Player/Ready.json'
 published = ready_path.read_bytes()
 entries = {entry['path'] for entry in json.loads(published)['entries']}
-required = {'prj:Tests/Menu.ursascene', 'prj:Tests/OnGUI/OnGUI.ursascene',
+required = {'prj:Tests/Range/Range.ursascene', 'prj:Tests/Menu.ursascene', 'prj:Tests/OnGUI/OnGUI.ursascene',
             'prj:__UrsaSettings/Scenes.json', 'ursa:Fonts/Runtime/NotoSansSC-VF.ttf',
             'ursa:Shaders/Runtime/GUI.ursashaderasset', 'prj:Tests/OnGUI/Checker.ursatex'}
 assert required <= entries, required-entries
