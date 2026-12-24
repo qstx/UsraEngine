@@ -29,8 +29,8 @@ public:
 		return Result<ComponentId>::Failure("Not used by this lifecycle fixture");
 	}
 
-	Result<void> Dispatch(UInt64 token, BehaviourEvent event, const FrameContext* context,
-	                      Component* component) override
+	Result<void> Dispatch(UInt64 token, BehaviourEvent event, const FrameContext* context, Component* component,
+	                      const PhysicsContact*) override
 	{
 		Expect(token == expectedToken && component != nullptr && component->GetGameObject() == owner,
 		       "Script lifecycle did not retain its native owner/token");

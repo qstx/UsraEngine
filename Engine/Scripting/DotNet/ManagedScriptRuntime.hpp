@@ -25,8 +25,8 @@ public:
 
 	Result<void> BindComponent(UInt64 instanceToken, Component& component) override;
 
-	Result<void> Dispatch(UInt64 instanceToken, BehaviourEvent event, const FrameContext* context,
-	                      Component* component) override;
+	Result<void> Dispatch(UInt64 instanceToken, BehaviourEvent event, const FrameContext* context, Component* component,
+	                      const PhysicsContact* contact) override;
 
 	Result<void> Destroy(UInt64 instanceToken) override;
 
@@ -35,6 +35,8 @@ public:
 	Result<void> DeserializeFields(UInt64 instanceToken, const String& payload) override;
 
 private:
+	Result<void> InvokeContact(UInt64 token, const PhysicsContact& contact);
+
 	Scene& scene;
 	DotNetHost& host;
 	ManagedSceneApi& sceneApi;

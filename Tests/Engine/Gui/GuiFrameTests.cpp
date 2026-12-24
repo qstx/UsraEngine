@@ -52,7 +52,8 @@ public:
 		return {};
 	}
 
-	Result<void> Dispatch(UInt64 token, BehaviourEvent event, const FrameContext* frame, Component* component) override
+	Result<void> Dispatch(UInt64 token, BehaviourEvent event, const FrameContext* frame, Component* component,
+	                      const PhysicsContact*) override
 	{
 		if (action)
 		{

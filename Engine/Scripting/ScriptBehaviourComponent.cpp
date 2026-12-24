@@ -1,5 +1,6 @@
 #include <Core/Log.hpp>
 #include <Gui/GuiSession.hpp>
+#include <Scene/PhysicsContact.hpp>
 #include <Core/Profiler.hpp>
 #include <Core/StringInterop.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
@@ -319,6 +320,11 @@ Result<void> ScriptBehaviourComponent::FixedUpdate(const FrameContext& context)
 	return Dispatch(BehaviourEvent::FixedUpdate, &context, true);
 }
 
+Result<void> ScriptBehaviourComponent::OnPhysicsContact(const FrameContext& context, const PhysicsContact& contact)
+{
+	return Dispatch(BehaviourEvent::PhysicsContact, &context, true, &contact);
+}
+
 Result<void> ScriptBehaviourComponent::Update(const FrameContext& context)
 {
 	return Dispatch(BehaviourEvent::Update, &context, true);
@@ -384,7 +390,7 @@ void ScriptBehaviourComponent::OnRemove()
 }
 
 Result<void> ScriptBehaviourComponent::Dispatch(BehaviourEvent event, const FrameContext* context,
-                                                bool disableOnFailure)
+                                                bool disableOnFailure, const PhysicsContact* contact)
 {
 	if (destroyed || !runtime || instanceToken == 0 || (callbackFailed && disableOnFailure))
 	{
@@ -417,13 +423,18 @@ Result<void> ScriptBehaviourComponent::Dispatch(BehaviourEvent event, const Fram
 		case BehaviourEvent::OnDestroy:
 			callbackName = "OnDestroy";
 			break;
+		case BehaviourEvent::PhysicsContact:
+			callbackName = contact->phase == ContactPhase::Enter  ? "OnCollisionEnter"
+			               : contact->phase == ContactPhase::Stay ? "OnCollisionStay"
+			                                                      : "OnCollisionExit";
+			break;
 		case BehaviourEvent::OnGUI:
 			callbackName = "OnGUI";
 			break;
 	}
 	const String zoneName = typeName + "::" + callbackName;
 	URSA_PROFILE_SCOPE_DYNAMIC(zoneName.data(), zoneName.size());
-	auto invoked = runtime->Dispatch(instanceToken, event, context, this);
+	auto invoked = runtime->Dispatch(instanceToken, event, context, this, contact);
 	if (invoked || (event == BehaviourEvent::OnGUI && context && context->gui && context->gui->Exited()))
 	{
 		return {};

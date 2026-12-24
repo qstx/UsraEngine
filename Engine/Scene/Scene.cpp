@@ -1112,7 +1112,62 @@ Result<void> Scene::FixedUpdate(const FrameContext& context)
 		return result;
 	}
 	const auto colliders = PreparePhysics(false);
-	return physics ? physics->Step(colliders, context.fixedDeltaSeconds) : Result<void>{};
+	if (!physics)
+	{
+		return {};
+	}
+	Vector<PhysicsContact> events;
+	result = physics->Step(colliders, context.fixedDeltaSeconds, events);
+	if (!result || events.empty())
+	{
+		return result;
+	}
+
+	// Dispatch a snapshot after pose writeback. Callbacks may raycast, disable or destroy either participant.
+	inPhase = true;
+	for (const auto& contact : events)
+	{
+		auto* collider = GetComponent(contact.self);
+		if (!collider || !IsComponentActive(contact.self).value)
+		{
+			continue;
+		}
+		const auto owner = collider->GetGameObject();
+		auto* body = owner->FindComponent<RigidbodyComponent>();
+		if (body && !body->IsEnabled())
+		{
+			continue;
+		}
+		const auto receivers = ComponentsOf(owner);
+		for (const auto id : receivers.value)
+		{
+			if (!IsComponentActive(contact.self).value ||
+			    (contact.phase != ContactPhase::Exit && !IsComponentActive(contact.other).value))
+			{
+				break;
+			}
+			if (!ContainsComponent(id) || !components[id.index].started || !IsComponentActive(id).value)
+			{
+				continue;
+			}
+			result = GetComponent(id)->OnPhysicsContact(context, contact);
+			if (!result)
+			{
+				break;
+			}
+		}
+		if (!result)
+		{
+			break;
+		}
+	}
+	inPhase = false;
+	auto committed = CommitChanges();
+	if (!result || !committed)
+	{
+		return result ? committed : result;
+	}
+	return SynchronizeLifecycle(context);
 }
 
 Result<RaycastHit> Scene::Raycast(Vec3 origin, Vec3 direction, Float32 maxDistance, LayerMask mask)

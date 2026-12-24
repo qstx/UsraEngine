@@ -1,5 +1,10 @@
 #include <Scripting/DotNet/ManagedScriptRuntime.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
+#include <Scene/PhysicsContact.hpp>
+#include <Scene/PhysicsComponents.hpp>
+#include <Scripting/Bindings/BindingHandles.hpp>
+#include <Scripting/Bindings/BindingMath.hpp>
+#include <BindingTypes.generated.hpp>
 #include <Core/StringInterop.hpp>
 #include <Serialization/SerializationContext.hpp>
 #include <nlohmann/json.hpp>
@@ -319,8 +324,43 @@ Result<void> ManagedScriptRuntime::BindComponent(UInt64 instanceToken, Component
 	return bound;
 }
 
+Result<void> ManagedScriptRuntime::InvokeContact(UInt64 token, const PhysicsContact& contact)
+{
+	using namespace Bindings;
+	using Handle = Wire::Value_Ursa_NativeHandle;
+	using VectorValue = Wire::Value_Ursa_Vector3;
+	Wire::Value_Ursa_PhysicsContactValue value{};
+	value.F_Phase = static_cast<UInt32>(contact.phase);
+	value.F_Point = WriteVector3<VectorValue>(contact.point);
+	value.F_Normal = WriteVector3<VectorValue>(contact.normal);
+	value.F_RelativeVelocity = WriteVector3<VectorValue>(contact.relativeVelocity);
+	// A surviving receiver still gets Exit when the other collider has already been destroyed.
+	if (auto* other = scene.GetComponent(contact.other))
+	{
+		auto owner = sceneApi.Register(other->GetGameObject());
+		auto collider = sceneApi.RegisterComponent(other);
+		if (!owner || !collider)
+		{
+			return Result<void>::Failure(!owner ? owner.error : collider.error);
+		}
+		value.F_Owner = WriteManagedHandle<Handle>(owner.value);
+		value.F_Collider = WriteManagedHandle<Handle>(collider.value);
+		value.F_IsSphere = dynamic_cast<SphereColliderComponent*>(other) != nullptr;
+		if (auto* body = scene.GetComponent(contact.otherRigidbody))
+		{
+			auto registered = sceneApi.RegisterComponent(body);
+			if (!registered)
+			{
+				return Result<void>::Failure(registered.error);
+			}
+			value.F_Rigidbody = WriteManagedHandle<Handle>(registered.value);
+		}
+	}
+	return host.InvokePhysicsContact(token, value);
+}
+
 Result<void> ManagedScriptRuntime::Dispatch(UInt64 instanceToken, BehaviourEvent event, const FrameContext* context,
-                                            Component* component)
+                                            Component* component, const PhysicsContact* contact)
 {
 	if (!component || component->TryGetScene() != &scene)
 	{
@@ -345,7 +385,8 @@ Result<void> ManagedScriptRuntime::Dispatch(UInt64 instanceToken, BehaviourEvent
 	const auto previousOwner = sceneApi.SetLifecycleOwner(
 	    event == BehaviourEvent::OnDisable || event == BehaviourEvent::OnDestroy ? component->GetGameObject()
 	                                                                             : GameObject::Ptr{});
-	const auto result = host.InvokeBehaviour(instanceToken, static_cast<ManagedBehaviourEvent>(event));
+	const auto result = contact ? InvokeContact(instanceToken, *contact)
+	                            : host.InvokeBehaviour(instanceToken, static_cast<ManagedBehaviourEvent>(event));
 	sceneApi.SetLifecycleOwner(previousOwner);
 	sceneApi.SetFrameContext(previous);
 	return result;

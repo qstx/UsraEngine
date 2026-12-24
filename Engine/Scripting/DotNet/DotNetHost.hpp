@@ -18,6 +18,11 @@ namespace Ursa::Scripting
 {
 class ManagedSceneApi;
 
+namespace Bindings::Wire
+{
+struct Value_Ursa_PhysicsContactValue;
+}
+
 enum class ManagedBehaviourEvent : UInt32
 {
 	Awake,
@@ -168,6 +173,8 @@ public:
 	Result<void> BindBehaviour(UInt64 instanceToken, const ManagedHandle& component);
 
 	Result<void> BindSceneApi(ManagedSceneApi& sceneApi);
+
+	Result<void> InvokePhysicsContact(UInt64 token, const Bindings::Wire::Value_Ursa_PhysicsContactValue& contact);
 
 	Result<void> InvokeBehaviour(UInt64 instanceToken, ManagedBehaviourEvent event);
 

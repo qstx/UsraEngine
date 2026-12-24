@@ -61,6 +61,12 @@ internal static class HostCallbacks
 	}
 
 	internal static void BindBehaviour(ulong token, NativeHandle component) => BehaviourRegistry.BindNative(token, component);
+	internal static void InvokePhysicsContact(ulong token, PhysicsContactValue contact)
+	{
+		if (ImportExecution.Active) throw new InvalidOperationException("Import callbacks cannot invoke physics events.");
+		BehaviourRegistry.InvokePhysicsContact(token, contact);
+	}
+
 	internal static void InvokeBehaviour(ulong token, uint eventId)
 	{
 		if (ImportExecution.Active) throw new InvalidOperationException("Import callbacks cannot invoke game lifecycle events.");

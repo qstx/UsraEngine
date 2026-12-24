@@ -142,6 +142,19 @@ internal static class BehaviourRegistry
 		behaviour.AttachNative(behaviour.GameObject, component);
 	}
 
+	internal static void InvokePhysicsContact(ulong token, PhysicsContactValue value)
+	{
+		Behaviour behaviour = RequireInstance(token);
+		var collision = new Collision(value);
+		switch (value.Phase)
+		{
+			case 0: behaviour.OnCollisionEnter(collision); break;
+			case 1: behaviour.OnCollisionStay(collision); break;
+			case 2: behaviour.OnCollisionExit(collision); break;
+			default: throw new ArgumentOutOfRangeException(nameof(value.Phase));
+		}
+	}
+
 	internal static void Invoke(ulong token, uint eventId)
 	{
 		Behaviour behaviour = RequireInstance(token);

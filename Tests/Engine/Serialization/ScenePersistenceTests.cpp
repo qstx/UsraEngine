@@ -53,7 +53,8 @@ public:
 		return Result<ComponentId>::Failure("Not used by the serialization fixture");
 	}
 
-	Result<void> Dispatch(UInt64, Ursa::Scripting::BehaviourEvent, const FrameContext*, Component*) override
+	Result<void> Dispatch(UInt64, Ursa::Scripting::BehaviourEvent, const FrameContext*, Component*,
+	                      const Ursa::PhysicsContact*) override
 	{
 		return {};
 	}

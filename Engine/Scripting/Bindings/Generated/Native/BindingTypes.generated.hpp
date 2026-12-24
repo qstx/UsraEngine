@@ -867,6 +867,26 @@ struct Value_Ursa_NativeHandle_
 };
 static_assert(sizeof(Value_Ursa_NativeHandle_) == 32, "Wire type size mismatch");
 static_assert(offsetof(Value_Ursa_NativeHandle_, F_value) == 8, "Wire field offset mismatch");
+struct Value_Ursa_PhysicsContactValue
+{
+	Value_Ursa_NativeHandle F_Owner{};
+	Value_Ursa_NativeHandle F_Collider{};
+	Value_Ursa_NativeHandle F_Rigidbody{};
+	Value_Ursa_Vector3 F_Point{};
+	Value_Ursa_Vector3 F_Normal{};
+	Value_Ursa_Vector3 F_RelativeVelocity{};
+	UInt32 F_Phase{};
+	UInt32 F_IsSphere{};
+};
+static_assert(sizeof(Value_Ursa_PhysicsContactValue) == 120, "Wire type size mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Owner) == 0, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Collider) == 24, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Rigidbody) == 48, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Point) == 72, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Normal) == 84, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_RelativeVelocity) == 96, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_Phase) == 108, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_PhysicsContactValue, F_IsSphere) == 112, "Wire field offset mismatch");
 struct Value_Ursa_RaycastHitValue
 {
 	Value_Ursa_NativeHandle F_Owner{};
@@ -2209,6 +2229,18 @@ inline void CheckOwned_Wire_16c806ee9cbf244f(const DataView& value, const Bindin
 {
 	Validate(value.data, value.length, sizeof(Wire::Value_Ursa_NativeHandle), value.present, value.reserved);
 	arena.RequireOwned(value.data, value.length, sizeof(Wire::Value_Ursa_NativeHandle));
+}
+inline void Check_Wire_2ae84ea0e164e094(const Wire::Value_Ursa_PhysicsContactValue& value)
+{
+	(void)value;
+	Check_Wire_72d28399c87ede76(value.F_Owner);
+	Check_Wire_72d28399c87ede76(value.F_Collider);
+	Check_Wire_72d28399c87ede76(value.F_Rigidbody);
+	Check_Wire_1c2f48d6e1e2a9c5(value.F_Point);
+	Check_Wire_1c2f48d6e1e2a9c5(value.F_Normal);
+	Check_Wire_1c2f48d6e1e2a9c5(value.F_RelativeVelocity);
+	Check_Wire_c3f2029bb0eab1c0(value.F_Phase);
+	Check_Wire_b760f44fa5965c24(value.F_IsSphere);
 }
 inline void Check_Wire_bdc54cbc1fea2999(const Int32& value)
 {

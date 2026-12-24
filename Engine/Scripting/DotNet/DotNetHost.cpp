@@ -822,6 +822,17 @@ Result<UInt64> DotNetHost::CreateBehaviour(const String& typeName, const Managed
 	return Result<UInt64>::Success(result.value);
 }
 
+Result<void> DotNetHost::InvokePhysicsContact(UInt64 token,
+                                              const Bindings::Wire::Value_Ursa_PhysicsContactValue& contact)
+{
+	if (!initialized || !bindingState || token == 0)
+	{
+		return Result<void>::Failure("Cannot invoke physics on an invalid managed Behaviour instance");
+	}
+	auto result = HostBindings::Call_ManagedHostBindings_InvokePhysicsContact(bindingState->host, token, contact);
+	return result ? Result<void>{} : Result<void>::Failure(result.Error());
+}
+
 Result<void> DotNetHost::InvokeBehaviour(UInt64 instanceToken, ManagedBehaviourEvent event)
 {
 	if (!initialized || !bindingState || instanceToken == 0)

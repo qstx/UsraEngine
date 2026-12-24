@@ -9,6 +9,7 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
@@ -18,6 +19,7 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace Ursa
 {
@@ -75,6 +77,100 @@ struct Body
 	UInt32 layer = 0;
 };
 
+struct ContactPair
+{
+	ComponentId first;
+	ComponentId second;
+
+	bool operator<(const ContactPair& other) const
+	{
+		return std::tie(first.index, first.generation, second.index, second.generation) <
+		       std::tie(other.first.index, other.first.generation, other.second.index, other.second.generation);
+	}
+};
+
+struct ContactSample
+{
+	ComponentId firstBody;
+	ComponentId secondBody;
+	Vec3 point;
+	Vec3 normal;
+	Vec3 velocity;
+};
+
+Vec3 Opposite(Vec3 v)
+{
+	return {-v.x, -v.y, -v.z};
+}
+
+// Jolt owns the body locks here. Only copy data, never run game code during the solve.
+struct Contacts final : JPH::ContactListener
+{
+	explicit Contacts(const Map<UInt32, Body>& records) : records(records)
+	{
+	}
+
+	void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold,
+	                    JPH::ContactSettings&) override
+	{
+		Collect(a, b, manifold);
+	}
+
+	void OnContactPersisted(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold,
+	                        JPH::ContactSettings&) override
+	{
+		Collect(a, b, manifold);
+	}
+
+	void Collect(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold)
+	{
+		if (manifold.mPenetrationDepth < 0)
+		{
+			return;
+		}
+		const auto& left = records.at(static_cast<UInt32>(a.GetUserData()));
+		const auto& right = records.at(static_cast<UInt32>(b.GetUserData()));
+		const bool flip = left.collider.index > right.collider.index;
+		const auto& first = flip ? right : left;
+		const auto& second = flip ? left : right;
+		const auto point = (manifold.GetWorldSpaceContactPointOn1(0) + manifold.GetWorldSpaceContactPointOn2(0)) * 0.5f;
+		const auto velocity = a.GetLinearVelocity() - b.GetLinearVelocity();
+		current[{first.collider, second.collider}] = {
+		    first.rigidbody, second.rigidbody, FromJolt(point),
+		    FromJolt(flip ? manifold.mWorldSpaceNormal : -manifold.mWorldSpaceNormal),
+		    FromJolt(flip ? -velocity : velocity)};
+	}
+
+	void Finish(Vector<PhysicsContact>& events)
+	{
+		auto emit = [&](const ContactPair& pair, const ContactSample& sample, ContactPhase phase)
+		{
+			events.push_back(
+			    {pair.first, pair.second, sample.secondBody, phase, sample.point, sample.normal, sample.velocity});
+			events.push_back({pair.second, pair.first, sample.firstBody, phase, sample.point, Opposite(sample.normal),
+			                  Opposite(sample.velocity)});
+		};
+		// Slot generations distinguish a replacement from a persistent contact. Always exit old pairs first.
+		for (const auto& entry : previous)
+		{
+			if (current.find(entry.first) == current.end())
+			{
+				emit(entry.first, entry.second, ContactPhase::Exit);
+			}
+		}
+		for (const auto& entry : current)
+		{
+			const auto phase = previous.find(entry.first) == previous.end() ? ContactPhase::Enter : ContactPhase::Stay;
+			emit(entry.first, entry.second, phase);
+		}
+		previous.swap(current);
+	}
+
+	const Map<UInt32, Body>& records;
+	Map<ContactPair, ContactSample> current;
+	Map<ContactPair, ContactSample> previous;
+};
+
 struct RayLayerFilter final : JPH::BodyFilter
 {
 	RayLayerFilter(const Map<UInt32, Body>& bodies, LayerMask mask) : bodies(bodies), mask(mask)
@@ -130,8 +226,9 @@ struct PhysicsWorld::State
 	std::unique_ptr<JPH::ObjectVsBroadPhaseLayerFilterTable> filter;
 	JPH::TempAllocatorMalloc scratch;
 	JPH::JobSystemSingleThreaded jobs{JPH::cMaxPhysicsJobs};
-	JPH::PhysicsSystem system;
 	Map<UInt32, Body> records;
+	Contacts contacts{records};
+	JPH::PhysicsSystem system;
 
 	State()
 	{
@@ -142,6 +239,7 @@ struct PhysicsWorld::State
 		filter = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(layers, 2, pairs, 2);
 		system.Init(16384, 0, 32768, 16384, layers, *filter, pairs);
 		system.SetGravity({0, -9.81f, 0});
+		system.SetContactListener(&contacts);
 	}
 
 	void Remove(JPH::BodyID id)
@@ -357,7 +455,8 @@ Result<RaycastHit> PhysicsWorld::Raycast(const Vector<ColliderComponent*>& colli
 	    {record.collider, record.rigidbody, FromJolt(point), FromJolt(normal), length * hit.mFraction});
 }
 
-Result<void> PhysicsWorld::Step(const Vector<ColliderComponent*>& colliders, Float32 seconds)
+Result<void> PhysicsWorld::Step(const Vector<ColliderComponent*>& colliders, Float32 seconds,
+                                Vector<PhysicsContact>& events)
 {
 	Vector<Writeback> dynamic;
 	auto synced = state->Synchronize(colliders, &dynamic);
@@ -365,6 +464,7 @@ Result<void> PhysicsWorld::Step(const Vector<ColliderComponent*>& colliders, Flo
 	{
 		return synced;
 	}
+	state->contacts.current.clear();
 	if (state->system.Update(seconds, 1, &state->scratch, &state->jobs) != JPH::EPhysicsUpdateError::None)
 	{
 		return Result<void>::Failure("Scene physics contact capacity exceeded");
@@ -379,6 +479,7 @@ Result<void> PhysicsWorld::Step(const Vector<ColliderComponent*>& colliders, Flo
 			return applied;
 		}
 	}
+	state->contacts.Finish(events);
 	return {};
 }
 } // namespace Ursa

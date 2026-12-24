@@ -76,6 +76,8 @@ public:
 
 	Result<void> FixedUpdate(const FrameContext& context) override;
 
+	Result<void> OnPhysicsContact(const FrameContext& context, const PhysicsContact& contact) override;
+
 	Result<void> Update(const FrameContext& context) override;
 
 	Result<void> LateUpdate(const FrameContext& context) override;
@@ -89,7 +91,8 @@ public:
 	void OnRemove() override;
 
 private:
-	Result<void> Dispatch(BehaviourEvent event, const FrameContext* context, bool disableOnFailure);
+	Result<void> Dispatch(BehaviourEvent event, const FrameContext* context, bool disableOnFailure,
+	                      const PhysicsContact* contact = nullptr);
 
 	Result<void> RemapReferences(ComponentLoadContext& context);
 

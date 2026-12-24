@@ -18,6 +18,18 @@ public abstract class Behaviour : Component
 	{
 	}
 
+	public virtual void OnCollisionEnter(Collision collision)
+	{
+	}
+
+	public virtual void OnCollisionStay(Collision collision)
+	{
+	}
+
+	public virtual void OnCollisionExit(Collision collision)
+	{
+	}
+
 	public virtual void Update()
 	{
 	}

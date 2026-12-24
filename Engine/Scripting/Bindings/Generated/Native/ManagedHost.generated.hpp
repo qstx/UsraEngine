@@ -29,6 +29,7 @@ struct Table
 	Int32 (*ManagedHostBindings_InvokeBehaviour)(void*, UInt64, UInt32, BindingOutcome*) = nullptr;
 	Int32 (*ManagedHostBindings_InvokeEditorExtension)(void*, UInt64, const Utf8View*, const Wire::Value_Ursa_EditorBindingCapability*, UInt32*, BindingOutcome*) = nullptr;
 	Int32 (*ManagedHostBindings_InvokeEditorPreview)(void*, UInt64, const Utf8View*, UInt64, UInt32, const Wire::Value_Ursa_Rect*, const Wire::Value_Ursa_EditorBindingCapability*, Wire::Value_Ursa_EditorPreviewResult*, BindingOutcome*) = nullptr;
+	Int32 (*ManagedHostBindings_InvokePhysicsContact)(void*, UInt64, const Wire::Value_Ursa_PhysicsContactValue*, BindingOutcome*) = nullptr;
 	Int32 (*ManagedHostBindings_InvokeScriptedImporter)(void*, UInt64, const Utf8View*, BindingOutcome*) = nullptr;
 	Int32 (*ManagedHostBindings_LoadEditorApi)(void*, const DataView*, BindingOutcome*) = nullptr;
 	Int32 (*ManagedHostBindings_LoadScriptAssembly)(void*, const DataView*, BindingOutcome*) = nullptr;
@@ -86,8 +87,9 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		nullptr,
 		nullptr,
 		nullptr,
+		nullptr,
 	};
-	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 37, &table, &ValidateBindingContext, {0xe4, 0xc6, 0x5b, 0xab, 0x63, 0xfd, 0xd0, 0xa9, 0x2b, 0x43, 0x39, 0x0a, 0x28, 0xc5, 0xb3, 0xbd, 0x3d, 0x2a, 0x16, 0xf3, 0xe4, 0x6c, 0x76, 0x1f, 0x6b, 0x62, 0x73, 0xf3, 0x7c, 0xb5, 0x30, 0x4e}};
+	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 38, &table, &ValidateBindingContext, {0xa5, 0x13, 0xce, 0xb7, 0x3e, 0x87, 0xf2, 0x57, 0xd5, 0xb1, 0x85, 0x99, 0x18, 0x8c, 0x56, 0x2b, 0xb4, 0x31, 0x96, 0x79, 0xbd, 0x25, 0x6a, 0x10, 0xc2, 0xb8, 0x0e, 0x8b, 0xac, 0x08, 0xca, 0x9d}};
 	return descriptor;
 }
 inline Result<CallbackModule<Table>> ConnectCallbacks(const BindingModuleDescriptor* descriptor, void* context)
@@ -116,6 +118,7 @@ inline Result<CallbackModule<Table>> ConnectCallbacks(const BindingModuleDescrip
 	if (!result.value.table.ManagedHostBindings_InvokeBehaviour) return Result<CallbackModule<Table>>::Failure("Missing callback: Ursa.ManagedHost.ManagedHostBindings.InvokeBehaviour");
 	if (!result.value.table.ManagedHostBindings_InvokeEditorExtension) return Result<CallbackModule<Table>>::Failure("Missing callback: Ursa.ManagedHost.ManagedHostBindings.InvokeEditorExtension");
 	if (!result.value.table.ManagedHostBindings_InvokeEditorPreview) return Result<CallbackModule<Table>>::Failure("Missing callback: Ursa.ManagedHost.ManagedHostBindings.InvokeEditorPreview");
+	if (!result.value.table.ManagedHostBindings_InvokePhysicsContact) return Result<CallbackModule<Table>>::Failure("Missing callback: Ursa.ManagedHost.ManagedHostBindings.InvokePhysicsContact");
 	if (!result.value.table.ManagedHostBindings_InvokeScriptedImporter) return Result<CallbackModule<Table>>::Failure("Missing callback: Ursa.ManagedHost.ManagedHostBindings.InvokeScriptedImporter");
 	if (!result.value.table.ManagedHostBindings_LoadEditorApi) return Result<CallbackModule<Table>>::Failure("Missing callback: Ursa.ManagedHost.ManagedHostBindings.LoadEditorApi");
 	if (!result.value.table.ManagedHostBindings_LoadScriptAssembly) return Result<CallbackModule<Table>>::Failure("Missing callback: Ursa.ManagedHost.ManagedHostBindings.LoadScriptAssembly");
@@ -285,6 +288,13 @@ inline CallbackResult<Wire::Value_Ursa_EditorPreviewResult> Call_ManagedHostBind
 	CallbackResult<Wire::Value_Ursa_EditorPreviewResult> result;
 	result.entry = "Ursa.ManagedHost.ManagedHostBindings.InvokeEditorPreview";
 	result.status = module.table.ManagedHostBindings_InvokeEditorPreview(module.context, p_session, &p_extension, p_instance, p_phase, &p_rect, &p_capability, &result.value, &result.outcome);
+	return result;
+}
+inline CallbackResult<void> Call_ManagedHostBindings_InvokePhysicsContact(const CallbackModule<Table>& module, UInt64 p_token, const Wire::Value_Ursa_PhysicsContactValue& p_contact)
+{
+	CallbackResult<void> result;
+	result.entry = "Ursa.ManagedHost.ManagedHostBindings.InvokePhysicsContact";
+	result.status = module.table.ManagedHostBindings_InvokePhysicsContact(module.context, p_token, &p_contact, &result.outcome);
 	return result;
 }
 inline CallbackResult<void> Call_ManagedHostBindings_InvokeScriptedImporter(const CallbackModule<Table>& module, UInt64 p_session, const Utf8View& p_identity)

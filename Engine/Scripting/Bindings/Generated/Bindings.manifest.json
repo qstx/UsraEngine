@@ -2181,7 +2181,7 @@
     {
       "Id": 14281836054586644981,
       "Name": "ManagedHost",
-      "Hash": "e4c65bab63fdd0a92b43390a28c5b3bd3d2a16f3e46c761f6b6273f37cb5304e",
+      "Hash": "a513ceb73e87f257d5b18599188c562bb4319679bd256a10c2b80e8bac08ca9d",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -2624,6 +2624,27 @@
             {
               "Name": "capability",
               "Type": "global::Ursa.EditorBindingCapability",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.ManagedHost.ManagedHostBindings.InvokePhysicsContact",
+          "Direction": "ManagedCallback",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "token",
+              "Type": "ulong",
+              "HandleKind": 0,
+              "Session": false
+            },
+            {
+              "Name": "contact",
+              "Type": "global::Ursa.PhysicsContactValue",
               "HandleKind": 0,
               "Session": false
             }

@@ -50,7 +50,8 @@ public:
 		return Result<ComponentId>::Failure("unused");
 	}
 
-	Result<void> Dispatch(UInt64, BehaviourEvent event, const FrameContext*, Component* component) override
+	Result<void> Dispatch(UInt64, BehaviourEvent event, const FrameContext*, Component* component,
+	                      const PhysicsContact*) override
 	{
 		log.push_back(Take(component->GetGameObject()->Name()) + ":" +
 		              ToUrsaString(std::to_string(static_cast<UInt32>(event))));

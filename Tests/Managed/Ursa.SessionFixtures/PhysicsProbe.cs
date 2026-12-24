@@ -47,6 +47,30 @@ public sealed class PhysicsProbe : Behaviour
 		launched = true;
 	}
 
+	public override void OnCollisionEnter(Collision collision)
+	{
+		if (GameObject.Name != "Falling" || collision.GameObject?.Name != "Floor" ||
+			collision.Collider is not BoxColliderComponent || collision.Rigidbody != null ||
+			collision.Normal.Y < 0.99f || System.Math.Abs(collision.Point.Y) > 0.05f ||
+			!Physics.Raycast(Transform.Position, Vector3.Down, out var hit) || hit.Collider != collision.Collider)
+			throw new System.InvalidOperationException("Incorrect managed collision enter");
+		GameObject.Name = "Entered";
+	}
+
+	public override void OnCollisionStay(Collision collision)
+	{
+		if (GameObject.Name is not ("Entered" or "Resting") || collision.Transform == null)
+			throw new System.InvalidOperationException("Stay without Enter");
+		GameObject.Name = "Resting";
+	}
+
+	public override void OnCollisionExit(Collision collision)
+	{
+		if (GameObject.Name != "Resting" || collision.Collider != null)
+			throw new System.InvalidOperationException("Stale collider after destruction");
+		GameObject.Name = "Exited";
+	}
+
 	public override void Update()
 	{
 		if (GameObject.Name == "Ready" && Transform.Position.X > 0 && body.LinearVelocity.Y < 0)

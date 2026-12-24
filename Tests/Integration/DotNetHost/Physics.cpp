@@ -24,6 +24,12 @@ void TestManagedPhysics(DotNetHost& host, const VirtualPath& content)
 		Done(runner.Tick(scene, 1.f / 60, nullptr, {}));
 	}
 	const auto height = Take(ball->GetLocalTransform()).position.y;
+	Expect(Take(ball->Name()) == "Resting", "Collision Enter/Stay did not reach C#");
+	auto floor = scene.FindActiveGameObject("Floor", false);
+	Expect(floor != nullptr, "Missing floor");
+	Done(floor->Destroy());
+	Done(runner.Tick(scene, 1.f / 60, nullptr, {}));
+	Expect(Take(ball->Name()) == "Exited", "Collision Exit did not reach C# after floor removal");
 	scene.Clear();
 	Done(host.CloseScriptSession(session));
 	Expect(observed, "C# Awake raycast, FixedUpdate velocity or post-step ground query failed");

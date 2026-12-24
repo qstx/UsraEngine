@@ -71,11 +71,48 @@ public bool TryFindGround(out RaycastHit hit)
 - 按层过滤后返回最近的正向入射点。射线从碰撞体内出发会跳过该形状，继续查找其他物体。方向长度不超过 0.00001、向量非有限、距离非正或 NaN、掩码为空时均返回 false。未命中时输出默认值，所有对象引用为空。
 - 在游戏脚本中调用。可在 Awake 添加碰撞体后立即查询。查询同步当前场景的变换、层、形状及启用状态，不执行固定步。停用对象、祖先、碰撞体或刚体会排除该形状。命中数据记录查询时的结果，销毁对象后请重新查询。
 
+## 碰撞回调
+
+在带碰撞体的对象上挂载脚本。至少一方需要启用刚体。下面的脚本记录与地板的接触，地板名为 Floor。
+
+```csharp
+using Ursa;
+
+public sealed class Landing : Behaviour
+{
+    public bool Grounded { get; private set; }
+
+    public override void OnCollisionEnter(Collision collision)
+    {
+        if (collision.GameObject?.Name == "Floor" && collision.Normal.Y > 0.7f)
+            Grounded = true;
+    }
+
+    public override void OnCollisionStay(Collision collision)
+    {
+        if (collision.GameObject?.Name == "Floor")
+            Grounded = collision.Normal.Y > 0.7f;
+    }
+
+    public override void OnCollisionExit(Collision collision)
+    {
+        if (collision.GameObject == null || collision.GameObject.Name == "Floor")
+            Grounded = false;
+    }
+}
+```
+
+示例假设仅有一块地板。多支撑面需要按接触对象分别跟踪。每个固定步先执行 FixedUpdate、模拟和位姿回写，再向双方已启动且激活的脚本派发事件。首次接触为 Enter，后续每个持续接触的固定步为 Stay，分离后为一次 Exit。单帧补多个固定步时可以收到多次 Stay，暂停或射线查询不会派发事件。
+
+- `Collision.Collider`、`Rigidbody`、`GameObject`、`Transform` 指向对方。静态物体的刚体为空。Point 是一对接触点的世界空间中点，Normal 从对方指向接收方，RelativeVelocity 是求解前接收方减对方的世界线速度。
+- 禁用碰撞体、刚体或对象时，仍参与模拟的一方在下次固定步收到 Exit。对方已销毁时引用为空，数值使用上次接触样本。替换场景会清空接触记录，不向新场景发送旧事件。
+- 同一步内先派发旧接触的 Exit，再按碰撞体槽位顺序派发 Enter 或 Stay。脚本可以在回调中查询场景或销毁对象。已销毁或禁用的接收方不会继续收到回调。
+
 ## 调度和实现范围
 
 [Scene::FixedUpdate](../Engine/Scene/Scene.cpp) 在每个固定步执行脚本回调，提交场景结构修改，再调用 [PhysicsWorld](../Engine/Scene/PhysicsWorld.cpp)。物理世界同步变换、形状和刚体参数，按固定步长求解，按父节点优先的顺序回写位置和旋转，同时更新线速度。默认步长 1/60 秒，重力 (0, -9.81, 0)。暂停不会推进模拟。清空或替换场景会释放原物理世界。
 
-当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每个固定步或射线查询会扫描组件并同步碰撞体。射线使用 Jolt 的场景查询，按游戏层过滤候选物体。高频批量查询尚未优化。触发器、碰撞事件、复合形状和角色控制仍待实现。尚未进行大规模场景性能测试。
+当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每个固定步或射线查询会扫描组件并同步碰撞体。射线使用 Jolt 的场景查询，按游戏层过滤候选物体。高频批量查询尚未优化。触发器、复合形状和角色控制仍待实现。尚未进行大规模场景性能测试。
 
 ## 构建与复测
 
@@ -89,5 +126,5 @@ ctest -C Debug -R '^Ursa(Physics|ManagedPhysics|ManagedProtocol|BindingSnapshot)
 ```
 
 - [原生测试](../Tests/Engine/Scene/PhysicsTests.cpp) 对比 30 与 120 FPS 下的自由落体，验证球体、盒体落地、暂停、禁用与重启、半径变更、缩放、父子变换、槽位复用、场景替换和 Prefab 克隆。射线用例覆盖最近命中、层过滤、最大距离端点、内部起点、旋转盒体的世界法线及即时变更。
-- [真实 .NET 宿主测试](../Tests/Integration/DotNetHost/Physics.cpp) 使用 [PhysicsProbe](../Tests/Managed/Ursa.SessionFixtures/PhysicsProbe.cs) 检查脚本创建组件、参数读写、FixedUpdate 写速度、同帧 Update 读位姿以及落地高度。另检查 Awake 和 Update 查询、命中对象与组件身份、静态物体空刚体以及未命中清空输出。
+- [真实 .NET 宿主测试](../Tests/Integration/DotNetHost/Physics.cpp) 使用 [PhysicsProbe](../Tests/Managed/Ursa.SessionFixtures/PhysicsProbe.cs) 检查脚本创建组件、参数读写、FixedUpdate 写速度、同帧 Update 读位姿以及落地高度。另检查 Awake 和 Update 查询、命中对象与组件身份、静态物体空刚体以及未命中清空输出。碰撞测试检查双向法线、固定步事件顺序、禁用、槽位复用、回调内射线和销毁，以及 C# 在地板销毁后收到退出事件。
 - 独立 Player 复测可沿用 [MaterialShowcase 临时项目](RuntimeGameplay.md#第三人称示例的-player-和-editor-play-验证)，保留材质引用字段，改用上面的落地逻辑。Update 记录是否曾有 Y 速度低于 -0.3，以及当前球心与 Y=0.5 的距离是否小于 0.03 且竖直速率小于 0.05。运行 121 帧，第 120 帧回放断言两项均为真。射线复测时将球放在第 31 层，另断言 Awake 从 Y=4 向下命中球体时距离为 1.5、刚体为该球的刚体，并在第 120 帧确认仅选第 0 层时命中地板，距离为 4、命中点 Y 为 0、法线朝上。距离和坐标误差小于 0.0001。

@@ -18,7 +18,8 @@ enum class BehaviourEvent : UInt32
 	LateUpdate,
 	OnDisable,
 	OnDestroy,
-	OnGUI
+	OnGUI,
+	PhysicsContact
 };
 
 class ManagedBehaviourRuntime
@@ -42,7 +43,7 @@ public:
 	}
 
 	virtual Result<void> Dispatch(UInt64 instanceToken, BehaviourEvent event, const FrameContext* context,
-	                              Component* component) = 0;
+	                              Component* component, const PhysicsContact* contact) = 0;
 
 	virtual Result<void> Destroy(UInt64 instanceToken) = 0;
 

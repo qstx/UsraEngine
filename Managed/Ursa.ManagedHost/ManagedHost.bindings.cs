@@ -42,6 +42,9 @@ internal static partial class ManagedHostBindings
 	[ManagedCallback("Ursa.ManagedHost.HostCallbacks.BindBehaviour")]
 	internal static partial void BindBehaviour(ulong token, Ursa.NativeHandle component);
 
+	[ManagedCallback("Ursa.ManagedHost.HostCallbacks.InvokePhysicsContact")]
+	internal static partial void InvokePhysicsContact(ulong token, PhysicsContactValue contact);
+
 	[ManagedCallback("Ursa.ManagedHost.HostCallbacks.InvokeBehaviour")]
 	internal static partial void InvokeBehaviour(ulong token, uint eventId);
 

@@ -1,6 +1,7 @@
 #include <Application/SceneFrameRunner.hpp>
 #include <Core/StringInterop.hpp>
 #include <Scene/PhysicsComponents.hpp>
+#include <Scene/PhysicsContact.hpp>
 #include <Scene/LayerMask.hpp>
 #include <Serialization/PrefabAsset.hpp>
 #include <Serialization/ComponentRegistry.hpp>
@@ -247,6 +248,70 @@ void TestRaycast()
 	Expect(!Take(scene.Raycast(origin, down)).collider, "Ray hit previous scene");
 }
 
+struct ContactProbe final : Component
+{
+	Vector<PhysicsContact> events;
+	bool destroyOther = false;
+
+	Result<void> OnPhysicsContact(const FrameContext&, const PhysicsContact& contact) override
+	{
+		events.push_back(contact);
+		if (destroyOther && contact.phase == ContactPhase::Enter)
+		{
+			return GetScene().GetComponent(contact.other)->GetGameObject()->Destroy();
+		}
+		return {};
+	}
+};
+
+void TestCollisions()
+{
+	Scene scene;
+	SceneFrameRunner runner;
+	auto* floor = Floor(scene);
+	auto* ground = Take(floor->GetGameObject()->AddComponent<ContactProbe>());
+	auto ball = At(scene, {0, 0.49f, 0});
+	auto* sphere = Take(ball->AddComponent<SphereColliderComponent>());
+	auto* body = Take(ball->AddComponent<RigidbodyComponent>());
+	auto* probe = Take(ball->AddComponent<ContactProbe>());
+	Done(body->SetLinearVelocity({0, -1, 0}));
+	Tick(scene, runner, 1);
+	Expect(probe->events.size() == 1 && ground->events.size() == 1, "Expected one contact on both objects");
+	const auto first = probe->events.front();
+	const auto reverse = ground->events.front();
+	Expect(first.phase == ContactPhase::Enter && first.other == floor->Id() && !first.otherRigidbody &&
+	           reverse.other == sphere->Id() && reverse.otherRigidbody == body->Id() && first.normal.y > 0.99f &&
+	           reverse.normal.y < -0.99f && std::abs(first.point.y) < 0.02f && first.relativeVelocity.y < 0 &&
+	           reverse.relativeVelocity.y > 0,
+	       "Incorrect contact identity, normal or relative velocity");
+	Take(scene.Raycast({0, 2, 0}, {0, -1, 0}));
+	Expect(probe->events.size() == 1, "Raycast dispatched contacts");
+	Tick(scene, runner, 1, 30);
+	Expect(probe->events.size() == 3 && probe->events[1].phase == ContactPhase::Stay &&
+	           probe->events[2].phase == ContactPhase::Stay,
+	       "Stay must run once per fixed step");
+	Done(sphere->SetEnabled(false));
+	Tick(scene, runner, 2);
+	Expect(ground->events.size() == 4 && ground->events.back().phase == ContactPhase::Exit && probe->events.size() == 3,
+	       "Disabled collider exit count");
+	Done(sphere->SetEnabled(true));
+	Tick(scene, runner, 1);
+	Expect(ground->events.back().phase == ContactPhase::Enter, "Re-enabled pair did not enter");
+	const auto old = sphere->Id();
+	Done(ball->Destroy());
+	auto replacement = At(scene, {0, 0.49f, 0});
+	auto* box = Take(replacement->AddComponent<BoxColliderComponent>());
+	const auto next = box->Id();
+	Take(replacement->AddComponent<RigidbodyComponent>());
+	ground->destroyOther = true;
+	Tick(scene, runner, 2);
+	Expect(!scene.Contains(replacement) && ground->events.size() == 8 &&
+	           ground->events[5].phase == ContactPhase::Exit && ground->events[5].other == old &&
+	           ground->events[6].phase == ContactPhase::Enter && ground->events[6].other == next &&
+	           ground->events[7].phase == ContactPhase::Exit && ground->events[7].other == next,
+	       "Replacement or destruction during callback left stale contacts");
+}
+
 void TestPrefab()
 {
 	VirtualFileSystem files;
@@ -286,6 +351,7 @@ int main()
 		TestLifetime();
 		TestReconfiguration();
 		TestRaycast();
+		TestCollisions();
 		TestPrefab();
 		return 0;
 	}

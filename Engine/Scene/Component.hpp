@@ -119,6 +119,8 @@ struct FrameContext
 	GameCursor* cursor = nullptr;
 };
 
+struct PhysicsContact;
+
 class Component : public Serializable
 {
 public:
@@ -198,6 +200,11 @@ public:
 	}
 
 	virtual Result<void> FixedUpdate(const FrameContext&)
+	{
+		return {};
+	}
+
+	virtual Result<void> OnPhysicsContact(const FrameContext&, const PhysicsContact&)
 	{
 		return {};
 	}
