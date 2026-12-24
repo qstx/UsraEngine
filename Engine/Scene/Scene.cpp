@@ -3,6 +3,7 @@
 #include <Scripting/ScriptBehaviourComponent.hpp>
 #include <Gui/GuiSession.hpp>
 #include <algorithm>
+#include <cmath>
 
 namespace Ursa
 {
@@ -302,12 +303,32 @@ Result<GameObject::Ptr> Scene::CreateGameObject(GameObject::Ptr parent)
 	return CreateGameObject({}, std::move(parent));
 }
 
-Result<void> Scene::DestroyGameObject(const GameObject::Ptr& object)
+Result<void> Scene::DestroyGameObject(const GameObject::Ptr& object, Float32 delaySeconds)
 {
 	const ObjectHandle handle = HandleOf(object.get());
 	if (!handle || !Contains(handle))
 	{
 		return Result<void>::Failure("Cannot destroy a GameObject that is not in this Scene");
+	}
+	if (!std::isfinite(delaySeconds) || delaySeconds < 0)
+	{
+		return Result<void>::Failure("Destruction delay must be finite and non-negative");
+	}
+	if (delaySeconds > 0)
+	{
+		auto& slot = objects[handle.index];
+		const auto deadline = simulationTime + delaySeconds;
+		if (slot.destroyAt > 0)
+		{
+			if (slot.destroyAt <= deadline)
+			{
+				return {};
+			}
+			destructionQueue.erase(std::make_pair(slot.destroyAt, handle.index));
+		}
+		slot.destroyAt = deadline;
+		destructionQueue.emplace(std::make_pair(deadline, handle.index), handle);
+		return {};
 	}
 	if (inPhase || inLifecycle)
 	{
@@ -975,14 +996,30 @@ Result<void> Scene::ReorderComponent(ComponentId component, Ursa::Size index)
 	return {};
 }
 
-void Scene::BeginFrame()
+void Scene::BeginFrame(Float32 simulationDelta)
 {
 	++frameSerial;
+	// GUI cycles also call BeginFrame, but only the simulation advances the clock.
+	simulationTime += simulationDelta;
 }
 
 Result<void> Scene::Update(const FrameContext& context)
 {
-	return RunPhase(Phase::Update, context);
+	auto result = RunPhase(Phase::Update, context);
+	// DestroySubtree removes timers, including those of children. Never retain an iterator across callbacks.
+	while (result && !destructionQueue.empty() && destructionQueue.begin()->first.first <= simulationTime)
+	{
+		const auto next = destructionQueue.begin();
+		const auto handle = next->second;
+		destructionQueue.erase(next);
+		if (Contains(handle))
+		{
+			objects[handle.index].destroyAt = 0;
+			const auto object = objects[handle.index].object->shared_from_this();
+			result = DestroyGameObject(object);
+		}
+	}
+	return result;
 }
 
 Result<void> Scene::PrepareFrame(const FrameContext& context, bool invokeStart)
@@ -1473,6 +1510,8 @@ void Scene::Clear()
 		}
 	}
 	rootObjects.clear();
+	destructionQueue.clear();
+	simulationTime = 0;
 	activeCamera = {};
 	hasRuntimeFrame = false;
 }
@@ -1480,7 +1519,7 @@ void Scene::Clear()
 Result<void> Scene::ReplaceGraph(Scene& candidate)
 {
 	if (&candidate == this || inPhase || inLifecycle || candidate.inPhase || candidate.inLifecycle ||
-	    candidate.hasRuntimeFrame || candidate.runtimePreparation)
+	    candidate.hasRuntimeFrame || candidate.runtimePreparation || !candidate.destructionQueue.empty())
 	{
 		return Result<void>::Failure(
 		    "Scene replacement requires a fully decoded inactive candidate and a host frame boundary");
@@ -1578,6 +1617,11 @@ void Scene::DestroySubtree(ObjectHandle node)
 	object->sceneNodeIndex = std::numeric_limits<Ursa::UInt32>::max();
 	object->sceneNodeGeneration = 0;
 	object->DestroyDetachedTree();
+	if (objects[node.index].destroyAt > 0)
+	{
+		destructionQueue.erase(std::make_pair(objects[node.index].destroyAt, node.index));
+		objects[node.index].destroyAt = 0;
+	}
 	objects[node.index].object = nullptr;
 	objects[node.index].alive = false;
 	objects[node.index].pendingCreate = false;

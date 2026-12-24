@@ -45,7 +45,7 @@ public:
 
 	Result<void> AttachGameObject(const GameObject::Ptr& object, GameObject::Ptr parent = {});
 
-	Result<void> DestroyGameObject(const GameObject::Ptr& object);
+	Result<void> DestroyGameObject(const GameObject::Ptr& object, Float32 delaySeconds = 0);
 
 	bool Contains(const GameObject::Ptr& object) const;
 
@@ -178,7 +178,7 @@ public:
 	// Uses a caller-owned camera without invoking component lifecycle callbacks.
 	Result<SceneRenderData> CollectPreviewRenderData(const Camera& camera, Ursa::Float32 aspect) const;
 
-	void BeginFrame();
+	void BeginFrame(Float32 simulationDelta = 0);
 
 	Result<void> PrepareFrame(const FrameContext& context, bool invokeStart = true);
 
@@ -232,6 +232,7 @@ private:
 		bool alive = false;
 		bool pendingCreate = false;
 		bool pendingDestroy = false;
+		Float64 destroyAt = 0;
 		ObjectHandle pendingParent;
 		bool hasPendingParent = false;
 	};
@@ -299,6 +300,8 @@ private:
 	Vector<ComponentSlot> components;
 	Vector<Ursa::UInt32> freeComponentIndices;
 	Ursa::UInt64 frameSerial = 0;
+	Float64 simulationTime = 0;
+	Map<std::pair<Float64, UInt32>, ObjectHandle> destructionQueue;
 
 	struct RuntimePreparation
 	{

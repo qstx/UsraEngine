@@ -95,7 +95,7 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 	context.gui = gui;
 	context.cursor = &cursor;
 
-	scene.BeginFrame();
+	scene.BeginFrame(schedule.deltaSeconds);
 	const auto cycle = [&](Gui::Event event) -> Result<void>
 	{
 		auto snapshot = scene.PrepareGuiCycle(context);

@@ -108,7 +108,7 @@ struct Table
 	Int32 (*NativeRuntimeBindings_CpuMarkersEnabled)(void*, UInt32*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_CreateGameObject)(void*, const Utf8View*, Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_CreatePrimitive)(void*, Int32, Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
-	Int32 (*NativeRuntimeBindings_DestroyGameObject)(void*, const Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_DestroyGameObject)(void*, const Wire::Value_Ursa_NativeHandle*, Float32, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_EndCpuMarker)(void*, UInt64, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_FindActiveGameObject)(void*, const Utf8View*, UInt32, Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetActive)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32*, BindingOutcome*) = nullptr;
@@ -1741,16 +1741,17 @@ inline Int32 NativeRuntimeBindings_CreatePrimitive(void* context, Int32 p_type, 
 #line 1 "Runtime.generated.hpp"
 // Contract: Ursa.Runtime/NativeRuntime.bindings.cs:49
 #line 49 "Ursa.Runtime/NativeRuntime.bindings.cs"
-inline Int32 NativeRuntimeBindings_DestroyGameObject(void* context, const Wire::Value_Ursa_NativeHandle* p_handle, BindingOutcome* outcome) noexcept
+inline Int32 NativeRuntimeBindings_DestroyGameObject(void* context, const Wire::Value_Ursa_NativeHandle* p_handle, Float32 p_delaySeconds, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
 	{
 		if (!p_handle) throw std::runtime_error("Null binding parameter: handle");
 		Check_Wire_72d28399c87ede76(*p_handle);
 		call.context.CheckHandle(p_handle, sizeof(*p_handle), 1);
-		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&);
+		Check_Wire_76a7e234dc54e9c6(p_delaySeconds);
+		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&, Float32);
 		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::DestroyGameObject), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.DestroyGameObject");
-		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::DestroyGameObject(call, *p_handle));
+		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::DestroyGameObject(call, *p_handle, p_delaySeconds));
 	});
 }
 #line 1 "Runtime.generated.hpp"
@@ -2922,7 +2923,7 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeSceneBindings_LoadByName,
 		&NativeSceneBindings_LoadByReference,
 	};
-	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 156, &table, &ValidateBindingContext, {0x9d, 0x15, 0x66, 0xa7, 0x19, 0xd9, 0xb5, 0x22, 0x0a, 0xa9, 0x2d, 0xf5, 0x11, 0x8f, 0xc9, 0x0d, 0x82, 0x1f, 0xbc, 0xb9, 0x3a, 0x74, 0x23, 0xb1, 0x2b, 0x3f, 0x35, 0xb2, 0x81, 0x30, 0x4e, 0xc9}};
+	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 156, &table, &ValidateBindingContext, {0x1a, 0xf9, 0xe0, 0xa9, 0x1b, 0x97, 0xb9, 0x19, 0x51, 0x5f, 0x3e, 0x0a, 0xa5, 0x62, 0x18, 0x1e, 0xf3, 0x5b, 0x88, 0xa3, 0xf0, 0xa0, 0xff, 0x78, 0x4a, 0xf3, 0x96, 0x8a, 0x71, 0xce, 0xc4, 0xba}};
 	return descriptor;
 }
 } // namespace Ursa::Scripting::Bindings::Runtime

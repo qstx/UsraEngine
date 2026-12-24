@@ -82,7 +82,12 @@ public sealed class GameObject : IEquatable<GameObject>
 		set => EngineApi.SetParent(handle, value?.handle ?? default);
 	}
 
-	public void Destroy() => EngineApi.DestroyGameObject(handle);
+	public void Destroy(float delaySeconds = 0)
+	{
+		if (!float.IsFinite(delaySeconds) || delaySeconds < 0)
+			throw new ArgumentOutOfRangeException(nameof(delaySeconds));
+		NativeRuntimeBindings.DestroyGameObject(handle, delaySeconds);
+	}
 
 	public GameObject[] GetChildren()
 	{

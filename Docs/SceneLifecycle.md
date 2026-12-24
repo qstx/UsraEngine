@@ -18,6 +18,8 @@ GameObject 的 `activeSelf` 表示对象自身是否活动；`activeInHierarchy`
 
 组件或任一祖先停用时，已启用行为执行 `OnDisable`；重新启用会再次执行 `OnEnable`，不会重复执行 `Awake` 或 `Start`。实际销毁时先执行需要的 `OnDisable`，再对曾活动过的行为调用一次 `OnDestroy`。底层资源清理由原生 `OnRemove` 路径完成，即使对象从未活动或游戏回调失败也会执行。
 
+原生帧驱动在 `Scene::BeginFrame(deltaSeconds)` 传入本帧模拟时间增量，额外 GUI 周期使用零增量。`Scene::DestroyGameObject(object, delaySeconds)` 的正延迟请求在到期帧 Update 结束后、LateUpdate 开始前处理。子树按子节点优先清理，提前销毁和场景卸载会撤销相应计时。
+
 继承 Component 并覆盖对应事件即可实现原生行为：
 
 ```cpp

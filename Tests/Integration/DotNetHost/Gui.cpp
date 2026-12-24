@@ -80,6 +80,19 @@ void TestManagedGui(DotNetHost& host, const VirtualPath& content)
 	                                         {"Resource", AssetReferenceToJson({ResourceId::Generate(), 1001})}}}};
 	reloadPayload["Fields"]["settings"] = assetReference;
 	reloadPayload["Fields"]["settingsList"] = nlohmann::json::array({assetReference, nullptr});
+	auto observer = Take(scene.CreateGameObject("Observer"));
+	Done(observer->SetTag("Observer"));
+	auto timer = Take(scene.CreateGameObject("Timer"));
+	Take(runtime.CreateAndAdd(timer, "Ursa.SessionFixtures.TimedDestroyProbe, Ursa.SessionFixtures"));
+	Done(runner.TickGui(scene, 0.125f, nullptr, {}, gui, {}, {320, 240}));
+	Expect(Take(timer->Name()) == "Timer:update:late", "Creation frame consumed the delay");
+	Done(runner.TickGui(scene, 10.f, nullptr, {}, gui, {}, {320, 240}, false));
+	Done(runner.TickGui(scene, 0.0625f, nullptr, {}, gui, {down, up}, {320, 240}));
+	Expect(scene.Contains(timer) && Take(timer->Name()) == "Timer:update:late:update:late",
+	       "GUI events, pause or fixed steps advanced destruction more than once");
+	Done(runner.TickGui(scene, 0.0625f, nullptr, {}, gui, {}, {320, 240}));
+	Expect(!scene.Contains(timer) && Take(observer->Name()) == "Observer:disable:destroy",
+	       "Delayed managed destruction failed to dispatch ordered callbacks");
 	scene.Clear();
 	Done(host.CloseScriptSession(session));
 	const auto editingSession = Take(host.CreateScriptSession(true, &api));

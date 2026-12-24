@@ -46,7 +46,7 @@ internal static partial class NativeRuntimeBindings
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetParent")]
 	internal static partial void SetParent([HandleKind(1)] NativeHandle handle, NativeHandle parent);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::DestroyGameObject")]
-	internal static partial void DestroyGameObject([HandleKind(1)] NativeHandle handle);
+	internal static partial void DestroyGameObject([HandleKind(1)] NativeHandle handle, float delaySeconds);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetLayer")]
 	internal static partial int GetLayer([HandleKind(1)] NativeHandle handle);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetLayer")]

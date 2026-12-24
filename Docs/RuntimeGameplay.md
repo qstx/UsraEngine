@@ -55,6 +55,14 @@ GameObject.Tag 沿用原生标签，默认值为 `Untagged`，长度 1 到 256 �
 
 GameObject 和 Component 都提供 TryGetComponent、GetComponent(s)InChildren 和 GetComponent(s)InParent。调用节点总是参与搜索。子树按深度优先遍历，父链由近到远，同节点按组件顺序返回。默认过滤其余未激活节点，传 true 可包含它们。高频使用的组件建议在初始化时缓存。
 
+## 延迟销毁
+
+用 `projectile.Destroy(2f)` 让投射物在两秒模拟时间后销毁。计时从请求所在帧的模拟时刻开始，按后续帧的 DeltaTime 累加。暂停和额外的 GUI 事件不计时。正延迟只用于运行场景内的对象，负数、NaN 和无穷大抛出 ArgumentOutOfRangeException。
+
+同一对象重复请求时取最早期限。等待期间对象仍可查询和更新，停用对象也会到期。到期帧执行完 Update 后销毁整个子树，此后不再执行 LateUpdate。`Destroy()` 和 `Destroy(0)` 走普通销毁流程，可以提前结束计时。切换场景会清掉旧场景的计时。
+
+本次更新改变了原生绑定签名。请一起重建 Engine、Editor、Player、托管运行库和项目脚本。[场景测试](../Tests/Engine/Scene/SceneTests.cpp) 覆盖父子销毁、计时重排和槽位复用，[宿主测试](../Tests/Integration/DotNetHost/Gui.cpp) 覆盖暂停、额外 GUI 回调和脚本销毁顺序。
+
 ## 验证范围
 
 在 Engine 目录执行以下命令。无需打开窗口，生成的绑定和测试产物位于 Build 下。

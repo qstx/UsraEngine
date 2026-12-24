@@ -165,10 +165,10 @@ internal static unsafe partial class Program
 		});
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-	private static int BoundDestroy(nint context, WireHandle* handle, BindingOutcome* outcome) => BoundCall(context, outcome, arena =>
+	private static int BoundDestroy(nint context, WireHandle* handle, float delaySeconds, BindingOutcome* outcome) => BoundCall(context, outcome, arena =>
 	{
 		_ = BoundObject(*handle);
-		fakeObjects.Remove(handle->F_index);
+		if (delaySeconds == 0) fakeObjects.Remove(handle->F_index);
 	});
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]

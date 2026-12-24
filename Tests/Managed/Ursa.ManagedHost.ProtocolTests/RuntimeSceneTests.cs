@@ -81,6 +81,14 @@ internal static unsafe partial class Program
 	private static void TestRuntimeIdentity()
 	{
 		GameObject original = GameObject.Create("A");
+		foreach (float delay in new[] { -1f, float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+		{
+			try { original.Destroy(delay); }
+			catch (ArgumentOutOfRangeException) { continue; }
+			throw new InvalidOperationException("Invalid destroy delay accepted");
+		}
+		original.Destroy(0.25f);
+		Expect(original.Name == "A", "Scheduling destruction invalidated a live wrapper");
 		GameObject alias = GameObject.FromPersistentId(original.PersistentId);
 		var objects = new Dictionary<GameObject, int> { [original] = 1 };
 		Expect(!ReferenceEquals(original, alias) && original == alias && objects[alias] == 1 &&

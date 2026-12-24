@@ -144,7 +144,7 @@ void RunDetached()
 	Complete(InvokeVoid(R::NativeRuntimeBindings_RemoveComponent, scope.Token(), &cameraHandle));
 	Expect(!Invoke<B::Utf8View>(R::NativeRuntimeBindings_GetComponentType, scope.Token(), &cameraHandle),
 	       "Removed detached component handle was still usable");
-	Complete(InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, scope.Token(), &child));
+	Complete(InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, scope.Token(), &child, 0.f));
 	Expect(root->Children().empty() && !Invoke<B::Utf8View>(R::NativeRuntimeBindings_GetName, scope.Token(), &child),
 	       "Destroyed detached object handle was still usable");
 }
@@ -325,11 +325,16 @@ void Run()
 	Expect(transform.F_Position.F_X == 5 && transform.F_Position.F_Y == 5 && transform.F_Position.F_Z == 6,
 	       "World assignment did not use the parent inverse");
 	const auto disposable = Create(api, "Disposable");
-	Complete(InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable));
+	Expect(!InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable, -1.f),
+	       "Native binding accepted a negative delay");
+	Complete(InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable, 0.5f));
+	Expect(bool(Invoke<W::Value_Ursa_Vector3>(R::NativeRuntimeBindings_GetWorldPosition, api, &disposable)),
+	       "Scheduling a destroy invalidated the object");
+	Complete(InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable, 0.f));
 	Expect(!Invoke<W::Value_Ursa_Vector3>(R::NativeRuntimeBindings_GetWorldPosition, api, &disposable) &&
 	           !Invoke<W::Value_Ursa_Matrix4x4>(R::NativeRuntimeBindings_GetWorldMatrix, api, &disposable) &&
 	           !Invoke<W::Value_Ursa_Quaternion>(R::NativeRuntimeBindings_GetWorldRotation, api, &disposable) &&
-	           !InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable),
+	           !InvokeVoid(R::NativeRuntimeBindings_DestroyGameObject, api, &disposable, 0.f),
 	       "Destroyed GameObject remained usable");
 	Complete(InvokeVoid(R::NativeRuntimeBindings_SetActive, api, &child, UInt32{0}));
 	Expect(!Value(Invoke<UInt32>(R::NativeRuntimeBindings_GetActive, api, &child)), "ActiveSelf assignment changed");

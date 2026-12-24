@@ -43,7 +43,7 @@ struct RuntimeServices
 	static Result<Handle> GetParent(BindingCall& call, const Handle& handle);
 	static Result<DataView> GetChildren(BindingCall& call, const Handle& handle);
 	static Result<void> SetParent(BindingCall& call, const Handle& handle, const Handle& parent);
-	static Result<void> DestroyGameObject(BindingCall& call, const Handle& handle);
+	static Result<void> DestroyGameObject(BindingCall& call, const Handle& handle, Float32 delaySeconds);
 	static Result<Int32> GetLayer(BindingCall& call, const Handle& handle);
 	static Result<void> SetLayer(BindingCall& call, const Handle& handle, Int32 layer);
 	static Result<Handle> CreatePrimitive(BindingCall& call, Int32 type);

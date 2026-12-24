@@ -3,6 +3,19 @@ using Ursa;
 
 namespace Ursa.SessionFixtures;
 
+public sealed class TimedDestroyProbe : Behaviour
+{
+	public override void Update()
+	{
+		GameObject.Destroy(0.125f);
+		GameObject.Name += ":update";
+	}
+
+	public override void LateUpdate() => GameObject.Name += ":late";
+	public override void OnDisable() => Ursa.GameObject.FindWithTag("Observer")!.Name += ":disable";
+	public override void OnDestroy() => GameObject.FindWithTag("Observer")!.Name += ":destroy";
+}
+
 public sealed class GuiProbe : Behaviour
 {
 	public int callbacks;

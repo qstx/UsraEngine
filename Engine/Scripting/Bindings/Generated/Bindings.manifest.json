@@ -4157,7 +4157,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "9d1566a719d9b5220aa92df5118fc90d821fbcb93a7423b12b3f35b281304ec9",
+      "Hash": "1af9e0a91b97b919515f3e0aa562181ef35b88a3f0a0ff784af3968a71cec4ba",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -5939,6 +5939,12 @@
               "Name": "handle",
               "Type": "global::Ursa.NativeHandle",
               "HandleKind": 1,
+              "Session": false
+            },
+            {
+              "Name": "delaySeconds",
+              "Type": "float",
+              "HandleKind": 0,
               "Session": false
             }
           ],

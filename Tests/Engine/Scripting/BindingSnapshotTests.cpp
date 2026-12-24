@@ -296,7 +296,7 @@ void CheckGameObjectBindings(Ursa::Scripting::ManagedSceneApi& sceneApi, Ursa::S
 	}
 	{
 		B::CallbackResult<void> result;
-		result.status = table.NativeRuntimeBindings_DestroyGameObject(context, &child, &result.outcome);
+		result.status = table.NativeRuntimeBindings_DestroyGameObject(context, &child, 0.f, &result.outcome);
 		Expect(bool(result) && bool(scene.CommitChanges()), "Typed GameObject destruction failed");
 	}
 	{

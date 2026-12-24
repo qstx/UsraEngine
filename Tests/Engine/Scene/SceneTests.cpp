@@ -503,6 +503,55 @@ public:
 	}
 };
 
+void TestTimedDestruction()
+{
+	using namespace Ursa;
+	Vector<String> trace;
+	Scene scene;
+	const auto root = Take(scene.CreateGameObject("Root"));
+	const auto child = Take(scene.CreateGameObject("Child", root));
+	Take(scene.AddComponent<LifecycleComponent>(root, trace, "root"));
+	Take(scene.AddComponent<LifecycleComponent>(child, trace, "child"));
+	Expect(!scene.DestroyGameObject(root, -1) &&
+	           !scene.DestroyGameObject(root, std::numeric_limits<float>::infinity()) &&
+	           !scene.DestroyGameObject(root, std::numeric_limits<float>::quiet_NaN()),
+	       "Invalid timer accepted");
+	done(scene.DestroyGameObject(child, 1));
+	done(scene.DestroyGameObject(root, 1));
+	done(scene.DestroyGameObject(root, 0.25f));
+	scene.BeginFrame(0.125f);
+	done(scene.Update({}));
+	Expect(scene.FindActiveGameObject("Child", false) == child, "A scheduled hierarchy disappeared early");
+	done(scene.DestroyGameObject(root, 5));
+	trace.clear();
+	scene.BeginFrame(0.125f);
+	done(scene.Update({}));
+	Expect(!scene.Contains(root) && !scene.Contains(child) &&
+	           trace == Vector<String>({"root:update", "child:update", "child:disable", "child:destroy", "child:remove",
+	                                    "root:disable", "root:destroy", "root:remove"}),
+	       "Expired subtree did not finish Update and clean up child-first exactly once");
+	const auto reused = Take(scene.CreateGameObject("Reused"));
+	const auto inactive = Take(scene.CreateGameObject("Inactive"));
+	done(scene.SetActive(inactive, false));
+	done(scene.DestroyGameObject(inactive, 0.25f));
+	scene.BeginFrame(1.f);
+	done(scene.Update({}));
+	Expect(scene.Contains(reused) && !scene.Contains(inactive), "Inactive timer or slot reuse failed");
+	done(scene.DestroyGameObject(reused, 1.f));
+	done(scene.DestroyGameObject(reused));
+	const auto replacement = Take(scene.CreateGameObject("Replacement"));
+	scene.BeginFrame(1.f);
+	done(scene.Update({}));
+	Expect(scene.Contains(replacement), "Immediate destruction left a stale timer");
+	done(scene.DestroyGameObject(replacement, 0.5f));
+	Scene candidate;
+	const auto other = Take(candidate.CreateGameObject("New scene"));
+	done(scene.ReplaceGraph(candidate));
+	scene.BeginFrame(1.f);
+	done(scene.Update({}));
+	Expect(scene.Contains(other), "Old timers survived graph replacement");
+}
+
 void TestDeferredChanges()
 {
 	Ursa::Scene scene;
@@ -700,6 +749,7 @@ int main()
 		TestRuntimeCreationLifecycleBoundary();
 		TestDestructionCleanupRules();
 		TestDeferredChanges();
+		TestTimedDestruction();
 		TestFrameContextAndErrors();
 		TestAttachGameObjectTree();
 		TestGameObjectRenderCollection();

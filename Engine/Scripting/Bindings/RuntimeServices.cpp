@@ -162,12 +162,18 @@ Result<DataView> RuntimeServices::GetChildren(BindingCall& call, const Handle& h
 	return Result<DataView>::Success({values, children.size(), 1, 0});
 }
 
-Result<void> RuntimeServices::DestroyGameObject(BindingCall& call, const Handle& handle)
+Result<void> RuntimeServices::DestroyGameObject(BindingCall& call, const Handle& handle, Float32 delaySeconds)
 {
 	URSA_PROFILE_SCOPE("Ursa.API.GameObject.Destroy");
 	auto& api = SceneApi(call);
 	api.RequireSceneMutation();
-	return TakeBindingResult(api.Resolve(ReadManagedHandle(handle)))->Destroy();
+	auto object = TakeBindingResult(api.Resolve(ReadManagedHandle(handle)));
+	if (delaySeconds == 0)
+	{
+		return object->Destroy();
+	}
+	api.RequireGameExecution();
+	return api.scene.DestroyGameObject(object, delaySeconds);
 }
 
 Result<Int32> RuntimeServices::GetLayer(BindingCall& call, const Handle& handle)

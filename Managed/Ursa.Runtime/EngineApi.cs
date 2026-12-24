@@ -71,11 +71,6 @@ internal static unsafe partial class EngineApi
 		NativeRuntimeBindings.SetParent(handle, parent);
 	}
 
-	internal static void DestroyGameObject(NativeHandle handle)
-	{
-		NativeRuntimeBindings.DestroyGameObject(handle);
-	}
-
 	internal static Vector3 GetWorldPosition(NativeHandle handle)
 	{
 		return NativeRuntimeBindings.GetWorldPosition(handle);
