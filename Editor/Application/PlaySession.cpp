@@ -7,7 +7,12 @@ namespace Ursa::Editor
 {
 FrameInput SelectPlayInput(FrameInput polled, bool viewportFocused, bool editorInputCaptured)
 {
-	return viewportFocused && !editorInputCaptured ? polled : FrameInput{};
+	if (!viewportFocused || editorInputCaptured || !polled.focused)
+	{
+		polled = {};
+		polled.focused = false;
+	}
+	return polled;
 }
 
 bool EditorInputBlocksPlay(bool wantCaptureKeyboard, bool wantTextInput, bool dragDropActive, bool popupOpen,

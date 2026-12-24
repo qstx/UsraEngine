@@ -5,6 +5,72 @@ using Ursa;
 
 internal static unsafe partial class Program
 {
+	private static HashSet<KeyCode>? heldKeys;
+
+	private static void TestThirdPersonMovement()
+	{
+		GameObject actor = GameObject.Create(), rig = GameObject.Create();
+		var movement = actor.AddComponent<Ursa.Examples.ThirdPersonMovement>();
+		CameraComponent camera = rig.AddComponent<CameraComponent>();
+		movement.FollowCamera = camera;
+		ulong token = BehaviourRegistry.TokenFor(movement);
+		var original = fakeInput;
+		try
+		{
+			fakeInput = new()
+			{
+				F_Focused = 1, F_Buttons = 2, F_ButtonsPressed = 2, F_ButtonsReleased = 1,
+				F_Position = new() { F_X = 150, F_Y = 120 }, F_Delta = new() { F_X = 10, F_Y = -5 },
+				F_Scroll = new() { F_Y = 2 }, F_Released = 1UL << (int)KeyCode.Digit9
+			};
+			heldKeys = [KeyCode.D, KeyCode.A, KeyCode.W];
+			int calls = runtimeCallCount;
+			InputSnapshot sample = Input.Current;
+			Expect(sample.GetAxisRaw(InputAxis.Horizontal) == 0 && sample.GetAxisRaw(InputAxis.Vertical) == 1 &&
+				sample.MousePosition == new Vector2(150, 120) && sample.GetAxisRaw(InputAxis.MouseY) == -5 &&
+				sample.GetAxisRaw(InputAxis.ScrollWheel) == 2 && sample.GetMouseButton(MouseButton.Right) &&
+				sample.GetMouseButtonDown(MouseButton.Right) && sample.GetMouseButtonUp(MouseButton.Left) &&
+				sample.GetKeyUp(KeyCode.Digit9) && !sample.GetKey((KeyCode)71) && !sample.GetMouseButton((MouseButton)33) &&
+				runtimeCallCount == calls + 1, "Input snapshot must use a single call and reject out-of-range bits");
+			fakeInput.F_ButtonsPressed = 0;
+			heldKeys = [KeyCode.W, KeyCode.D];
+			BehaviourRegistry.Invoke(token, 4);
+			BehaviourRegistry.Invoke(token, 5);
+			Vector3 diagonal = new Vector3(1, 0, 1).Normalized * 0.08f;
+			ExpectNear(actor.Transform.Position, diagonal, "Diagonal keyboard speed");
+			ExpectNear(rig.Transform.Position, diagonal + new Vector3(0, 3, -5), "Follow after movement");
+			ExpectNear(camera.ViewDirection, new Vector3(0, -2, 5).Normalized, "Tracking the character");
+			heldKeys = [KeyCode.Right];
+			BehaviourRegistry.Invoke(token, 4);
+			ExpectNear(actor.Transform.Position, diagonal, "Turning in place");
+			ExpectNear(actor.Transform.Forward, Quaternion.Euler(0, 1.92f, 0) * Vector3.Forward, "Keyboard yaw");
+			heldKeys = [KeyCode.W];
+			BehaviourRegistry.Invoke(token, 4);
+			ExpectNear(actor.Transform.Position, diagonal + actor.Transform.Forward * 0.08f, "Move after turning");
+			heldKeys = [];
+			fakeInput.F_ButtonsPressed = 2;
+			BehaviourRegistry.Invoke(token, 4);
+			Expect(Cursor.Locked && !sample.CursorLocked, "Mouse capture mutated a prior snapshot");
+			fakeInput.F_ButtonsPressed = 0;
+			BehaviourRegistry.Invoke(token, 4);
+			ExpectNear(actor.Transform.Forward, Quaternion.Euler(0, 3.92f, 0) * Vector3.Forward, "Mouse yaw in pixels");
+			fakeInput.F_Pressed = 1UL << (int)KeyCode.Escape;
+			BehaviourRegistry.Invoke(token, 4);
+			Expect(!Cursor.Locked, "Escape did not release the cursor");
+			ExpectNear(actor.Transform.Forward, Quaternion.Euler(0, 3.92f, 0) * Vector3.Forward, "Escape frame yaw");
+		}
+		finally
+		{
+			heldKeys = null;
+			fakeInput = original;
+			movement.Remove();
+			BehaviourRegistry.Destroy(token);
+			camera.Remove();
+			actor.Destroy();
+			rig.Destroy();
+		}
+	}
+
 	private static void ExpectInvalidOperation(Action operation, string label)
 	{
 		try { operation(); }

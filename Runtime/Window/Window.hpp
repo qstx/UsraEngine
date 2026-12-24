@@ -145,7 +145,7 @@ struct WindowMonitorInfo
 	Ursa::Float32 scaleY = 1.0f;
 };
 
-class Window final
+class Window final : public std::enable_shared_from_this<Window>
 {
 public:
 	static Result<std::shared_ptr<Window>> Create(Ursa::UInt32 width, Ursa::UInt32 height, const String& title,

@@ -93,6 +93,123 @@ public:
 	int repaintValue = 0;
 };
 
+void GameplayInput()
+{
+	Runtime runtime;
+	Scene scene;
+	auto owner = scene.CreateGameObject("Input");
+	Expect(bool(owner) && bool(scene.AddComponent<ScriptBehaviourComponent>(owner.value, runtime, "Input", 1)),
+	       "Could not add input probe");
+	SceneFrameRunner runner;
+	Done(runner.ConfigureFixedStep(0.02f));
+	Gui::Session gui;
+	FrameInput physical, update, late;
+	Vector<FrameInput> steps;
+	bool consume = false;
+	runtime.action = [&](UInt64, BehaviourEvent event, const FrameContext* frame, Component*) -> Result<void>
+	{
+		if (event == BehaviourEvent::OnGUI && consume)
+		{
+			const auto type = frame->gui->Current().type;
+			if (type == Gui::EventType::MouseDown || type == Gui::EventType::ScrollWheel ||
+			    type == Gui::EventType::MouseMove)
+			{
+				frame->gui->Use();
+			}
+		}
+		if (event == BehaviourEvent::Update)
+		{
+			update = frame->input;
+		}
+		if (event == BehaviourEvent::LateUpdate)
+		{
+			late = frame->input;
+		}
+		if (event == BehaviourEvent::FixedUpdate)
+		{
+			steps.push_back(frame->input);
+		}
+		return {};
+	};
+	auto tick = [&](Vector<Gui::Event> events = {}, bool simulate = true)
+	{
+		steps.clear();
+		Done(runner.TickGui(scene, 0.04f, nullptr, physical, gui, events, {320, 240}, simulate));
+	};
+	physical.mouseX = 12;
+	physical.mouseY = 40;
+	tick();
+	Expect(update.mouseX == 12 && update.mouseY == 200 && !update.deltaX && !update.deltaY,
+	       "First gameplay position or baseline was wrong");
+	Gui::Event wheel{Gui::EventType::ScrollWheel}, down{Gui::EventType::MouseDown}, up{Gui::EventType::MouseUp};
+	wheel.delta = {1, -2};
+	physical.mouseX += 8;
+	physical.mouseY += 3;
+	physical.mouseButtons[0] = true;
+	physical.keys[Size(Key::W)] = true;
+	tick({down, wheel, wheel});
+	Expect(steps.size() == 2 && steps[0].mousePressed[0] && steps[0].deltaX == 8 && steps[0].scrollY == -4 &&
+	           steps[1].mouseButtons[0] && !steps[1].mousePressed[0] && steps[1].KeyDown(Key::W) &&
+	           !steps[1].KeyPressed(Key::W) && !steps[1].deltaX && !steps[1].scrollY,
+	       "Catch-up steps replayed transient input or lost held state");
+	Expect(update.mousePressed[0] && late.mousePressed[0] && update.scrollX == 2 && late.deltaY == -3,
+	       "Fixed updates consumed the render frame snapshot");
+	physical.mouseButtons[0] = false;
+	tick({up});
+	Expect(update.mouseReleased[0] && steps[0].mouseReleased[0] && !steps[1].mouseReleased[0] && !update.scrollX,
+	       "Release or scroll crossed a frame boundary");
+	Gui::Event keyDown{Gui::EventType::KeyDown}, keyUp{Gui::EventType::KeyUp};
+	keyDown.key = keyUp.key = Key::Space;
+	tick({down, up, keyDown, keyUp});
+	Expect(update.KeyPressed(Key::Space) && update.KeyReleased(Key::Space) && !update.KeyDown(Key::Space),
+	       "Missed a complete key tap between polls");
+	Expect(update.mousePressed[0] && update.mouseReleased[0] && !update.mouseButtons[0],
+	       "Missed a complete click between polls");
+	consume = true;
+	physical.mouseButtons[0] = true;
+	physical.mouseX += 50;
+	tick({down, wheel, {Gui::EventType::MouseMove}});
+	Expect(!update.mouseButtons[0] && !update.mousePressed[0] && !update.scrollY && !update.deltaX &&
+	           update.KeyDown(Key::W),
+	       "Consumed GUI events leaked or blocked unrelated input");
+	consume = false;
+	physical.mouseButtons[0] = false;
+	tick({up});
+	Expect(!update.mouseReleased[0], "GUI-owned release leaked");
+	physical.focused = false;
+	physical.mouseButtons[0] = true;
+	tick();
+	Expect(!update.focused && !update.KeyDown(Key::W) && !update.KeyReleased(Key::W) && !update.mousePressed[0],
+	       "Focus loss created gameplay input");
+	physical.focused = true;
+	physical.mouseX += 200;
+	tick();
+	Expect(!update.mouseButtons[0] && !update.KeyPressed(Key::W) && !update.deltaX, "Focus restored stale input");
+	physical = {};
+	tick();
+	physical.mouseButtons[0] = true;
+	tick({down, wheel}, false);
+	physical.mouseX += 180;
+	tick();
+	Expect(!update.mouseButtons[0] && !update.mousePressed[0] && !update.scrollY && !update.deltaX,
+	       "Resume replayed paused input");
+	physical.mouseButtons[0] = false;
+	tick({up});
+	physical.mouseButtons[0] = true;
+	tick({down});
+	Expect(update.mousePressed[0], "Fresh press was lost after resume");
+	physical.pointerActive = false;
+	tick({wheel});
+	Expect(!update.mouseButtons[0] && !update.mouseReleased[0] && !update.scrollY, "Input leaked outside Game");
+	physical.pointerActive = true;
+	tick();
+	Expect(!update.mousePressed[0] && !update.mouseButtons[0], "Re-entry revived an outside drag");
+	physical.mouseButtons[0] = false;
+	tick({up});
+	Expect(!update.mouseReleased[0], "Outside release leaked after re-entry");
+	scene.Clear();
+}
+
 void FrameOrder()
 {
 	static_assert(static_cast<UInt32>(BehaviourEvent::Awake) == 0 &&
@@ -282,6 +399,7 @@ int main()
 	try
 	{
 		FrameOrder();
+		GameplayInput();
 		MutationBoundary();
 		RawEvents();
 		std::cout << "GUI frame ordering, pause and ordered raw input passed\n";

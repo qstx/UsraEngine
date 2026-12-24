@@ -13,6 +13,7 @@
 namespace Ursa
 {
 class Scene;
+class GameCursor;
 
 class GameObject;
 
@@ -68,6 +69,7 @@ struct FrameInput
 	static FrameInput Capture(const Window& window)
 	{
 		FrameInput input;
+		input.focused = window.Focused();
 		for (Ursa::Size i = 0; i < input.keys.size(); ++i)
 		{
 			if (static_cast<Key>(i) != Key::Unknown)
@@ -94,6 +96,10 @@ struct FrameInput
 	Array<bool, 4> consumedButtons{};
 	Float32 mouseX = 0;
 	Float32 mouseY = 0;
+	Float32 deltaX = 0;
+	Float32 deltaY = 0;
+	bool focused = true;
+	bool pointerActive = true;
 	Float32 scrollX = 0;
 	Float32 scrollY = 0;
 	bool pointerConsumed = false;
@@ -110,6 +116,7 @@ struct FrameContext
 	Window* window = nullptr;
 	FrameInput input;
 	Gui::Session* gui = nullptr;
+	GameCursor* cursor = nullptr;
 };
 
 class Component : public Serializable

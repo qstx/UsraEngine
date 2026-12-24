@@ -1,4 +1,5 @@
 #include <MeshFixtures.hpp>
+#include <Application/SceneFrameRunner.hpp>
 #include <ComputeFixtures.hpp>
 #include <Runtime.generated.hpp>
 #include <Rendering.generated.hpp>
@@ -435,11 +436,38 @@ void Run()
 	frame.frameIndex = 42;
 	frame.input.keys[Size(Key::W)] = true;
 	frame.input.keyPressed[Size(Key::W)] = true;
+	frame.input.keyReleased[Size(Key::Digit9)] = true;
+	frame.input.mouseButtons[1] = frame.input.mousePressed[1] = frame.input.mouseReleased[0] = true;
+	frame.input.mouseX = 130;
+	frame.input.deltaY = -5;
+	frame.input.scrollY = 2;
 	sceneApi.SetFrameContext(&frame);
-	Expect(Value(Invoke<UInt32>(R::NativeRuntimeBindings_GetKey, api, UInt32(Key::W), UInt32{0})) &&
-	           Value(Invoke<UInt32>(R::NativeRuntimeBindings_GetKey, api, UInt32(Key::W), UInt32{1})) &&
-	           !Value(Invoke<UInt32>(R::NativeRuntimeBindings_GetKey, api, UInt32(Key::W), UInt32{2})),
+	const auto snapshot = Value(Invoke<W::Value_Ursa_InputState>(R::NativeRuntimeBindings_GetInput, api));
+	Expect(snapshot.F_Keys == (UInt64{1} << Size(Key::W)) && snapshot.F_Pressed == snapshot.F_Keys &&
+	           snapshot.F_Released == (UInt64{1} << Size(Key::Digit9)) && snapshot.F_Buttons == 2 &&
+	           snapshot.F_ButtonsPressed == 2 && snapshot.F_ButtonsReleased == 1 && snapshot.F_Focused &&
+	           snapshot.F_Position.F_X == 130 && snapshot.F_Delta.F_Y == -5 && snapshot.F_Scroll.F_Y == 2,
 	       "Frame input edge snapshot changed");
+	Expect(!InvokeVoid(R::NativeRuntimeBindings_SetCursorLocked, api, UInt32{1}),
+	       "Cursor capture succeeded with no game window");
+	{
+		auto window = Take(Window::Create(160, 90, "Game cursor test", false));
+		GameCursor cursor;
+		frame.cursor = &cursor;
+		frame.window = window.get();
+		cursor.Lock(*window);
+		Expect(window->CursorCaptured() &&
+		           Value(Invoke<W::Value_Ursa_InputState>(R::NativeRuntimeBindings_GetInput, api)).F_Locked,
+		       "Game cursor capture was not exposed to scripts");
+		Complete(InvokeVoid(R::NativeRuntimeBindings_SetCursorLocked, api, UInt32{0}));
+		Expect(!window->CursorCaptured() && !cursor.Locked(), "Script unlock left the cursor captured");
+		frame.input.focused = false;
+		Complete(InvokeVoid(R::NativeRuntimeBindings_SetCursorLocked, api, UInt32{1}));
+		Expect(!window->CursorCaptured(), "Unfocused game accepted a lock request");
+		frame.input.focused = true;
+		frame.cursor = nullptr;
+		frame.window = nullptr;
+	}
 	const auto timing = Value(Invoke<W::Value_Ursa_TimeState>(R::NativeRuntimeBindings_GetTime, api));
 	Expect(timing.F_DeltaTime == frame.deltaSeconds && timing.F_FixedDeltaTime == frame.fixedDeltaSeconds &&
 	           timing.F_ElapsedTime == frame.elapsedSeconds && timing.F_FixedElapsedTime == frame.fixedElapsedSeconds &&

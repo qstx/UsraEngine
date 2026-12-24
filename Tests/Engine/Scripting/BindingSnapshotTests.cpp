@@ -130,12 +130,11 @@ void CheckPlatformBindings()
 	frame.input.keys[Size(Key::W)] = true;
 	frame.input.keyPressed[Size(Key::W)] = true;
 	api.SetFrameContext(&frame);
-	for (UInt32 phase = 0; phase < 3; ++phase)
 	{
-		B::CallbackResult<UInt32> result;
-		result.status =
-		    table.NativeRuntimeBindings_GetKey(api.Token(), UInt32(Key::W), phase, &result.value, &result.outcome);
-		Expect(bool(result) && result.value == (phase != 2 ? 1u : 0u),
+		B::CallbackResult<B::Wire::Value_Ursa_InputState> result;
+		result.status = table.NativeRuntimeBindings_GetInput(api.Token(), &result.value, &result.outcome);
+		const UInt64 w = UInt64{1} << Size(Key::W);
+		Expect(bool(result) && result.value.F_Keys == w && result.value.F_Pressed == w && !result.value.F_Released,
 		       "Typed Input phase differs from the frame snapshot");
 	}
 	{
@@ -146,6 +145,11 @@ void CheckPlatformBindings()
 		       "Typed Time lost units or 64-bit frame precision");
 	}
 	api.SetFrameContext(nullptr);
+	{
+		B::CallbackResult<B::Wire::Value_Ursa_InputState> result;
+		result.status = table.NativeRuntimeBindings_GetInput(api.Token(), &result.value, &result.outcome);
+		Expect(!result, "Typed Input accepted a frame after its scope ended");
+	}
 	{
 		B::CallbackResult<B::Wire::Value_Ursa_TimeState> result;
 		result.status = table.NativeRuntimeBindings_GetTime(api.Token(), &result.value, &result.outcome);

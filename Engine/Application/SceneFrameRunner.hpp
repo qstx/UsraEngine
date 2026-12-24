@@ -6,6 +6,18 @@
 
 namespace Ursa
 {
+class GameCursor final
+{
+public:
+	~GameCursor();
+	void Release();
+	void Lock(Window& window);
+	bool Locked() const;
+
+private:
+	std::weak_ptr<Window> owner;
+};
+
 class SceneFrameRunner final
 {
 public:
@@ -37,6 +49,10 @@ private:
 	                      const Vector<Gui::Event>& events, Gui::Point viewport, bool simulate);
 	FrameScheduler scheduler;
 	FrameInput previousInput;
+	GameCursor cursor;
+	bool pointerReady = false;
+	bool previousLock = false;
+	bool waitingForFocus = false;
 	Array<bool, FrameInput::keyCount> suppressedKeys{};
 	Array<bool, 4> suppressedButtons{};
 	Float64 fixedElapsedSeconds = 0;

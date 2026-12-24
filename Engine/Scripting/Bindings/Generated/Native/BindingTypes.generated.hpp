@@ -669,6 +669,32 @@ static_assert(offsetof(Value_Ursa_ImportScopeValue, F_Generation) == 8, "Wire fi
 static_assert(offsetof(Value_Ursa_ImportScopeValue, F_Invocation) == 16, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_ImportScopeValue, F_Phase) == 24, "Wire field offset mismatch");
 static_assert(offsetof(Value_Ursa_ImportScopeValue, F_AssetPath) == 32, "Wire field offset mismatch");
+struct Value_Ursa_InputState
+{
+	UInt64 F_Keys{};
+	UInt64 F_Pressed{};
+	UInt64 F_Released{};
+	UInt32 F_Buttons{};
+	UInt32 F_ButtonsPressed{};
+	UInt32 F_ButtonsReleased{};
+	Value_Ursa_Vector2 F_Position{};
+	Value_Ursa_Vector2 F_Delta{};
+	Value_Ursa_Vector2 F_Scroll{};
+	UInt32 F_Focused{};
+	UInt32 F_Locked{};
+};
+static_assert(sizeof(Value_Ursa_InputState) == 72, "Wire type size mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Keys) == 0, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Pressed) == 8, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Released) == 16, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Buttons) == 24, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_ButtonsPressed) == 28, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_ButtonsReleased) == 32, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Position) == 36, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Delta) == 44, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Scroll) == 52, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Focused) == 60, "Wire field offset mismatch");
+static_assert(offsetof(Value_Ursa_InputState, F_Locked) == 64, "Wire field offset mismatch");
 struct Value_Ursa_Quaternion
 {
 	Float32 F_X{};
@@ -1865,6 +1891,21 @@ inline void Check_Wire_ce6b3cafcdd902b1(const Wire::Value_Ursa_ImportScopeValue&
 inline void CheckOwned_Wire_ce6b3cafcdd902b1(const Wire::Value_Ursa_ImportScopeValue& value, const BindingArena& arena)
 {
 	CheckOwned_Wire_473287f8298dba71(value.F_AssetPath, arena);
+}
+inline void Check_Wire_d7a405ab3ef8a0f3(const Wire::Value_Ursa_InputState& value)
+{
+	(void)value;
+	Check_Wire_6ccc44e523c092e7(value.F_Keys);
+	Check_Wire_6ccc44e523c092e7(value.F_Pressed);
+	Check_Wire_6ccc44e523c092e7(value.F_Released);
+	Check_Wire_c3f2029bb0eab1c0(value.F_Buttons);
+	Check_Wire_c3f2029bb0eab1c0(value.F_ButtonsPressed);
+	Check_Wire_c3f2029bb0eab1c0(value.F_ButtonsReleased);
+	Check_Wire_86bcfc29122eb5a4(value.F_Position);
+	Check_Wire_86bcfc29122eb5a4(value.F_Delta);
+	Check_Wire_86bcfc29122eb5a4(value.F_Scroll);
+	Check_Wire_b760f44fa5965c24(value.F_Focused);
+	Check_Wire_b760f44fa5965c24(value.F_Locked);
 }
 inline void Check_Wire_086cd1bd1af0b7fd(const Wire::Value_Ursa_Quaternion& value)
 {

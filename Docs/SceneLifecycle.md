@@ -44,7 +44,9 @@ FixedUpdate (0..N 次，固定步长)
 Update -> LateUpdate -> 结构变更与生命周期同步 -> 世界变换/呈现收集 -> 渲染
 ```
 
-每个渲染帧只采样一次输入，同一帧的多次 `FixedUpdate` 收到相同按键沿；按下沿和释放沿不会因为读取而消耗，下一次采样更新它们。`FixedUpdate` 的 `deltaSeconds` 和 `fixedElapsedSeconds` 使用固定模拟时钟；`Update` 与 `LateUpdate` 的 `deltaSeconds` 使用本帧经过时间。单帧固定步数受配置上限约束，剩余过量积压会被丢弃。
+每个渲染帧只采样一次输入。同帧多次 `FixedUpdate` 都能读到按住状态，只有首步能读到按下沿、释放沿、鼠标位移与滚轮。`Update` 与 `LateUpdate` 均能读取本帧完整的[玩法输入快照](RuntimeGameplay.md)，重复读取不消耗输入。无固定步时瞬时输入不会转交下一帧。
+
+`FixedUpdate` 的 `deltaSeconds` 和 `fixedElapsedSeconds` 使用固定模拟时钟。`Update` 与 `LateUpdate` 的 `deltaSeconds` 使用本帧经过时间。单帧固定步数受配置上限约束，剩余过量积压会被丢弃。
 
 窗口最小化时暂停场景行为和渲染，恢复时清除固定步长积压。场景外的 GameObject、Prefab 独立预览和编辑场景不会执行游戏生命周期。运行中结构修改在安全边界提交；新活动对象先完成初始化，再参与后续可执行阶段。
 

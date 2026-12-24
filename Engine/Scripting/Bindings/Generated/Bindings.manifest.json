@@ -4157,7 +4157,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "a41c527033dd29db0fbe3117cab5e5b5cdd947e8931428b778e97f078aa60b66",
+      "Hash": "9d1566a719d9b5220aa92df5118fc90d821fbcb93a7423b12b3f35b281304ec9",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -6162,23 +6162,10 @@
           "NativeOnly": false
         },
         {
-          "Identity": "Ursa.NativeRuntimeBindings.GetKey",
+          "Identity": "Ursa.NativeRuntimeBindings.GetInput",
           "Direction": "NativeMethod",
-          "Return": "bool",
-          "Parameters": [
-            {
-              "Name": "key",
-              "Type": "uint",
-              "HandleKind": 0,
-              "Session": false
-            },
-            {
-              "Name": "phase",
-              "Type": "uint",
-              "HandleKind": 0,
-              "Session": false
-            }
-          ],
+          "Return": "global::Ursa.InputState",
+          "Parameters": [],
           "Thread": 0,
           "NativeOnly": false
         },
@@ -6530,6 +6517,21 @@
             },
             {
               "Name": "enabled",
+              "Type": "bool",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetCursorLocked",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "locked",
               "Type": "bool",
               "HandleKind": 0,
               "Session": false

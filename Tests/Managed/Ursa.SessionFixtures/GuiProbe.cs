@@ -13,6 +13,10 @@ public sealed class GuiProbe : Behaviour
 	public int staleRejected;
 	public int repaintObservedUpdate;
 	public int consumedW;
+	public int gameplayClicks;
+	public int fixedClicks;
+	public float mouseY;
+	public float scroll;
 	public bool failInGui;
 	public ImportProbeAsset? settings;
 	public ImportProbeAsset?[] settingsList = Array.Empty<ImportProbeAsset?>();
@@ -22,8 +26,17 @@ public sealed class GuiProbe : Behaviour
 	public override void Update()
 	{
 		updates++;
-		if (Input.GetKey(KeyCode.W) || Input.GetKeyDown(KeyCode.W))
+		var input = Input.Current;
+		if (input.GetKey(KeyCode.W) || input.GetKeyDown(KeyCode.W))
 			throw new InvalidOperationException("GUI-consumed W reached managed Update.");
+		if (input.GetMouseButtonDown(MouseButton.Left)) gameplayClicks++;
+		mouseY = input.MousePosition.Y;
+		scroll = input.GetAxisRaw(InputAxis.ScrollWheel);
+	}
+
+	public override void FixedUpdate()
+	{
+		if (Input.GetMouseButtonDown(MouseButton.Left)) fixedClicks++;
 	}
 
 	public override void OnGUI()

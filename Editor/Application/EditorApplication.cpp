@@ -6936,15 +6936,24 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 			{
 				ticked = Result<void>::Failure(sceneBoundary.error);
 			}
-			const bool accepted = sceneBoundary && !sceneBoundary.value && drawable && viewportFocused &&
-			                      !editorInputCaptured && !sceneViewPanel->GameGestureCaptured();
+			const bool accepted = sceneBoundary && !sceneBoundary.value && drawable && input.focused &&
+			                      !sceneViewPanel->GameGestureCaptured();
 			if (!accepted)
 			{
+				input.focused = false;
 				runtimeGuiInput.Cancel();
 				play.CancelGuiInput(physical);
 			}
 			else
 			{
+				const auto [screenX, screenY] = playWindow->DesktopCursorPosition();
+				const ViewportPoint pointOnScreen{Float32(screenX), Float32(screenY)};
+				input.mouseX =
+				    (pointOnScreen.x - layout.displayRect.x) * layout.targetPixels.width / layout.displayRect.width;
+				input.mouseY =
+				    (pointOnScreen.y - layout.displayRect.y) * layout.targetPixels.height / layout.displayRect.height;
+				input.pointerActive =
+				    playWindow->CursorCaptured() || ScreenToViewportPixel(pointOnScreen, layout).has_value();
 				if (!runtimeGuiAccepted && playWindow)
 				{
 					runtimeGuiInput.SynchronizeModifiers(*playWindow);
@@ -6961,7 +6970,7 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 					                          raw.event.type == WindowEventType::MouseReleased ||
 					                          raw.event.type == WindowEventType::CursorMoved ||
 					                          raw.event.type == WindowEventType::Scrolled;
-					if (pointerEvent && !mapped && !pointerSequence)
+					if (pointerEvent && !mapped && !pointerSequence && !playWindow->CursorCaptured())
 					{
 						continue;
 					}

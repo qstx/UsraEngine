@@ -167,6 +167,15 @@ int main()
 		done(documents->RequestOpen(std::move(document)));
 		Editor::PlaySession play;
 		FrameInput pressed;
+		pressed.mouseButtons[0] = true;
+		pressed.focused = false;
+		Expect(!Editor::SelectPlayInput(pressed, true, false).mouseButtons[0],
+		       "An unfocused platform window leaked mouse input");
+		pressed.focused = true;
+		Expect(!Editor::SelectPlayInput(pressed, false, false).focused &&
+		           !Editor::SelectPlayInput(pressed, true, true).mouseButtons[0] &&
+		           Editor::SelectPlayInput(pressed, true, false).mouseButtons[0],
+		       "Game focus and Editor capture did not gate mouse input");
 		pressed.keys[static_cast<Ursa::Size>(Key::Space)] = true;
 		Expect(!Editor::SelectPlayInput(pressed, false, false).KeyDown(Key::Space) &&
 		           !Editor::SelectPlayInput(pressed, true, true).KeyDown(Key::Space) &&

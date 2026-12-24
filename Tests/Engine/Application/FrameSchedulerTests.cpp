@@ -93,8 +93,7 @@ void TestSharedFrameOrderAndTime()
 	Expect(trace->fixedTimes.size() == 3 && std::abs(trace->fixedTimes[0] - 0.02) < 1e-8 &&
 	           std::abs(trace->fixedTimes[1] - 0.04) < 1e-8 && std::abs(trace->fixedTimes[2] - 0.06) < 1e-8,
 	       "Fixed simulation time did not advance once per fixed step");
-	Expect(trace->fixedPressEdges[1] && trace->fixedPressEdges[2],
-	       "Fixed steps did not share the same sampled press edge");
+	Expect(trace->fixedPressEdges[1] && !trace->fixedPressEdges[2], "A press must reach only the first fixed step");
 
 	events.clear();
 	trace->expectedFrameDelta = 0.25f;

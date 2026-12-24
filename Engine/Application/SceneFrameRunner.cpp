@@ -5,6 +5,40 @@
 
 namespace Ursa
 {
+GameCursor::~GameCursor()
+{
+	Release();
+}
+
+void GameCursor::Release()
+{
+	if (auto window = owner.lock())
+	{
+		window->SetCursorCaptured(false);
+	}
+	owner.reset();
+}
+
+void GameCursor::Lock(Window& window)
+{
+	if (owner.lock().get() != &window)
+	{
+		Release();
+		if (window.CursorCaptured())
+		{
+			return;
+		}
+		owner = window.weak_from_this();
+	}
+	window.SetCursorCaptured(true);
+}
+
+bool GameCursor::Locked() const
+{
+	const auto window = owner.lock();
+	return window && window->CursorCaptured();
+}
+
 Result<void> SceneFrameRunner::ConfigureFixedStep(Float32 seconds, UInt32 maxSteps)
 {
 	return scheduler.Configure(seconds, maxSteps);
@@ -32,6 +66,22 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 	fixedElapsedSeconds = schedule.fixedElapsedSeconds;
 	elapsedSeconds += schedule.deltaSeconds;
 	const UInt64 currentFrame = simulate ? ++frameIndex : frameIndex;
+	const bool active = input.focused && simulate;
+	if (!active || waitingForFocus)
+	{
+		SynchronizeInput(input);
+		waitingForFocus = !active;
+	}
+	if (!active)
+	{
+		input = {};
+		input.focused = false;
+	}
+	if (active && viewport.y > 0)
+	{
+		// Gameplay uses a bottom-left origin. GUI events retain their top-left origin.
+		input.mouseY = viewport.y - input.mouseY;
+	}
 
 	FrameContext context;
 	context.deltaSeconds = schedule.deltaSeconds;
@@ -40,8 +90,10 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 	context.fixedElapsedSeconds = schedule.fixedElapsedSeconds;
 	context.frameIndex = currentFrame;
 	context.window = window;
-	context.input = input;
+	context.input.focused = active;
+	context.input.pointerActive = input.pointerActive;
 	context.gui = gui;
+	context.cursor = &cursor;
 
 	scene.BeginFrame();
 	const auto cycle = [&](Gui::Event event) -> Result<void>
@@ -95,16 +147,38 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 			const Size key = static_cast<Size>(event.key);
 			if ((event.rawType == Gui::EventType::KeyDown || event.type == Gui::EventType::KeyDown ||
 			     event.type == Gui::EventType::KeyUp) &&
-			    event.key != Key::Unknown && key < suppressedKeys.size() && used)
+			    event.key != Key::Unknown && key < suppressedKeys.size())
 			{
-				suppressedKeys[key] = true;
+				if (used || gui->HasTextFocus())
+				{
+					suppressedKeys[key] = true;
+				}
+				else if (active)
+				{
+					// Ignore repeat events, but retain taps completed between physical polls.
+					const bool down = event.type == Gui::EventType::KeyDown;
+					input.keyPressed[key] |= down && (!previousInput.keys[key] || input.keyReleased[key]);
+					input.keyReleased[key] |= !down && (previousInput.keys[key] || input.keyPressed[key]);
+				}
 			}
 			if (event.type == Gui::EventType::MouseDown || event.type == Gui::EventType::MouseUp ||
 			    event.type == Gui::EventType::MouseDrag)
 			{
-				if (event.button >= 0 && event.button < 4 && (used || gui->HasPointerCapture()))
+				if (event.button >= 0 && event.button < 4)
 				{
-					suppressedButtons[static_cast<Size>(event.button)] = true;
+					const auto button = static_cast<Size>(event.button);
+					if (used || gui->HasPointerCapture())
+					{
+						suppressedButtons[button] = true;
+					}
+					else if (active && input.pointerActive)
+					{
+						// A full click can fit between two physical polls.
+						input.mousePressed[button] |= event.type == Gui::EventType::MouseDown;
+						input.mouseReleased[button] |=
+						    event.type == Gui::EventType::MouseUp &&
+						    (previousInput.mouseButtons[button] || input.mousePressed[button]);
+					}
 				}
 			}
 			if (event.type == Gui::EventType::MouseMove && used)
@@ -114,7 +188,7 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 			if (event.type == Gui::EventType::ScrollWheel)
 			{
 				input.scrollConsumed |= used;
-				if (!used)
+				if (!used && active && input.pointerActive)
 				{
 					input.scrollX += event.delta.x;
 					input.scrollY += event.delta.y;
@@ -132,35 +206,51 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 		if (suppressedKeys[index])
 		{
 			input.keys[index] = previousInput.keys[index] = false;
+			input.keyPressed[index] = input.keyReleased[index] = false;
 			input.consumedKeys[index] = true;
 			if (!physical)
 			{
 				suppressedKeys[index] = false;
 			}
 		}
-		input.keyPressed[index] = input.keys[index] && !previousInput.keys[index];
-		input.keyReleased[index] = !input.keys[index] && previousInput.keys[index];
+		input.keyPressed[index] |= input.keys[index] && !previousInput.keys[index];
+		input.keyReleased[index] |= !input.keys[index] && previousInput.keys[index];
 	}
 	for (Size index = 0; index < input.mouseButtons.size(); ++index)
 	{
 		const bool physical = input.mouseButtons[index];
-		if (gui && gui->HasPointerCapture() && physical)
+		if (!input.pointerActive || (gui && gui->HasPointerCapture() && physical))
 		{
 			suppressedButtons[index] = true;
 		}
 		if (suppressedButtons[index])
 		{
 			input.mouseButtons[index] = previousInput.mouseButtons[index] = false;
+			input.mousePressed[index] = input.mouseReleased[index] = false;
 			input.consumedButtons[index] = input.pointerConsumed = true;
 			if (!physical)
 			{
 				suppressedButtons[index] = false;
 			}
 		}
-		input.mousePressed[index] = input.mouseButtons[index] && !previousInput.mouseButtons[index];
-		input.mouseReleased[index] = !input.mouseButtons[index] && previousInput.mouseButtons[index];
+		input.mousePressed[index] |= input.mouseButtons[index] && !previousInput.mouseButtons[index];
+		input.mouseReleased[index] |= !input.mouseButtons[index] && previousInput.mouseButtons[index];
 	}
+	const bool locked = cursor.Locked();
+	const bool trackPointer = active && !input.pointerConsumed && !(gui && gui->HasPointerCapture());
+	if (trackPointer && pointerReady && previousLock == locked)
+	{
+		input.deltaX = input.mouseX - previousInput.mouseX;
+		input.deltaY = input.mouseY - previousInput.mouseY;
+	}
+	pointerReady = trackPointer;
+	previousLock = locked;
 	previousInput = input;
+	if (locked)
+	{
+		input.mouseX = viewport.x * 0.5f;
+		input.mouseY = viewport.y * 0.5f;
+	}
 	context.input = input;
 	if (simulate)
 	{
@@ -168,6 +258,13 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 		{
 			URSA_PROFILE_SCOPE("Scene.FixedUpdate");
 			FrameContext fixedContext = context;
+			if (step > 0)
+			{
+				auto& held = fixedContext.input;
+				held.keyPressed = held.keyReleased = {};
+				held.mousePressed = held.mouseReleased = {};
+				held.deltaX = held.deltaY = held.scrollX = held.scrollY = 0;
+			}
 			fixedContext.deltaSeconds = scheduler.FixedSeconds();
 			fixedContext.elapsedSeconds =
 			    schedule.fixedElapsedSeconds -
@@ -201,6 +298,8 @@ Result<void> SceneFrameRunner::RunFrame(Scene& scene, Float32 elapsed, Window* w
 
 void SceneFrameRunner::Reset()
 {
+	cursor.Release();
+	pointerReady = waitingForFocus = false;
 	scheduler.Reset();
 	previousInput = {};
 	frameIndex = 0;
@@ -212,12 +311,15 @@ void SceneFrameRunner::Reset()
 
 void SceneFrameRunner::ResetAccumulator()
 {
+	pointerReady = false;
 	scheduler.ResetAccumulator();
 	previousInput = {};
 }
 
 void SceneFrameRunner::SynchronizeInput(const FrameInput& physical)
 {
+	cursor.Release();
+	pointerReady = false;
 	previousInput = physical;
 	for (Size i = 0; i < suppressedKeys.size(); ++i)
 	{

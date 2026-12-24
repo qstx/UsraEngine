@@ -91,11 +91,6 @@ internal static unsafe partial class EngineApi
 		NativeRuntimeBindings.SetWindowTitle(title ?? throw new ArgumentNullException(nameof(title)));
 	}
 
-	internal static bool GetKey(uint key, uint phase)
-	{
-		return NativeRuntimeBindings.GetKey(key, phase);
-	}
-
 	internal static void WriteLog(uint level, string message)
 	{
 		NativeRuntimeBindings.WriteLog(level, message ?? string.Empty);

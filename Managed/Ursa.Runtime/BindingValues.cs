@@ -38,6 +38,22 @@ internal struct RendererShadowSettings
 }
 
 [WireValue]
+internal struct InputState
+{
+	public ulong Keys;
+	public ulong Pressed;
+	public ulong Released;
+	public uint Buttons;
+	public uint ButtonsPressed;
+	public uint ButtonsReleased;
+	public Vector2 Position;
+	public Vector2 Delta;
+	public Vector2 Scroll;
+	public bool Focused;
+	public bool Locked;
+}
+
+[WireValue]
 internal struct TimeState
 {
 	public float DeltaTime;

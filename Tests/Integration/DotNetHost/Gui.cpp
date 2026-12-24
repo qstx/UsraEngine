@@ -42,12 +42,26 @@ void TestManagedGui(DotNetHost& host, const VirtualPath& content)
 	           state["consumedW"] == 1,
 	       "Managed OnGUI sequence, normal ExitGUI, consumption or stale-wrapper rejection failed");
 	Expect(Take(scene.IsComponentEnabled(component)), "Normal managed ExitGUI disabled the behaviour");
+	Expect(state["gameplayClicks"] == 0, "GUI-owned click reached managed gameplay");
 	const auto simulationTime = runner.ElapsedSeconds();
 	Done(runner.TickGui(scene, 100, nullptr, input, gui, {}, {320, 240}, false));
 	state = fields();
 	Expect(state["callbacks"] == 10 && state["updates"] == 1 && state["repaints"] == 2 &&
 	           runner.ElapsedSeconds() == simulationTime,
 	       "Managed paused OnGUI advanced simulation or omitted repaint");
+	Done(runner.TickGui(scene, 0, nullptr, {}, gui, {}, {320, 240}));
+	down.mousePosition = up.mousePosition = {260, 180};
+	Gui::Event scroll{Gui::EventType::ScrollWheel};
+	scroll.mousePosition = down.mousePosition;
+	scroll.delta = {0, 2};
+	input = {};
+	input.mouseX = 260;
+	input.mouseY = 180;
+	Done(runner.TickGui(scene, 0.06f, nullptr, input, gui, {down, up, scroll}, {320, 240}));
+	state = fields();
+	Expect(state["gameplayClicks"] == 1 && state["fixedClicks"] == 1 && state["mouseY"] == 60 && state["scroll"] == 2,
+	       "Managed gameplay did not receive exactly one click, bottom-left coordinates and scroll");
+	down.mousePosition = up.mousePosition = {20, 20};
 	auto badOwner = Take(scene.CreateGameObject("Expected failing GUI"));
 	const auto badComponent =
 	    Take(runtime.CreateAndAdd(badOwner, "Ursa.SessionFixtures.GuiProbe, Ursa.SessionFixtures"));

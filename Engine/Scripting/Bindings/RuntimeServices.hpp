@@ -77,7 +77,8 @@ struct RuntimeServices
 	static Result<void> SetRendererShadowSettings(BindingCall& call, const Handle& renderer,
 	                                              const RendererShadowSettings& value);
 	static BindingHostAccess HostApi(BindingCall& call);
-	static Result<bool> GetKey(BindingCall& call, UInt32 key, UInt32 phase);
+	static Result<Wire::Value_Ursa_InputState> GetInput(BindingCall& call);
+	static Result<void> SetCursorLocked(BindingCall& call, bool locked);
 	static Result<Wire::Value_Ursa_TimeState> GetTime(BindingCall& call);
 	static Result<void> WriteLog(BindingCall& call, UInt32 level, const Utf8View& message);
 	static Result<void> ReportHostMessage(BindingCall& call, UInt32 level, const Utf8View& message);

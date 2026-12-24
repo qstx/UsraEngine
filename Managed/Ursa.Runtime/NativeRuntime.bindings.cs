@@ -108,8 +108,10 @@ internal static partial class NativeRuntimeBindings
 	internal static partial void SetRendererShadowSettings([HandleKind(2)] NativeHandle renderer,
 		RendererShadowSettings value);
 
-	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetKey")]
-	internal static partial bool GetKey(uint key, uint phase);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetInput")]
+	internal static partial InputState GetInput();
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetCursorLocked")]
+	internal static partial void SetCursorLocked(bool locked);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetTime")]
 	internal static partial TimeState GetTime();
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::WriteLog")]

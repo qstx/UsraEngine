@@ -88,9 +88,6 @@ internal static unsafe partial class Program
 	private static uint nextFakeObject = 1;
 	private static uint nextFakeComponent = 1;
 	private static uint nextFakeScriptComponent = 1000;
-	private static uint fakeInputDown;
-	private static uint fakeInputPressed;
-	private static uint fakeInputReleased;
 	private static readonly System.Collections.Generic.Dictionary<string, byte[]> fakeFiles = new();
 	private static string fakeLog = string.Empty;
 	private static uint fakeLogLevel;
@@ -865,9 +862,7 @@ internal static unsafe partial class Program
 		Expect(Encoding.UTF8.GetString(AssetFileSystem.ReadAllBytes("user:ManagedBehaviourOnDestroy.txt")) ==
 		           child.Name,
 		       "Managed OnDestroy did not retain access to its owning GameObject");
-		fakeInputDown = 1;
-		fakeInputPressed = 1;
-		fakeInputReleased = 0;
+		fakeInput.F_Keys = fakeInput.F_Pressed = 1UL << (int)KeyCode.W;
 		Expect(Input.GetKey(KeyCode.W) && Input.GetKeyDown(KeyCode.W) && !Input.GetKeyUp(KeyCode.W),
 		       "Managed Input wrapper did not read the frame snapshot");
 		Expect(Time.DeltaTime == 0.016f && Time.FixedDeltaTime == 0.02f && Time.ElapsedTime == 10.5 &&
@@ -881,6 +876,7 @@ internal static unsafe partial class Program
 		TestRuntimeIdentity();
 		TestRuntimeTransform();
 		TestRuntimeQueries();
+		TestThirdPersonMovement();
 		return 0;
 	}
 

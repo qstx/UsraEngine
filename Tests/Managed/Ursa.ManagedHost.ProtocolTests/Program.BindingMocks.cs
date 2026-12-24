@@ -12,6 +12,7 @@ using WireVector = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_Vector3;
 using WireProjection = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_CameraProjection;
 using WireCamera = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_CameraRenderingSettings;
 using WireTime = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_TimeState;
+using WireInput = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_InputState;
 using WireAsset = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_NativeAssetReference;
 using WireGroup = Ursa.Bindings.Generated.RuntimeModule.Value_Ursa_ComputeThreadGroupSize;
 
@@ -65,7 +66,8 @@ internal static unsafe partial class Program
 		table->NativeRuntimeBindings_SetCameraProjection = &BoundSetProjection;
 		table->NativeRuntimeBindings_GetCameraRenderingSettings = &BoundGetCameraSettings;
 		table->NativeRuntimeBindings_SetCameraRenderingSettings = &BoundSetCameraSettings;
-		table->NativeRuntimeBindings_GetKey = &BoundGetKey;
+		table->NativeRuntimeBindings_GetInput = &BoundGetInput;
+		table->NativeRuntimeBindings_SetCursorLocked = &BoundSetCursorLocked;
 		table->NativeRuntimeBindings_GetTime = &BoundGetTime;
 		table->NativeRuntimeBindings_WriteLog = &BoundWriteLog;
 		table->NativeRuntimeBindings_ReportHostMessage = &BoundReportHostMessage;
@@ -446,8 +448,22 @@ internal static unsafe partial class Program
 	});
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-	private static int BoundGetKey(nint context, uint key, uint phase, uint* result, BindingOutcome* outcome) =>
-		BoundCall(context, outcome, _ => *result = phase switch { 0 => fakeInputDown, 1 => fakeInputPressed, 2 => fakeInputReleased, _ => 0 });
+	private static int BoundGetInput(nint context, WireInput* result, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, _ =>
+		{
+			*result = fakeInput;
+			if (heldKeys != null)
+			{
+				result->F_Keys = 0;
+				foreach (var key in heldKeys) result->F_Keys |= 1UL << (int)key;
+			}
+		});
+
+	private static WireInput fakeInput = new() { F_Focused = 1 };
+
+	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+	private static int BoundSetCursorLocked(nint context, uint locked, BindingOutcome* outcome) =>
+		BoundCall(context, outcome, _ => fakeInput.F_Locked = locked);
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int BoundGetTime(nint context, WireTime* result, BindingOutcome* outcome) => BoundCall(context, outcome, _ =>

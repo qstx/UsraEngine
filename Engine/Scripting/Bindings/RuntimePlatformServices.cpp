@@ -1,5 +1,6 @@
 #include <Scripting/Bindings/RuntimeServices.hpp>
 #include <Scripting/ManagedSceneApi.hpp>
+#include <Application/SceneFrameRunner.hpp>
 
 namespace Ursa::Scripting::Bindings
 {
@@ -14,23 +15,56 @@ BindingHostAccess RuntimeServices::HostApi(BindingCall& call)
 	return BindingHostAccess(token);
 }
 
-Result<bool> RuntimeServices::GetKey(BindingCall& call, UInt32 key, UInt32 phase)
+Result<Wire::Value_Ursa_InputState> RuntimeServices::GetInput(BindingCall& call)
 {
 	const auto& api = SceneApi(call);
 	api.RequireGameExecution();
-	if (!api.frameContext || key >= FrameInput::keyCount || phase > 2)
+	if (!api.frameContext)
 	{
-		return Result<bool>::Failure("Input requires an active frame, supported key and phase");
+		return Result<Wire::Value_Ursa_InputState>::Failure("Input requires an active frame");
 	}
-	const auto keyCode = static_cast<Key>(key);
-	if (keyCode == Key::Unknown)
+	const auto& frame = *api.frameContext;
+	const auto& input = frame.input;
+	Wire::Value_Ursa_InputState state{};
+	static_assert(FrameInput::keyCount <= 64);
+	for (Size i = 0; i < input.keys.size(); ++i)
 	{
-		return Result<bool>::Success(false);
+		state.F_Keys |= UInt64(input.keys[i]) << i;
+		state.F_Pressed |= UInt64(input.keyPressed[i]) << i;
+		state.F_Released |= UInt64(input.keyReleased[i]) << i;
 	}
-	const auto& input = api.frameContext->input;
-	return Result<bool>::Success(phase == 0   ? input.KeyDown(keyCode)
-	                             : phase == 1 ? input.KeyPressed(keyCode)
-	                                          : input.KeyReleased(keyCode));
+	for (Size i = 0; i < 3; ++i)
+	{
+		state.F_Buttons |= UInt32(input.mouseButtons[i]) << i;
+		state.F_ButtonsPressed |= UInt32(input.mousePressed[i]) << i;
+		state.F_ButtonsReleased |= UInt32(input.mouseReleased[i]) << i;
+	}
+	state.F_Position = {input.mouseX, input.mouseY};
+	state.F_Delta = {input.deltaX, input.deltaY};
+	state.F_Scroll = {input.scrollX, input.scrollY};
+	state.F_Focused = input.focused;
+	state.F_Locked = frame.cursor && frame.cursor->Locked();
+	return Result<Wire::Value_Ursa_InputState>::Success(state);
+}
+
+Result<void> RuntimeServices::SetCursorLocked(BindingCall& call, bool locked)
+{
+	const auto& api = SceneApi(call);
+	api.RequireGameExecution();
+	const auto* frame = api.frameContext;
+	if (!frame || !frame->cursor || !frame->window)
+	{
+		return Result<void>::Failure("Cursor control requires an active game window");
+	}
+	if (!locked)
+	{
+		frame->cursor->Release();
+	}
+	else if (frame->input.focused && frame->input.pointerActive && frame->window->Focused())
+	{
+		frame->cursor->Lock(*frame->window);
+	}
+	return {};
 }
 
 Result<Wire::Value_Ursa_TimeState> RuntimeServices::GetTime(BindingCall& call)
