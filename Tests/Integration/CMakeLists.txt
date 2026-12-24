@@ -48,7 +48,7 @@ endif()
 
 ursa_add_test_executable(UrsaDotNetHostTests DotNetHostTests.cpp)
 target_sources(UrsaDotNetHostTests PRIVATE DotNetHost/Rendering.cpp DotNetHost/PipelineReload.cpp DotNetHost/Gui.cpp
-  DotNetHost/Serialization.cpp DotNetHost/Editor.cpp DotNetHost/Import.cpp DotNetHost/TestSupport.hpp)
+  DotNetHost/Serialization.cpp DotNetHost/Physics.cpp DotNetHost/Editor.cpp DotNetHost/Import.cpp DotNetHost/TestSupport.hpp)
 target_link_libraries(UrsaDotNetHostTests PRIVATE Ursa::DotNetHost UrsaTestFixtures)
 target_compile_definitions(UrsaDotNetHostTests PRIVATE
   URSA_SHADER_STAGING_ROOT="${URSA_BINARY_ROOT}/ShaderStaging"
@@ -85,6 +85,8 @@ if(URSA_BUILD_EDITOR)
   ursa_require_test_content(UrsaAssetPostprocessorTests UrsaDotNetHostTests)
 endif()
 ursa_attach_dotnet_host_runtime(UrsaDotNetHostTests)
+add_test(NAME UrsaManagedPhysicsTests COMMAND UrsaDotNetHostTests
+  "${URSA_MANAGED_OUTPUT_DIR}" "${URSA_BINARY_ROOT}/Temp/ManagedPhysics/$<CONFIG>" --physics-only)
 add_test(NAME UrsaManagedPrefabTests COMMAND UrsaDotNetHostTests
   "${URSA_MANAGED_OUTPUT_DIR}" "${URSA_BINARY_ROOT}/Temp/ManagedPrefab/$<CONFIG>" --prefab-only)
 add_test(NAME UrsaManagedGuiTests COMMAND UrsaDotNetHostTests
@@ -256,6 +258,7 @@ get_property(integrationTests DIRECTORY PROPERTY TESTS)
 foreach(test IN LISTS integrationTests)
   if(NOT test STREQUAL "UrsaDotNetHostSmoke" AND NOT test STREQUAL "UrsaManagedProtocolTests"
       AND NOT test STREQUAL "UrsaManagedGuiTests" AND NOT test STREQUAL "UrsaManagedPrefabTests"
+      AND NOT test STREQUAL "UrsaManagedPhysicsTests"
       AND NOT test STREQUAL "UrsaManagedSourceSymbolsTests" AND NOT test STREQUAL "UrsaManagedProfilerTests"
       AND NOT test STREQUAL "UrsaManagedProfilerHostTests"
       AND NOT test STREQUAL "UrsaDeepProfilingTests"

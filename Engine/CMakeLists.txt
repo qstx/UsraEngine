@@ -11,7 +11,7 @@ add_library(Ursa::Engine ALIAS UrsaEngine)
 ursa_source_groups(UrsaEngine "Engine")
 
 target_include_directories(UrsaEngine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(UrsaEngine PUBLIC Ursa::Runtime nlohmann_json::nlohmann_json UrsaImGui)
+target_link_libraries(UrsaEngine PUBLIC Ursa::Runtime nlohmann_json::nlohmann_json UrsaImGui PRIVATE Jolt)
 
 if(MSVC)
   target_compile_options(UrsaEngine PRIVATE /W4 /permissive-)

@@ -31,3 +31,6 @@
 [submodule "third_party/tracy"]
 	path = ThirdParty/tracy
 	url = https://github.com/wolfpld/tracy.git
+[submodule "third_party/jolt"]
+	path = ThirdParty/jolt
+	url = https://github.com/jrouwe/JoltPhysics.git

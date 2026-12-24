@@ -6,6 +6,7 @@ set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 if(NOT EXISTS "${URSA_SOURCE_ROOT}/ThirdParty/glfw/CMakeLists.txt" OR
+   NOT EXISTS "${URSA_SOURCE_ROOT}/ThirdParty/jolt/Build/CMakeLists.txt" OR
    NOT EXISTS "${URSA_SOURCE_ROOT}/ThirdParty/vma/CMakeLists.txt" OR
    NOT EXISTS "${URSA_SOURCE_ROOT}/ThirdParty/json/CMakeLists.txt" OR
    NOT EXISTS "${URSA_SOURCE_ROOT}/ThirdParty/spdlog/CMakeLists.txt" OR
@@ -33,6 +34,26 @@ if(URSA_ENABLE_TRACY)
   set(TRACY_ON_DEMAND ON CACHE BOOL "On-demand profiling" FORCE)
   add_subdirectory(ThirdParty/tracy EXCLUDE_FROM_ALL)
 endif()
+# Keep Jolt's compiler, CPU and tooling options local to the physics dependency.
+function(ursa_add_jolt)
+  set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF)
+  set(OVERRIDE_CXX_FLAGS OFF)
+  set(INTERPROCEDURAL_OPTIMIZATION OFF)
+  set(CPP_EXCEPTIONS_ENABLED ON)
+  set(CPP_RTTI_ENABLED ON)
+  set(ENABLE_ALL_WARNINGS OFF)
+  set(ENABLE_INSTALL OFF)
+  set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF)
+  set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF)
+  set(PROFILER_IN_DEBUG_AND_RELEASE OFF)
+  foreach(feature SSE4_1 SSE4_2 AVX AVX2 LZCNT TZCNT F16C FMADD)
+    set(USE_${feature} OFF)
+  endforeach()
+  add_subdirectory(ThirdParty/jolt/Build EXCLUDE_FROM_ALL SYSTEM)
+  ursa_classify_dependency_directory("${URSA_SOURCE_ROOT}/ThirdParty/jolt/Build" "ThirdParty/Jolt")
+endfunction()
+ursa_add_jolt()
+
 add_subdirectory(ThirdParty/glfw)
 add_subdirectory(ThirdParty/vma)
 add_subdirectory(ThirdParty/json)

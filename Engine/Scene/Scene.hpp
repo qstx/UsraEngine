@@ -17,6 +17,8 @@
 
 namespace Ursa
 {
+class PhysicsWorld;
+
 class Scene final : public Serializable
 {
 public:
@@ -29,7 +31,7 @@ public:
 
 	Result<void> Deserialize(const ArchiveReader& reader, SerializationContext& context) override;
 
-	Scene() = default;
+	Scene();
 
 	~Scene();
 
@@ -294,6 +296,7 @@ private:
 
 	void DestroySubtree(ObjectHandle object);
 
+	std::unique_ptr<PhysicsWorld> physics;
 	Vector<ObjectSlot> objects;
 	Vector<GameObject::Ptr> rootObjects;
 	Vector<Ursa::UInt32> freeObjectIndices;

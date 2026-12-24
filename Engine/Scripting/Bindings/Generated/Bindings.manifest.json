@@ -4157,7 +4157,7 @@
     {
       "Id": 11788884058683052816,
       "Name": "Runtime",
-      "Hash": "7b3ba5809a3bfeb626e884f64e3d5164eed46f793ed31163079d1663aa6628d8",
+      "Hash": "238de04f2f2b778fc64a0e0bb5b404d09404c98d182f1615eb3d6d1cfe09108a",
       "CommandHash": "",
       "Required": true,
       "CallScoped": false,
@@ -6018,6 +6018,21 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.GetBoxColliderSize",
+          "Direction": "NativeMethod",
+          "Return": "global::Ursa.Vector3",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.GetCameraProjection",
           "Direction": "NativeMethod",
           "Return": "global::Ursa.CameraProjection",
@@ -6242,6 +6257,66 @@
           "Parameters": [
             {
               "Name": "renderer",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.GetRigidbodyLinearVelocity",
+          "Direction": "NativeMethod",
+          "Return": "global::Ursa.Vector3",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.GetRigidbodyMass",
+          "Direction": "NativeMethod",
+          "Return": "float",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.GetRigidbodyUseGravity",
+          "Direction": "NativeMethod",
+          "Return": "bool",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.GetSphereColliderRadius",
+          "Direction": "NativeMethod",
+          "Return": "float",
+          "Parameters": [
+            {
+              "Name": "component",
               "Type": "global::Ursa.NativeHandle",
               "HandleKind": 2,
               "Session": false
@@ -6490,6 +6565,27 @@
           "NativeOnly": false
         },
         {
+          "Identity": "Ursa.NativeRuntimeBindings.SetBoxColliderSize",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            },
+            {
+              "Name": "value",
+              "Type": "global::Ursa.Vector3",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
           "Identity": "Ursa.NativeRuntimeBindings.SetCameraProjection",
           "Direction": "NativeMethod",
           "Return": "void",
@@ -6686,6 +6782,90 @@
             {
               "Name": "value",
               "Type": "global::Ursa.RendererShadowSettings",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetRigidbodyLinearVelocity",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            },
+            {
+              "Name": "value",
+              "Type": "global::Ursa.Vector3",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetRigidbodyMass",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            },
+            {
+              "Name": "value",
+              "Type": "float",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetRigidbodyUseGravity",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            },
+            {
+              "Name": "value",
+              "Type": "bool",
+              "HandleKind": 0,
+              "Session": false
+            }
+          ],
+          "Thread": 0,
+          "NativeOnly": false
+        },
+        {
+          "Identity": "Ursa.NativeRuntimeBindings.SetSphereColliderRadius",
+          "Direction": "NativeMethod",
+          "Return": "void",
+          "Parameters": [
+            {
+              "Name": "component",
+              "Type": "global::Ursa.NativeHandle",
+              "HandleKind": 2,
+              "Session": false
+            },
+            {
+              "Name": "value",
+              "Type": "float",
               "HandleKind": 0,
               "Session": false
             }

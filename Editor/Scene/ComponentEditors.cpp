@@ -1,5 +1,6 @@
 #include <Scene/ComponentEditors.hpp>
 #include <Animation/AnimatorComponent.hpp>
+#include <Scene/PhysicsComponents.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
 #include <algorithm>
 #include <Scene/Lighting.hpp>
@@ -286,6 +287,27 @@ Result<void> RegisterBuiltinComponentEditors(ComponentEditors& editors)
 	{
 		result = editors.RegisterType(
 		    {"ursa.MeshFilter", "Mesh Filter", "Rendering", CreateBuiltinComponent<MeshFilterComponent>, {}, false, 1});
+	}
+	if (result)
+	{
+		result = editors.RegisterType(
+		    {"ursa.Rigidbody", "Rigidbody", "Physics", CreateBuiltinComponent<RigidbodyComponent>, {}, false});
+	}
+	const ComponentAvailability colliderAvailable = [](const ComponentInspectorContext& context) -> Result<void>
+	{
+		return context.object->FindComponent<ColliderComponent>()
+		           ? Result<void>::Failure("This GameObject already has a Collider")
+		           : Result<void>{};
+	};
+	if (result)
+	{
+		result = editors.RegisterType({"ursa.BoxCollider", "Box Collider", "Physics",
+		                               CreateBuiltinComponent<BoxColliderComponent>, colliderAvailable, false});
+	}
+	if (result)
+	{
+		result = editors.RegisterType({"ursa.SphereCollider", "Sphere Collider", "Physics",
+		                               CreateBuiltinComponent<SphereColliderComponent>, colliderAvailable, false});
 	}
 	const ComponentAvailability rendererAvailable = [](const ComponentInspectorContext& context) -> Result<void>
 	{

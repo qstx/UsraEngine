@@ -91,7 +91,7 @@ projectile.Transform.Position = new Vector3(0, 1, 3);
 projectile.Destroy(2f);
 ```
 
-支持 Cube、Sphere、Capsule、Cylinder、Plane 和 Quad，详见[尺寸与共享规则](Mesh.md#内置几何体)。物理碰撞列入 B01。更新后重建原生和托管目标，使用包含新网格及其 .meta 文件的 Engine/Assets 重新运行 UrsaAssetImport。使用本地引擎资源副本时也要同步这些文件。
+支持 Cube、Sphere、Capsule、Cylinder、Plane 和 Quad，详见[尺寸与共享规则](Mesh.md#内置几何体)。要让对象参与模拟，请显式添加[刚体和碰撞体](RuntimePhysics.md)。更新后重建原生和托管目标，使用包含新网格及其 .meta 文件的 Engine/Assets 重新运行 UrsaAssetImport。使用本地引擎资源副本时也要同步这些文件。
 
 ## 延迟销毁
 

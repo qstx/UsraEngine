@@ -2,6 +2,7 @@
 #include <Scripting/Bindings/BindingHandles.hpp>
 #include <Scripting/ManagedSceneApi.hpp>
 #include <Mesh/Primitive.hpp>
+#include <Scene/PhysicsComponents.hpp>
 #include <Serialization/PrefabAsset.hpp>
 #include <Animation/AnimatorComponent.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
@@ -291,6 +292,21 @@ Result<RuntimeServices::Handle> RuntimeServices::AddComponent(BindingCall& call,
 	else if (type == "ursa.SkinnedMeshRenderer")
 	{
 		auto value = object->AddComponent<SkinnedMeshRendererComponent>();
+		added = value ? Result<Component*>::Success(value.value) : Result<Component*>::Failure(value.error);
+	}
+	else if (type == "ursa.Rigidbody")
+	{
+		auto value = object->AddComponent<RigidbodyComponent>();
+		added = value ? Result<Component*>::Success(value.value) : Result<Component*>::Failure(value.error);
+	}
+	else if (type == "ursa.BoxCollider")
+	{
+		auto value = object->AddComponent<BoxColliderComponent>();
+		added = value ? Result<Component*>::Success(value.value) : Result<Component*>::Failure(value.error);
+	}
+	else if (type == "ursa.SphereCollider")
+	{
+		auto value = object->AddComponent<SphereColliderComponent>();
 		added = value ? Result<Component*>::Success(value.value) : Result<Component*>::Failure(value.error);
 	}
 	else if (type == "ursa.Animator")

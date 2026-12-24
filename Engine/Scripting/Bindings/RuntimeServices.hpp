@@ -54,6 +54,18 @@ struct RuntimeServices
 	static Result<DataView> GetComponents(BindingCall& call, const Handle& owner);
 	static Result<Utf8View> GetComponentType(BindingCall& call, const Handle& component);
 	static Result<Handle> GetComponentOwner(BindingCall& call, const Handle& component);
+	template <class T> static T& PhysicsComponent(BindingCall& call, const Handle& component, bool write);
+	static Result<Float32> GetRigidbodyMass(BindingCall& call, const Handle& component);
+	static Result<void> SetRigidbodyMass(BindingCall& call, const Handle& component, Float32 value);
+	static Result<bool> GetRigidbodyUseGravity(BindingCall& call, const Handle& component);
+	static Result<void> SetRigidbodyUseGravity(BindingCall& call, const Handle& component, bool value);
+	static Result<VectorValue> GetRigidbodyLinearVelocity(BindingCall& call, const Handle& component);
+	static Result<void> SetRigidbodyLinearVelocity(BindingCall& call, const Handle& component,
+	                                               const VectorValue& value);
+	static Result<VectorValue> GetBoxColliderSize(BindingCall& call, const Handle& component);
+	static Result<void> SetBoxColliderSize(BindingCall& call, const Handle& component, const VectorValue& value);
+	static Result<Float32> GetSphereColliderRadius(BindingCall& call, const Handle& component);
+	static Result<void> SetSphereColliderRadius(BindingCall& call, const Handle& component, Float32 value);
 	static Result<bool> GetComponentEnabled(BindingCall& call, const Handle& component);
 	static Result<void> SetComponentEnabled(BindingCall& call, const Handle& component, bool enabled);
 	static Result<bool> IsComponentActive(BindingCall& call, const Handle& component);

@@ -1,5 +1,6 @@
 #include <Core/Types.hpp>
 #include <Scene/Scene.hpp>
+#include <Scene/PhysicsWorld.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
 #include <Gui/GuiSession.hpp>
 #include <algorithm>
@@ -7,6 +8,8 @@
 
 namespace Ursa
 {
+
+Scene::Scene() = default;
 
 Scene::~Scene()
 {
@@ -1099,7 +1102,35 @@ Result<void> Scene::DispatchGui(const FrameContext& context, const Vector<Compon
 
 Result<void> Scene::FixedUpdate(const FrameContext& context)
 {
-	return RunPhase(Phase::Fixed, context);
+	if (!std::isfinite(context.fixedDeltaSeconds) || context.fixedDeltaSeconds < 0)
+	{
+		return Result<void>::Failure("Fixed step must be finite and non-negative");
+	}
+	auto result = RunPhase(Phase::Fixed, context);
+	if (!result || context.fixedDeltaSeconds == 0)
+	{
+		return result;
+	}
+	Vector<ColliderComponent*> colliders;
+	for (const auto& slot : components)
+	{
+		auto* collider = dynamic_cast<ColliderComponent*>(slot.object);
+		if (collider && !slot.pendingAdd && slot.availableFrame <= frameSerial &&
+		    IsComponentActive(collider->Id()).value)
+		{
+			colliders.push_back(collider);
+		}
+	}
+	if (colliders.empty())
+	{
+		physics.reset();
+		return {};
+	}
+	if (!physics)
+	{
+		physics = std::make_unique<PhysicsWorld>();
+	}
+	return physics->Step(colliders, context.fixedDeltaSeconds);
 }
 
 Result<void> Scene::LateUpdate(const FrameContext& context)
@@ -1492,6 +1523,7 @@ void Scene::CollectComponents(ObjectHandle node, TemporaryVector<ComponentId>& o
 
 void Scene::Clear()
 {
+	physics.reset();
 	commands.clear();
 	const Vector<GameObject::Ptr> roots = rootObjects;
 	for (const GameObject::Ptr& root : roots)

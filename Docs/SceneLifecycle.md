@@ -40,13 +40,15 @@ Engine Application 和 Editor Run 使用同一个 SceneFrameRunner：
 窗口事件与输入
       |
       v
-FixedUpdate (0..N 次，固定步长)
+FixedUpdate → 物理求解与变换回写 (0..N 次，固定步长)
       |
       v
 Update -> LateUpdate -> 结构变更与生命周期同步 -> 世界变换/呈现收集 -> 渲染
 ```
 
 每个渲染帧只采样一次输入。同帧多次 `FixedUpdate` 都能读到按住状态，只有首步能读到按下沿、释放沿、鼠标位移与滚轮。`Update` 与 `LateUpdate` 均能读取本帧完整的[玩法输入快照](RuntimeGameplay.md)，重复读取不消耗输入。无固定步时瞬时输入不会转交下一帧。
+
+脚本在每个 FixedUpdate 中写入的线速度用于本次[物理模拟](RuntimePhysics.md)。同一渲染帧内后续固定步与 Update 可读取模拟结果。
 
 `FixedUpdate` 的 `deltaSeconds` 和 `fixedElapsedSeconds` 使用固定模拟时钟。`Update` 与 `LateUpdate` 的 `deltaSeconds` 使用本帧经过时间。单帧固定步数受配置上限约束，剩余过量积压会被丢弃。
 

@@ -1,0 +1,208 @@
+#include <Application/SceneFrameRunner.hpp>
+#include <Core/StringInterop.hpp>
+#include <Scene/PhysicsComponents.hpp>
+#include <Serialization/PrefabAsset.hpp>
+#include <Serialization/ComponentRegistry.hpp>
+#include <Vfs/MemoryFileProvider.hpp>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+
+namespace
+{
+using namespace Ursa;
+
+template <class T> T Take(Result<T> result)
+{
+	if (!result)
+	{
+		throw std::runtime_error(ToStdString(result.error));
+	}
+	return std::move(result.value);
+}
+
+void Done(Result<void> result)
+{
+	if (!result)
+	{
+		throw std::runtime_error(ToStdString(result.error));
+	}
+}
+
+void Expect(bool ok, const char* message)
+{
+	if (!ok)
+	{
+		throw std::runtime_error(message);
+	}
+}
+
+GameObject::Ptr At(Scene& scene, Vec3 position)
+{
+	auto object = Take(scene.CreateGameObject());
+	LocalTransform transform;
+	transform.position = position;
+	Done(object->SetLocalTransform(transform));
+	return object;
+}
+
+BoxColliderComponent* Floor(Scene& scene)
+{
+	auto* floor = Take(At(scene, {0, -0.5f, 0})->AddComponent<BoxColliderComponent>());
+	Done(floor->SetSize({20, 1, 20}));
+	return floor;
+}
+
+Float32 Height(const GameObject::Ptr& object)
+{
+	return Take(object->WorldTransform()).At(1, 3);
+}
+
+void Tick(Scene& scene, SceneFrameRunner& runner, int frames, int hz = 60)
+{
+	for (int i = 0; i < frames; ++i)
+	{
+		Done(runner.Tick(scene, 1.f / hz, nullptr, {}));
+	}
+}
+
+Float32 Drop(int hz)
+{
+	Scene scene;
+	SceneFrameRunner runner;
+	auto* floor = Floor(scene);
+	auto ball = At(scene, {0, 3, 0});
+	auto* sphere = Take(ball->AddComponent<SphereColliderComponent>());
+	auto* body = Take(ball->AddComponent<RigidbodyComponent>());
+	auto box = At(scene, {3, 4, 0});
+	Take(box->AddComponent<BoxColliderComponent>());
+	Take(box->AddComponent<RigidbodyComponent>());
+	Expect(!ball->AddComponent<BoxColliderComponent>() && !ball->AddComponent<RigidbodyComponent>(),
+	       "Duplicate physics components accepted");
+	Expect(!body->SetMass(0) && !sphere->SetRadius(-1) && !floor->SetSize({1, 0, 1}) &&
+	           !body->SetLinearVelocity({NAN, 0, 0}),
+	       "Invalid physics values accepted");
+	Tick(scene, runner, hz / 2, hz);
+	const auto falling = Height(ball);
+	Expect(falling > 1.65f && falling < 1.8f && body->LinearVelocity().y < -4.8f, "Gravity timing");
+	Gui::Session gui;
+	Done(runner.TickGui(scene, 60, nullptr, {}, gui, {}, {320, 240}, false));
+	Expect(Height(ball) == falling, "Pause advanced physics");
+	Tick(scene, runner, hz * 2, hz);
+	Expect(std::abs(Height(ball) - 0.5f) < 0.03f && std::abs(Height(box) - 0.5f) < 0.03f &&
+	           std::abs(body->LinearVelocity().y) < 0.05f,
+	       "Box or sphere failed to rest on the floor");
+	Done(floor->SetEnabled(false));
+	Tick(scene, runner, hz / 2, hz);
+	Expect(Height(ball) < 0, "Disabled collider still blocked motion");
+	return falling;
+}
+
+void TestLifetime()
+{
+	Scene scene;
+	SceneFrameRunner runner;
+	auto* floor = Floor(scene);
+	auto parent = At(scene, {1, 2, 0});
+	auto ball = Take(scene.CreateGameObject("Child", parent));
+	Take(ball->AddComponent<SphereColliderComponent>());
+	auto* body = Take(ball->AddComponent<RigidbodyComponent>());
+	body->useGravity = false;
+	Done(body->SetLinearVelocity({3, 0, 0}));
+	Tick(scene, runner, 20);
+	Expect(std::abs(Take(ball->WorldTransform()).At(0, 3) - 2.f) < 0.001f && Height(ball) == 2,
+	       "Parent pose or velocity");
+	Done(parent->SetActive(false));
+	body->useGravity = true;
+	Tick(scene, runner, 15);
+	Expect(Height(ball) == 2, "Inactive ancestor did not suspend physics");
+	Done(parent->SetActive(true));
+	Tick(scene, runner, 90);
+	Expect(std::abs(Height(ball) - 0.5f) < 0.03f, "Reactivation did not restore collision");
+	Done(floor->GetGameObject()->Destroy());
+	auto replacement = At(scene, {0, -10, 0});
+	Take(replacement->AddComponent<BoxColliderComponent>());
+	Tick(scene, runner, 30);
+	Expect(Height(ball) < 0, "Destroyed body survived component slot reuse");
+	Scene next;
+	auto other = At(next, {0, 2, 0});
+	Take(other->AddComponent<SphereColliderComponent>());
+	Take(other->AddComponent<RigidbodyComponent>());
+	Done(scene.ReplaceGraph(next));
+	Tick(scene, runner, 120);
+	Expect(Height(other) < -12, "Scene replacement retained physics bodies");
+}
+
+void TestReconfiguration()
+{
+	Scene scene;
+	SceneFrameRunner runner;
+	Floor(scene);
+	auto ball = At(scene, {0, 3, 0});
+	auto* sphere = Take(ball->AddComponent<SphereColliderComponent>());
+	auto* body = Take(ball->AddComponent<RigidbodyComponent>());
+	Done(body->SetEnabled(false));
+	Tick(scene, runner, 5);
+	Expect(Height(ball) == 3, "Disabled rigidbody moved");
+	Done(body->SetEnabled(true));
+	Tick(scene, runner, 100);
+	Done(sphere->SetRadius(0.25f));
+	Tick(scene, runner, 60);
+	Expect(std::abs(Height(ball) - 0.25f) < 0.03f, "Changed radius did not update the collision shape");
+	LocalTransform pose;
+	pose.position.y = 2;
+	pose.scale = {1, 2, 3};
+	Done(ball->SetLocalTransform(pose));
+	Tick(scene, runner, 100);
+	Expect(std::abs(Height(ball) - 0.75f) < 0.03f, "Sphere ignored its largest scale axis");
+	FrameContext invalid;
+	invalid.fixedDeltaSeconds = NAN;
+	Expect(!scene.FixedUpdate(invalid), "Invalid physics step accepted");
+}
+
+void TestPrefab()
+{
+	VirtualFileSystem files;
+	Done(files.MountProvider("prj", std::make_shared<MemoryFileProvider>(), MountAccess::ReadWrite));
+	auto resources = Take(ResourceSession::Open(files));
+	ComponentRegistry codecs;
+	Done(RegisterBuiltinComponents(codecs));
+	auto root = GameObject::Create("Projectile");
+	auto* body = Take(root->AddComponent<RigidbodyComponent>());
+	Done(body->SetMass(2));
+	body->useGravity = false;
+	Done(body->SetLinearVelocity({3, 4, 5}));
+	Done(Take(root->AddComponent<SphereColliderComponent>())->SetRadius(0.25f));
+	auto child = GameObject::Create("Box");
+	Done(child->SetParent(root));
+	Done(Take(child->AddComponent<BoxColliderComponent>())->SetSize({2, 3, 4}));
+	PrefabAsset prefab(ResourceId::Generate(), root);
+	Scene scene;
+	ComponentLoadContext context(*resources);
+	const auto clone = Take(prefab.Instantiate(scene, codecs, context));
+	auto* copy = clone->FindComponent<RigidbodyComponent>();
+	Expect(copy && copy->Mass() == 2 && !copy->useGravity && copy->LinearVelocity().x == 0 &&
+	           clone->FindComponent<SphereColliderComponent>()->Radius() == 0.25f &&
+	           clone->Children()[0]->FindComponent<BoxColliderComponent>()->Size().z == 4,
+	       "Physics prefab state");
+}
+} // namespace
+
+int main()
+{
+	try
+	{
+		const auto low = Drop(30);
+		const auto high = Drop(120);
+		Expect(std::abs(low - high) < 0.0001f, "Simulation depends on render rate");
+		TestLifetime();
+		TestReconfiguration();
+		TestPrefab();
+		return 0;
+	}
+	catch (const std::exception& error)
+	{
+		std::cerr << error.what() << '\n';
+		return 1;
+	}
+}

@@ -113,6 +113,7 @@ struct Table
 	Int32 (*NativeRuntimeBindings_FindActiveGameObject)(void*, const Utf8View*, UInt32, Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetActive)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetActiveInHierarchy)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_GetBoxColliderSize)(void*, const Wire::Value_Ursa_NativeHandle*, Wire::Value_Ursa_Vector3*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetCameraProjection)(void*, const Wire::Value_Ursa_NativeHandle*, Wire::Value_Ursa_CameraProjection*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetCameraRenderingSettings)(void*, const Wire::Value_Ursa_NativeHandle*, Wire::Value_Ursa_CameraRenderingSettings*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetChildren)(void*, const Wire::Value_Ursa_NativeHandle*, DataView*, BindingOutcome*) = nullptr;
@@ -129,6 +130,10 @@ struct Table
 	Int32 (*NativeRuntimeBindings_GetName)(void*, const Wire::Value_Ursa_NativeHandle*, Utf8View*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetParent)(void*, const Wire::Value_Ursa_NativeHandle*, Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetRendererShadowSettings)(void*, const Wire::Value_Ursa_NativeHandle*, Wire::Value_Ursa_RendererShadowSettings*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_GetRigidbodyLinearVelocity)(void*, const Wire::Value_Ursa_NativeHandle*, Wire::Value_Ursa_Vector3*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_GetRigidbodyMass)(void*, const Wire::Value_Ursa_NativeHandle*, Float32*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_GetRigidbodyUseGravity)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_GetSphereColliderRadius)(void*, const Wire::Value_Ursa_NativeHandle*, Float32*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetTag)(void*, const Wire::Value_Ursa_NativeHandle*, Utf8View*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetTime)(void*, Wire::Value_Ursa_TimeState*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_GetWorldMatrix)(void*, const Wire::Value_Ursa_NativeHandle*, Wire::Value_Ursa_Matrix4x4*, BindingOutcome*) = nullptr;
@@ -143,6 +148,7 @@ struct Table
 	Int32 (*NativeRuntimeBindings_ResolveComponentPersistentId)(void*, const Utf8View*, Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_ResolveGameObjectPersistentId)(void*, const Utf8View*, Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetActive)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_SetBoxColliderSize)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_Vector3*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetCameraProjection)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_CameraProjection*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetCameraRenderingSettings)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_CameraRenderingSettings*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetComponentEnabled)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32, BindingOutcome*) = nullptr;
@@ -153,6 +159,10 @@ struct Table
 	Int32 (*NativeRuntimeBindings_SetName)(void*, const Wire::Value_Ursa_NativeHandle*, const Utf8View*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetParent)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_NativeHandle*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetRendererShadowSettings)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_RendererShadowSettings*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_SetRigidbodyLinearVelocity)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_Vector3*, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_SetRigidbodyMass)(void*, const Wire::Value_Ursa_NativeHandle*, Float32, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_SetRigidbodyUseGravity)(void*, const Wire::Value_Ursa_NativeHandle*, UInt32, BindingOutcome*) = nullptr;
+	Int32 (*NativeRuntimeBindings_SetSphereColliderRadius)(void*, const Wire::Value_Ursa_NativeHandle*, Float32, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetTag)(void*, const Wire::Value_Ursa_NativeHandle*, const Utf8View*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetWindowTitle)(void*, const Utf8View*, BindingOutcome*) = nullptr;
 	Int32 (*NativeRuntimeBindings_SetWorldPosition)(void*, const Wire::Value_Ursa_NativeHandle*, const Wire::Value_Ursa_Vector3*, BindingOutcome*) = nullptr;
@@ -1639,8 +1649,8 @@ inline Int32 NativeResourceBindings_SetMeshBinding(void* context, const Wire::Va
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:80
-#line 80 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:100
+#line 100 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_AddBehaviour(void* context, const Wire::Value_Ursa_NativeHandle* p_owner, const Utf8View* p_typeName, UInt64 p_token, Wire::Value_Ursa_NativeHandle* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -1821,8 +1831,25 @@ inline Int32 NativeRuntimeBindings_GetActiveInHierarchy(void* context, const Wir
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:95
-#line 95 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:84
+#line 84 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_GetBoxColliderSize(void* context, const Wire::Value_Ursa_NativeHandle* p_component, Wire::Value_Ursa_Vector3* result, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		if (!result) throw std::runtime_error("Null binding output");
+		using TargetSignature = Result<Wire::Value_Ursa_Vector3> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::GetBoxColliderSize), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.GetBoxColliderSize");
+		*result = TakeBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::GetBoxColliderSize(call, *p_component));
+		Check_Wire_1c2f48d6e1e2a9c5(*result);
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:115
+#line 115 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetCameraProjection(void* context, const Wire::Value_Ursa_NativeHandle* p_camera, Wire::Value_Ursa_CameraProjection* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -1838,8 +1865,8 @@ inline Int32 NativeRuntimeBindings_GetCameraProjection(void* context, const Wire
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:99
-#line 99 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:119
+#line 119 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetCameraRenderingSettings(void* context, const Wire::Value_Ursa_NativeHandle* p_camera, Wire::Value_Ursa_CameraRenderingSettings* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -1873,8 +1900,8 @@ inline Int32 NativeRuntimeBindings_GetChildren(void* context, const Wire::Value_
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:72
-#line 72 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:92
+#line 92 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetComponentEnabled(void* context, const Wire::Value_Ursa_NativeHandle* p_component, UInt32* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -1907,8 +1934,8 @@ inline Int32 NativeRuntimeBindings_GetComponentOwner(void* context, const Wire::
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:82
-#line 82 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:102
+#line 102 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetComponentPersistentId(void* context, const Wire::Value_Ursa_NativeHandle* p_component, Utf8View* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -1961,8 +1988,8 @@ inline Int32 NativeRuntimeBindings_GetComponents(void* context, const Wire::Valu
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:103
-#line 103 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:123
+#line 123 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetDirectionalLightShadowSettings(void* context, const Wire::Value_Ursa_NativeHandle* p_light, Wire::Value_Ursa_DirectionalLightShadowSettings* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -1996,8 +2023,8 @@ inline Int32 NativeRuntimeBindings_GetGameObjectPersistentId(void* context, cons
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:114
-#line 114 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:134
+#line 134 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetInput(void* context, Wire::Value_Ursa_InputState* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2027,8 +2054,8 @@ inline Int32 NativeRuntimeBindings_GetLayer(void* context, const Wire::Value_Urs
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:87
-#line 87 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:107
+#line 107 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetLocalTransform(void* context, const Wire::Value_Ursa_NativeHandle* p_handle, Wire::Value_Ursa_LocalTransformValue* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2079,8 +2106,8 @@ inline Int32 NativeRuntimeBindings_GetParent(void* context, const Wire::Value_Ur
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:108
-#line 108 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:128
+#line 128 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetRendererShadowSettings(void* context, const Wire::Value_Ursa_NativeHandle* p_renderer, Wire::Value_Ursa_RendererShadowSettings* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2093,6 +2120,74 @@ inline Int32 NativeRuntimeBindings_GetRendererShadowSettings(void* context, cons
 		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::GetRendererShadowSettings), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.GetRendererShadowSettings");
 		*result = TakeBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::GetRendererShadowSettings(call, *p_renderer));
 		Check_Wire_c2298b84d84017ca(*result);
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:80
+#line 80 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_GetRigidbodyLinearVelocity(void* context, const Wire::Value_Ursa_NativeHandle* p_component, Wire::Value_Ursa_Vector3* result, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		if (!result) throw std::runtime_error("Null binding output");
+		using TargetSignature = Result<Wire::Value_Ursa_Vector3> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyLinearVelocity), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.GetRigidbodyLinearVelocity");
+		*result = TakeBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyLinearVelocity(call, *p_component));
+		Check_Wire_1c2f48d6e1e2a9c5(*result);
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:72
+#line 72 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_GetRigidbodyMass(void* context, const Wire::Value_Ursa_NativeHandle* p_component, Float32* result, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		if (!result) throw std::runtime_error("Null binding output");
+		using TargetSignature = Result<Float32> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyMass), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.GetRigidbodyMass");
+		*result = TakeBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyMass(call, *p_component));
+		Check_Wire_76a7e234dc54e9c6(*result);
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:76
+#line 76 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_GetRigidbodyUseGravity(void* context, const Wire::Value_Ursa_NativeHandle* p_component, UInt32* result, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		if (!result) throw std::runtime_error("Null binding output");
+		using TargetSignature = Result<bool> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyUseGravity), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.GetRigidbodyUseGravity");
+		*result = TakeBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyUseGravity(call, *p_component)) ? 1u : 0u;
+		Check_Wire_b760f44fa5965c24(*result);
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:88
+#line 88 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_GetSphereColliderRadius(void* context, const Wire::Value_Ursa_NativeHandle* p_component, Float32* result, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		if (!result) throw std::runtime_error("Null binding output");
+		using TargetSignature = Result<Float32> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::GetSphereColliderRadius), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.GetSphereColliderRadius");
+		*result = TakeBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::GetSphereColliderRadius(call, *p_component));
+		Check_Wire_76a7e234dc54e9c6(*result);
 	});
 }
 #line 1 "Runtime.generated.hpp"
@@ -2114,8 +2209,8 @@ inline Int32 NativeRuntimeBindings_GetTag(void* context, const Wire::Value_Ursa_
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:118
-#line 118 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:138
+#line 138 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetTime(void* context, Wire::Value_Ursa_TimeState* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2145,8 +2240,8 @@ inline Int32 NativeRuntimeBindings_GetWorldMatrix(void* context, const Wire::Val
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:91
-#line 91 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:111
+#line 111 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_GetWorldPosition(void* context, const Wire::Value_Ursa_NativeHandle* p_handle, Wire::Value_Ursa_Vector3* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2196,8 +2291,8 @@ inline Int32 NativeRuntimeBindings_InstantiatePrefab(void* context, const Utf8Vi
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:76
-#line 76 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:96
+#line 96 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_IsComponentActive(void* context, const Wire::Value_Ursa_NativeHandle* p_component, UInt32* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2213,8 +2308,8 @@ inline Int32 NativeRuntimeBindings_IsComponentActive(void* context, const Wire::
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:124
-#line 124 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:144
+#line 144 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_ReadFile(void* context, const Utf8View* p_path, DataView* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2252,8 +2347,8 @@ inline Int32 NativeRuntimeBindings_RegisterCpuMarker(void* context, const Utf8Vi
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:78
-#line 78 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:98
+#line 98 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_RemoveComponent(void* context, const Wire::Value_Ursa_NativeHandle* p_component, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2267,8 +2362,8 @@ inline Int32 NativeRuntimeBindings_RemoveComponent(void* context, const Wire::Va
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:122
-#line 122 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:142
+#line 142 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_ReportHostMessage(void* context, UInt32 p_level, const Utf8View* p_message, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2282,8 +2377,8 @@ inline Int32 NativeRuntimeBindings_ReportHostMessage(void* context, UInt32 p_lev
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:84
-#line 84 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:104
+#line 104 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_ResolveComponentPersistentId(void* context, const Utf8View* p_id, Wire::Value_Ursa_NativeHandle* result, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2330,8 +2425,25 @@ inline Int32 NativeRuntimeBindings_SetActive(void* context, const Wire::Value_Ur
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:97
-#line 97 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:86
+#line 86 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_SetBoxColliderSize(void* context, const Wire::Value_Ursa_NativeHandle* p_component, const Wire::Value_Ursa_Vector3* p_value, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		if (!p_value) throw std::runtime_error("Null binding parameter: value");
+		Check_Wire_1c2f48d6e1e2a9c5(*p_value);
+		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&, const Wire::Value_Ursa_Vector3&);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::SetBoxColliderSize), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.SetBoxColliderSize");
+		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::SetBoxColliderSize(call, *p_component, *p_value));
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:117
+#line 117 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetCameraProjection(void* context, const Wire::Value_Ursa_NativeHandle* p_camera, const Wire::Value_Ursa_CameraProjection* p_value, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2347,8 +2459,8 @@ inline Int32 NativeRuntimeBindings_SetCameraProjection(void* context, const Wire
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:101
-#line 101 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:121
+#line 121 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetCameraRenderingSettings(void* context, const Wire::Value_Ursa_NativeHandle* p_camera, const Wire::Value_Ursa_CameraRenderingSettings* p_value, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2364,8 +2476,8 @@ inline Int32 NativeRuntimeBindings_SetCameraRenderingSettings(void* context, con
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:74
-#line 74 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:94
+#line 94 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetComponentEnabled(void* context, const Wire::Value_Ursa_NativeHandle* p_component, UInt32 p_enabled, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2380,8 +2492,8 @@ inline Int32 NativeRuntimeBindings_SetComponentEnabled(void* context, const Wire
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:116
-#line 116 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:136
+#line 136 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetCursorLocked(void* context, UInt32 p_locked, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2393,8 +2505,8 @@ inline Int32 NativeRuntimeBindings_SetCursorLocked(void* context, UInt32 p_locke
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:105
-#line 105 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:125
+#line 125 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetDirectionalLightShadowSettings(void* context, const Wire::Value_Ursa_NativeHandle* p_light, const Wire::Value_Ursa_DirectionalLightShadowSettings* p_value, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2426,8 +2538,8 @@ inline Int32 NativeRuntimeBindings_SetLayer(void* context, const Wire::Value_Urs
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:89
-#line 89 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:109
+#line 109 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetLocalTransform(void* context, const Wire::Value_Ursa_NativeHandle* p_handle, const Wire::Value_Ursa_LocalTransformValue* p_value, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2477,8 +2589,8 @@ inline Int32 NativeRuntimeBindings_SetParent(void* context, const Wire::Value_Ur
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:110
-#line 110 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:130
+#line 130 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetRendererShadowSettings(void* context, const Wire::Value_Ursa_NativeHandle* p_renderer, const Wire::Value_Ursa_RendererShadowSettings* p_value, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2491,6 +2603,71 @@ inline Int32 NativeRuntimeBindings_SetRendererShadowSettings(void* context, cons
 		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&, const Wire::Value_Ursa_RendererShadowSettings&);
 		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::SetRendererShadowSettings), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.SetRendererShadowSettings");
 		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::SetRendererShadowSettings(call, *p_renderer, *p_value));
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:82
+#line 82 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_SetRigidbodyLinearVelocity(void* context, const Wire::Value_Ursa_NativeHandle* p_component, const Wire::Value_Ursa_Vector3* p_value, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		if (!p_value) throw std::runtime_error("Null binding parameter: value");
+		Check_Wire_1c2f48d6e1e2a9c5(*p_value);
+		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&, const Wire::Value_Ursa_Vector3&);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyLinearVelocity), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.SetRigidbodyLinearVelocity");
+		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyLinearVelocity(call, *p_component, *p_value));
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:74
+#line 74 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_SetRigidbodyMass(void* context, const Wire::Value_Ursa_NativeHandle* p_component, Float32 p_value, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		Check_Wire_76a7e234dc54e9c6(p_value);
+		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&, Float32);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyMass), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.SetRigidbodyMass");
+		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyMass(call, *p_component, p_value));
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:78
+#line 78 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_SetRigidbodyUseGravity(void* context, const Wire::Value_Ursa_NativeHandle* p_component, UInt32 p_value, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		Check_Wire_b760f44fa5965c24(p_value);
+		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&, bool);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyUseGravity), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.SetRigidbodyUseGravity");
+		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyUseGravity(call, *p_component, (p_value != 0)));
+	});
+}
+#line 1 "Runtime.generated.hpp"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:90
+#line 90 "Ursa.Runtime/NativeRuntime.bindings.cs"
+inline Int32 NativeRuntimeBindings_SetSphereColliderRadius(void* context, const Wire::Value_Ursa_NativeHandle* p_component, Float32 p_value, BindingOutcome* outcome) noexcept
+{
+	return Invoke(context, outcome, 0, [&](BindingCall& call)
+	{
+		if (!p_component) throw std::runtime_error("Null binding parameter: component");
+		Check_Wire_72d28399c87ede76(*p_component);
+		call.context.CheckHandle(p_component, sizeof(*p_component), 2);
+		Check_Wire_76a7e234dc54e9c6(p_value);
+		using TargetSignature = Result<void> (*)(BindingCall&, const Wire::Value_Ursa_NativeHandle&, Float32);
+		static_assert(std::is_same_v<decltype(&::Ursa::Scripting::Bindings::RuntimeServices::SetSphereColliderRadius), TargetSignature>, "Native binding target signature mismatch: Ursa.NativeRuntimeBindings.SetSphereColliderRadius");
+		CompleteBindingResult(::Ursa::Scripting::Bindings::RuntimeServices::SetSphereColliderRadius(call, *p_component, p_value));
 	});
 }
 #line 1 "Runtime.generated.hpp"
@@ -2511,8 +2688,8 @@ inline Int32 NativeRuntimeBindings_SetTag(void* context, const Wire::Value_Ursa_
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:128
-#line 128 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:148
+#line 148 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetWindowTitle(void* context, const Utf8View* p_title, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2525,8 +2702,8 @@ inline Int32 NativeRuntimeBindings_SetWindowTitle(void* context, const Utf8View*
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:93
-#line 93 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:113
+#line 113 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_SetWorldPosition(void* context, const Wire::Value_Ursa_NativeHandle* p_handle, const Wire::Value_Ursa_Vector3* p_value, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2559,8 +2736,8 @@ inline Int32 NativeRuntimeBindings_SetWorldRotation(void* context, const Wire::V
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:126
-#line 126 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:146
+#line 146 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_WriteFile(void* context, const Utf8View* p_path, const DataView* p_bytes, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2575,8 +2752,8 @@ inline Int32 NativeRuntimeBindings_WriteFile(void* context, const Utf8View* p_pa
 	});
 }
 #line 1 "Runtime.generated.hpp"
-// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:120
-#line 120 "Ursa.Runtime/NativeRuntime.bindings.cs"
+// Contract: Ursa.Runtime/NativeRuntime.bindings.cs:140
+#line 140 "Ursa.Runtime/NativeRuntime.bindings.cs"
 inline Int32 NativeRuntimeBindings_WriteLog(void* context, UInt32 p_level, const Utf8View* p_message, BindingOutcome* outcome) noexcept
 {
 	return Invoke(context, outcome, 0, [&](BindingCall& call)
@@ -2883,6 +3060,7 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeRuntimeBindings_FindActiveGameObject,
 		&NativeRuntimeBindings_GetActive,
 		&NativeRuntimeBindings_GetActiveInHierarchy,
+		&NativeRuntimeBindings_GetBoxColliderSize,
 		&NativeRuntimeBindings_GetCameraProjection,
 		&NativeRuntimeBindings_GetCameraRenderingSettings,
 		&NativeRuntimeBindings_GetChildren,
@@ -2899,6 +3077,10 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeRuntimeBindings_GetName,
 		&NativeRuntimeBindings_GetParent,
 		&NativeRuntimeBindings_GetRendererShadowSettings,
+		&NativeRuntimeBindings_GetRigidbodyLinearVelocity,
+		&NativeRuntimeBindings_GetRigidbodyMass,
+		&NativeRuntimeBindings_GetRigidbodyUseGravity,
+		&NativeRuntimeBindings_GetSphereColliderRadius,
 		&NativeRuntimeBindings_GetTag,
 		&NativeRuntimeBindings_GetTime,
 		&NativeRuntimeBindings_GetWorldMatrix,
@@ -2913,6 +3095,7 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeRuntimeBindings_ResolveComponentPersistentId,
 		&NativeRuntimeBindings_ResolveGameObjectPersistentId,
 		&NativeRuntimeBindings_SetActive,
+		&NativeRuntimeBindings_SetBoxColliderSize,
 		&NativeRuntimeBindings_SetCameraProjection,
 		&NativeRuntimeBindings_SetCameraRenderingSettings,
 		&NativeRuntimeBindings_SetComponentEnabled,
@@ -2923,6 +3106,10 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeRuntimeBindings_SetName,
 		&NativeRuntimeBindings_SetParent,
 		&NativeRuntimeBindings_SetRendererShadowSettings,
+		&NativeRuntimeBindings_SetRigidbodyLinearVelocity,
+		&NativeRuntimeBindings_SetRigidbodyMass,
+		&NativeRuntimeBindings_SetRigidbodyUseGravity,
+		&NativeRuntimeBindings_SetSphereColliderRadius,
 		&NativeRuntimeBindings_SetTag,
 		&NativeRuntimeBindings_SetWindowTitle,
 		&NativeRuntimeBindings_SetWorldPosition,
@@ -2942,7 +3129,7 @@ inline const BindingModuleDescriptor& NativeDescriptor()
 		&NativeSceneBindings_LoadByName,
 		&NativeSceneBindings_LoadByReference,
 	};
-	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 157, &table, &ValidateBindingContext, {0x7b, 0x3b, 0xa5, 0x80, 0x9a, 0x3b, 0xfe, 0xb6, 0x26, 0xe8, 0x84, 0xf6, 0x4e, 0x3d, 0x51, 0x64, 0xee, 0xd4, 0x6f, 0x79, 0x3e, 0xd3, 0x11, 0x63, 0x07, 0x9d, 0x16, 0x63, 0xaa, 0x66, 0x28, 0xd8}};
+	static const BindingModuleDescriptor descriptor{1, sizeof(BindingModuleDescriptor), sizeof(void*), 167, &table, &ValidateBindingContext, {0x23, 0x8d, 0xe0, 0x4f, 0x2f, 0x2b, 0x77, 0x8f, 0xc6, 0x4a, 0x0e, 0x0b, 0xb5, 0xb4, 0x04, 0xd0, 0x94, 0x04, 0xc9, 0x8d, 0x18, 0x2f, 0x16, 0x15, 0xeb, 0x3d, 0x6d, 0x1c, 0xfe, 0x09, 0x10, 0x8a}};
 	return descriptor;
 }
 } // namespace Ursa::Scripting::Bindings::Runtime

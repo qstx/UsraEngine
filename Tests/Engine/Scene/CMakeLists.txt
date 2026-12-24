@@ -13,4 +13,8 @@ target_link_libraries(UrsaLightingTests PRIVATE Ursa::Engine)
 
 add_test(NAME UrsaLightingTests COMMAND UrsaLightingTests)
 
+ursa_add_test_executable(UrsaPhysicsTests PhysicsTests.cpp)
+target_link_libraries(UrsaPhysicsTests PRIVATE Ursa::Engine)
+add_test(NAME UrsaPhysicsTests COMMAND UrsaPhysicsTests)
+
 ursa_finalize_test_directory()

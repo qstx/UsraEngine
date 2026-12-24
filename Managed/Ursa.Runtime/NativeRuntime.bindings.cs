@@ -68,6 +68,26 @@ internal static partial class NativeRuntimeBindings
 	internal static partial string GetComponentType([HandleKind(2)] NativeHandle component);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetComponentOwner")]
 	internal static partial NativeHandle GetComponentOwner([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyMass")]
+	internal static partial float GetRigidbodyMass([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyMass")]
+	internal static partial void SetRigidbodyMass([HandleKind(2)] NativeHandle component, float value);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyUseGravity")]
+	internal static partial bool GetRigidbodyUseGravity([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyUseGravity")]
+	internal static partial void SetRigidbodyUseGravity([HandleKind(2)] NativeHandle component, bool value);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetRigidbodyLinearVelocity")]
+	internal static partial Vector3 GetRigidbodyLinearVelocity([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetRigidbodyLinearVelocity")]
+	internal static partial void SetRigidbodyLinearVelocity([HandleKind(2)] NativeHandle component, Vector3 value);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetBoxColliderSize")]
+	internal static partial Vector3 GetBoxColliderSize([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetBoxColliderSize")]
+	internal static partial void SetBoxColliderSize([HandleKind(2)] NativeHandle component, Vector3 value);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetSphereColliderRadius")]
+	internal static partial float GetSphereColliderRadius([HandleKind(2)] NativeHandle component);
+	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetSphereColliderRadius")]
+	internal static partial void SetSphereColliderRadius([HandleKind(2)] NativeHandle component, float value);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::GetComponentEnabled")]
 	internal static partial bool GetComponentEnabled([HandleKind(2)] NativeHandle component);
 	[NativeMethod("Ursa::Scripting::Bindings::RuntimeServices::SetComponentEnabled")]
