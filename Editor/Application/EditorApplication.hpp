@@ -196,6 +196,12 @@ protected:
 	{
 	}
 
+	// Hosts that replay window events must provide the corresponding held input and focus state.
+	virtual FrameInput CapturePlayInput(const Window& source) const
+	{
+		return FrameInput::Capture(source);
+	}
+
 	std::shared_ptr<Window> window;
 	Rhi::DevicePtr device;
 	Rhi::SwapchainPtr swapchain;

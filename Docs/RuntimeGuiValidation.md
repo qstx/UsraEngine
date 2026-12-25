@@ -42,6 +42,10 @@
 | Demo 目录、通用场景序列化、安全清理与隔离 | `UrsaDemoSuitePreparationTests`、`PrepareDemoSuite.py`、`LegacyDemoMigration.json`、`LegacyDemoDeletion.json` |
 | 真实菜单按钮、重置、直接启动返回、Pak 错误恢复 | `UrsaDemoSuitePlayerTests`；故障包保留资源目录并损坏目标 Scene 内容 |
 | 两轮 Editor Run、暂停导航、Step、Stop 恢复作者 Dirty/选择 | `UrsaDemoSuiteEditorTests`；检查整个 Run 最初的作者快照 |
+| 靶场射击、冷却、暂停与重开 | `UrsaDemoSuiteRangeTests` 在松散和独立 Pak 中验证。另检查贴墙射击、移动和输入抑制 |
+| 靶场两轮 Play 与 Stop | `UrsaDemoSuiteRangeEditorTests` 从靶场场景启动，用 Game 按钮完成射击、暂停和两次重开，在有弹体飞行时 Stop，逐项检查原场景、选中对象、未保存标记、相机、标靶及 Prefab 引用 |
+
+Editor 回放通过窗口订阅分发事件，同时由测试宿主提供同一记录中的焦点和按住状态。鼠标坐标经过 Game 视口和宿主窗口的映射。正常 Editor 从窗口轮询输入。靶场回放等待实际接地和冷却结束，记录的步骤号不代表固定的墙钟时间。证据位于构建目录 `TestProjects/DemoSuiteEvidence/Debug/RangeEditor` 下的 `RangeRun-*.json` 与 `AuthorRestore-*.json`。
 
 测试映射表示断言入口，只有实际执行通过才计完成。增加测试后必须检查发现数；不存在的测试名或零匹配不计通过。OpenSpec 的任务勾选仍以完整任务为单位。
 

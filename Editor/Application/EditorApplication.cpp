@@ -6850,7 +6850,7 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 			    editorIo.WantCaptureKeyboard, editorIo.WantTextInput, ImGui::GetDragDropPayload() != nullptr,
 			    ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel),
 			    gameNavigationOnly);
-			const auto physical = FrameInput::Capture(*playWindow);
+			const auto physical = CapturePlayInput(*playWindow);
 			FrameInput input = SelectPlayInput(physical, viewportFocused, editorInputCaptured);
 			Result<void> ticked;
 			auto services = std::static_pointer_cast<ManagedPlaySessionState>(play.ServiceOwner());
@@ -6911,7 +6911,7 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 						}
 						auto gameWindow =
 						    gui->InputWindowForViewport(sceneViewPanel ? sceneViewPanel->GameViewport() : nullptr);
-						play.ResetAfterSceneLoad(FrameInput::Capture(*(gameWindow ? gameWindow : window)));
+						play.ResetAfterSceneLoad(CapturePlayInput(*(gameWindow ? gameWindow : window)));
 					};
 				}
 				if (!services->sceneInitialized)
@@ -6946,8 +6946,10 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 			}
 			else
 			{
-				const auto [screenX, screenY] = playWindow->DesktopCursorPosition();
-				const ViewportPoint pointOnScreen{Float32(screenX), Float32(screenY)};
+				const auto [windowX, windowY] = playWindow->Position();
+				const bool desktop = (editorIo.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0;
+				const ViewportPoint pointOnScreen{physical.mouseX + (desktop ? windowX : 0),
+				                                  physical.mouseY + (desktop ? windowY : 0)};
 				input.mouseX =
 				    (pointOnScreen.x - layout.displayRect.x) * layout.targetPixels.width / layout.displayRect.width;
 				input.mouseY =

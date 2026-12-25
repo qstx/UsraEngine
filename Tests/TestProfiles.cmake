@@ -14,14 +14,14 @@ function(ursa_classify_test test folder)
     UrsaProjectModelImportTests UrsaProjectPlaySessionTests UrsaProjectPipelineSamplesTests
     UrsaAssetImportCliTests UrsaProjectSnakePlayerSmoke UrsaProjectSnakeGameplaySmoke
     UrsaProjectMaterialPlayerSmoke UrsaProjectMaterialEditorSmoke UrsaProjectEditorOpenSmoke
-    UrsaProjectSnakePakSmoke UrsaDemoSuitePlayerTests UrsaDemoSuiteEditorTests UrsaDemoSuiteRangeTests)
+    UrsaProjectSnakePakSmoke UrsaDemoSuitePlayerTests UrsaDemoSuiteEditorTests UrsaDemoSuiteRangeTests UrsaDemoSuiteRangeEditorTests)
   set(windowTests
     UrsaWindowInputTests UrsaImGuiBridgeTests UrsaRendererWindowTests UrsaEditorCompositeWindowTests
     UrsaMeshEditorWindowTests UrsaAssetRefreshWindowTests UrsaEditorWorkspaceWindowTests
     UrsaProfilerEditorWindowTests UrsaEditorSrpAcceptanceTests UrsaAssetPreviewWorkspaceTests
     UrsaProjectMaterialEditorSmoke UrsaProjectEditorOpenSmoke UrsaProjectPipelineSamplesTests
     UrsaProjectSnakePlayerSmoke UrsaProjectSnakeGameplaySmoke UrsaProjectSnakePakSmoke
-    UrsaDemoSuitePlayerTests UrsaDemoSuiteEditorTests UrsaDemoSuiteRangeTests)
+    UrsaDemoSuitePlayerTests UrsaDemoSuiteEditorTests UrsaDemoSuiteRangeTests UrsaDemoSuiteRangeEditorTests)
   set(buildTests
     UrsaBindingsGeneratorTests UrsaBindingsSignatureTests UrsaBindingsTests
     UrsaShaderCompilerTests UrsaShaderCompileCacheTests UrsaSnakeManagedLogicTests)

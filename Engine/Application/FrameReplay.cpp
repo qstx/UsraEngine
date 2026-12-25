@@ -90,8 +90,6 @@ Result<void> FrameReplay::Feed(UInt32 frame, Window& window,
 					event.type = WindowEventType::CursorMoved;
 					event.x = input.at("x");
 					event.y = input.at("y");
-					physical.mouseX = static_cast<Float32>(event.x);
-					physical.mouseY = static_cast<Float32>(event.y);
 				}
 				else if (type == "Focus")
 				{
@@ -135,6 +133,11 @@ Result<void> FrameReplay::Feed(UInt32 frame, Window& window,
 					const auto mapped = mapPointer(event.x, event.y);
 					event.x = mapped.first;
 					event.y = mapped.second;
+				}
+				if (event.type == WindowEventType::CursorMoved)
+				{
+					physical.mouseX = static_cast<Float32>(event.x);
+					physical.mouseY = static_cast<Float32>(event.y);
 				}
 				Detail::WindowAccess::Dispatch(window, event);
 			}

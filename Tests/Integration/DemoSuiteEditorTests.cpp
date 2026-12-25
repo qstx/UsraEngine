@@ -103,9 +103,23 @@ void Expect(bool value, const char* message)
 class SuiteEditor final : public EditorApplication
 {
 public:
-	SuiteEditor(std::filesystem::path replayFile, std::filesystem::path output)
-	    : replayFile(std::move(replayFile)), output(std::move(output))
+	SuiteEditor(std::filesystem::path replayFile, std::filesystem::path output, bool range)
+	    : replayFile(std::move(replayFile)), output(std::move(output)), range(range)
 	{
+		if (range)
+		{
+			SetStartupAsset(Take(VirtualPath::Parse("prj:Tests/Range/Range.ursascene")));
+			std::ifstream input(this->replayFile);
+			nlohmann::json document;
+			input >> document;
+			for (const auto& step : document.at("steps"))
+			{
+				if (step.contains("waitForRange"))
+				{
+					rangeWaits[step.at("frame").get<UInt32>()] = step.at("waitForRange");
+				}
+			}
+		}
 	}
 
 	bool Verified() const
@@ -114,6 +128,11 @@ public:
 	}
 
 protected:
+	FrameInput CapturePlayInput(const Window& source) const override
+	{
+		return replaying && replay ? replay->Input() : EditorApplication::CapturePlayInput(source);
+	}
+
 	Result<void> OnStart() override
 	{
 		deadline = std::chrono::steady_clock::now() + std::chrono::seconds(540);
@@ -148,6 +167,12 @@ protected:
 				if (fields.contains("activeScenePath"))
 				{
 					const auto path = fields["activeScenePath"].get<std::string>();
+					if (range)
+					{
+						Expect(path == "Tests/Range/Range.ursascene", "Unexpected range Play scene");
+						state["scene"] = "Range";
+						continue;
+					}
 					Expect(path == "Tests/Menu.ursascene" || path == "Tests/OnGUI/OnGUI.ursascene",
 					       "Editor did not expose the active runtime Scene identity");
 					const bool isMenu = path == "Tests/Menu.ursascene";
@@ -168,57 +193,81 @@ protected:
 		}
 		if (replaying && replayFrame && replayFrame != verifiedFrame)
 		{
-			verifiedFrame = replayFrame;
 			const auto state = State();
+			// Editor ticks use wall time. Only advance the replay after landing or finishing a cooldown.
+			auto wait = rangeWaits.find(replayFrame);
+			if (wait != rangeWaits.end())
+			{
+				const auto& player = state.at("behaviours").at("Ursa.Demo.Tests.RangeController, Ursa.Game");
+				for (const auto& field : wait->second.items())
+				{
+					if (player.at(field.key()) != field.value())
+					{
+						Expect(++waitingFrames < 300, "Range never reached the requested gameplay state");
+						return EditorApplication::OnGui();
+					}
+				}
+				waitingFrames = 0;
+			}
+			verifiedFrame = replayFrame;
 			Done(replay->Verify(replayFrame, state));
-			const auto field = [&](const char* name)
-			{ return state["behaviours"]["Ursa.Demo.Tests.OnGUITest, Ursa.Game"][name].get<int>(); };
-			if (replayFrame == 4)
+			if (!range)
 			{
-				pausedUpdates = field("updates");
-				EditorPlayToolbarTest::Play(*this).Pause();
-			}
-			if (replayFrame == 7)
-			{
-				Expect(field("updates") == pausedUpdates, "Paused GUI clicks advanced simulation");
-				EditorPlayToolbarTest::Play(*this).Step();
-			}
-			if (replayFrame == 8)
-			{
-				Expect(field("updates") == pausedUpdates + 1, "Step did not advance exactly one Update");
-			}
-			if (replayFrame == 10)
-			{
-				EditorPlayToolbarTest::Play(*this).Resume();
-			}
-			if (replayFrame == 19)
-			{
-				auto target = SceneViewPanelTestAccess::Output(EditorPlayToolbarTest::Panel(*this));
-				Expect(bool(target), "Editor has no rendered Game target");
-				auto pixels = Take(Rendering::ReadRenderTexture(*device, *target));
-				const Size red = (318 * 1024 + 470) * 4, green = (318 * 1024 + 520) * 4;
-				Expect(pixels[red] > pixels[red + 1] + 60 && pixels[green + 1] > pixels[green] + 60,
-				       "Editor Game GUI texture pixels differ from Player");
-				Rendering::FrameCapture capture;
-				Done(capture.Configure(output / ("EditorOnGUI-" + std::to_string(runs) + ".png")));
-				Done(capture.Capture(device, target->color, target->colorState));
-				Done(capture.Finish());
-			}
-			if (replayFrame == 44)
-			{
-				EditorPlayToolbarTest::Play(*this).Pause();
-			}
-			if (replayFrame == 47)
-			{
-				Expect(field("updates") == 0, "Paused Scene activation advanced simulation");
-			}
-			if (replayFrame == 48)
-			{
-				EditorPlayToolbarTest::Play(*this).Resume();
+				const auto field = [&](const char* name)
+				{ return state["behaviours"]["Ursa.Demo.Tests.OnGUITest, Ursa.Game"][name].get<int>(); };
+				if (replayFrame == 4)
+				{
+					pausedUpdates = field("updates");
+					EditorPlayToolbarTest::Play(*this).Pause();
+				}
+				if (replayFrame == 7)
+				{
+					Expect(field("updates") == pausedUpdates, "Paused GUI clicks advanced simulation");
+					EditorPlayToolbarTest::Play(*this).Step();
+				}
+				if (replayFrame == 8)
+				{
+					Expect(field("updates") == pausedUpdates + 1, "Step did not advance exactly one Update");
+				}
+				if (replayFrame == 10)
+				{
+					EditorPlayToolbarTest::Play(*this).Resume();
+				}
+				if (replayFrame == 19)
+				{
+					auto target = SceneViewPanelTestAccess::Output(EditorPlayToolbarTest::Panel(*this));
+					Expect(bool(target), "Editor has no rendered Game target");
+					auto pixels = Take(Rendering::ReadRenderTexture(*device, *target));
+					const Size red = (318 * 1024 + 470) * 4, green = (318 * 1024 + 520) * 4;
+					Expect(pixels[red] > pixels[red + 1] + 60 && pixels[green + 1] > pixels[green] + 60,
+					       "Editor Game GUI texture pixels differ from Player");
+					Rendering::FrameCapture capture;
+					Done(capture.Configure(output / ("EditorOnGUI-" + std::to_string(runs) + ".png")));
+					Done(capture.Capture(device, target->color, target->colorState));
+					Done(capture.Finish());
+				}
+				if (replayFrame == 44)
+				{
+					EditorPlayToolbarTest::Play(*this).Pause();
+				}
+				if (replayFrame == 47)
+				{
+					Expect(field("updates") == 0, "Paused Scene activation advanced simulation");
+				}
+				if (replayFrame == 48)
+				{
+					EditorPlayToolbarTest::Play(*this).Resume();
+				}
 			}
 			if (replayFrame == replay->EndFrame())
 			{
 				Done(replay->Finish());
+				if (range)
+				{
+					std::filesystem::copy_file(output / "ReplayResult.json",
+					                           output / ("RangeRun-" + std::to_string(runs) + ".json"),
+					                           std::filesystem::copy_options::overwrite_existing);
+				}
 				replaying = false;
 				stopping = true;
 				RequestPlayToggle();
@@ -278,7 +327,7 @@ protected:
 				return {};
 			}
 			auto draft = Documents()->Current()->Payload<SceneDraft>();
-			Expect(bool(draft), "Default Editor startup did not open Menu Scene");
+			Expect(bool(draft), "Editor did not open the requested author scene");
 			auto root = draft->GetScene().RootGameObjects()[0];
 			Done(root->SetTag("Unsaved author"));
 			Documents()->Current()->MarkDirty();
@@ -326,6 +375,9 @@ protected:
 
 private:
 	std::filesystem::path replayFile, output;
+	bool range;
+	Map<UInt32, nlohmann::json> rangeWaits;
+	UInt32 waitingFrames = 0;
 	std::unique_ptr<FrameReplay> replay;
 	nlohmann::json authorSnapshot;
 	ResourceId authorSelection;
@@ -371,18 +423,20 @@ int main(int count, char** values)
 			Expect(bool(file), "Could not save fault Pak fixture");
 			return 0;
 		}
-		if (count != 4)
+		const bool range = count == 5 && std::string(values[4]) == "--range";
+		if (count != 4 && !range)
 		{
-			throw std::runtime_error("Usage: UrsaDemoSuiteEditorTests <project> <Replay.json> <output>");
+			throw std::runtime_error("Usage: UrsaDemoSuiteEditorTests <project> <Replay.json> <output> [--range]");
 		}
 		const auto output = std::filesystem::absolute(std::filesystem::u8path(values[3]));
 		std::filesystem::create_directories(output);
-		SuiteEditor editor(std::filesystem::absolute(std::filesystem::u8path(values[2])), output);
+		SuiteEditor editor(std::filesystem::absolute(std::filesystem::u8path(values[2])), output, range);
 		Done(editor.OpenProject(std::filesystem::absolute(std::filesystem::u8path(values[1]))));
 		Done(editor.Run(1600, 1000, "Ursa DemoSuite Editor", false));
 		Expect(editor.Verified(), "Editor DemoSuite did not complete both Runs");
-		std::cout << "Two Editor Runs passed real Menu button navigation, Pause/Step, reset, Game pixels and Stop "
-		             "author restoration. Input was injected through Window.\n";
+		std::cout << "Two Editor Runs passed "
+		          << (range ? "range combat and reload" : "Menu navigation, Pause/Step, reset and Game pixels")
+		          << " with Stop restoration and injected window input.\n";
 		return 0;
 	}
 	catch (const std::exception& error)
