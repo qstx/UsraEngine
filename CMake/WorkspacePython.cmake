@@ -1,5 +1,4 @@
-# Use the same interpreter selection as Tools/RunPython.bat. Keep this optional
-# for native-only configurations that do not generate managed IDE projects.
+# Share the interpreter selection between module checks and IDE generation.
 function(ursa_find_workspace_python)
   if(NOT URSA_WORKSPACE_PYTHON)
     if(DEFINED ENV{URSA_PYTHON} AND NOT "$ENV{URSA_PYTHON}" STREQUAL "")

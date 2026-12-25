@@ -19,7 +19,7 @@ def main():
     build, scratch = args.build_dir.resolve(), args.scratch.resolve()
     scratch.mkdir(parents=True, exist_ok=True)
     solution = next(p for p in (build / 'UrsaEngine.slnx', build / 'UrsaEngine.sln') if p.exists())
-    for name in ('CMakeCache.txt', solution.name, 'UrsaProjectStructure.json'):
+    for name in ('CMakeCache.txt', solution.name, 'UrsaProjectStructure.json', 'UrsaModules.tsv'):
         shutil.copy2(build / name, scratch / name)
     for project in read_projects(build).values():
         path = project['path']

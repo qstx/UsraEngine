@@ -47,6 +47,9 @@ if(WIN32 AND CMAKE_GENERATOR MATCHES "^Visual Studio")
       "${CMAKE_CURRENT_SOURCE_DIR}/UnifiedWorkspaceRefreshTests.py"
       --build-directory "${URSA_BINARY_ROOT}" --compiler "$<TARGET_FILE:UrsaScriptCompile>")
   endif()
+  add_test(NAME UrsaModuleContractTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ModuleContractTests.py" --cmake "${CMAKE_COMMAND}" --generator "${CMAKE_GENERATOR}"
+    --scratch "${URSA_BINARY_ROOT}/Temp/ModuleContract/$<CONFIG>")
   add_test(NAME UrsaProjectStructureTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
     "${URSA_SOURCE_ROOT}/Tools/CheckProjectStructure.py" --build-dir "${URSA_BINARY_ROOT}")
   add_test(NAME UrsaProjectDiscoveryTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat" "${CMAKE_CURRENT_SOURCE_DIR}/ProjectDiscoveryTests.py"

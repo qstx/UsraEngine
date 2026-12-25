@@ -1,4 +1,5 @@
 #include <Assets/ScriptedAssetImporter.hpp>
+#include <Scripting/DotNet/DotNetHost.hpp>
 #include <Assets/ModelImportScene.hpp>
 #include <Assets/ModelImporter.hpp>
 

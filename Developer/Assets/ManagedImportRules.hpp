@@ -2,7 +2,10 @@
 
 #include <Assets/AssetImportRules.hpp>
 
-#include <Scripting/DotNet/DotNetHost.hpp>
+namespace Ursa::Scripting
+{
+class DotNetHost;
+}
 
 namespace Ursa::Editor
 {

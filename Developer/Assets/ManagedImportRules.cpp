@@ -1,4 +1,5 @@
 #include <Assets/ManagedImportRules.hpp>
+#include <Scripting/DotNet/DotNetHost.hpp>
 
 namespace Ursa::Editor
 {

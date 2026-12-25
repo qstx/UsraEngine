@@ -1,4 +1,5 @@
 #include <Assets/ManagedImportEnvironment.hpp>
+#include <Scripting/DotNet/DotNetHost.hpp>
 #include <Assets/ScriptBuildService.hpp>
 #include <Assets/ManagedImportRules.hpp>
 #include <Assets/ScriptedAssetImporter.hpp>

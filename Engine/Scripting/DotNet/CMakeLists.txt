@@ -1,14 +1,13 @@
-add_library(UrsaDotNetHostSupport INTERFACE)
-add_library(Ursa::DotNetHostSupport ALIAS UrsaDotNetHostSupport)
-target_include_directories(UrsaDotNetHostSupport INTERFACE "${URSA_DOTNET_HOST_PACK}")
-target_link_libraries(UrsaDotNetHostSupport INTERFACE "${URSA_DOTNET_HOST_PACK}/nethost.lib")
-set_target_properties(UrsaDotNetHostSupport PROPERTIES
-  FOLDER "Engine/Scripting/DotNet" URSA_NETHOST_DLL "${URSA_DOTNET_HOST_PACK}/nethost.dll")
+ursa_module(UrsaDotNetHostSupport TYPE INTERFACE LAYER Host ALIAS Ursa::DotNetHostSupport
+  FOLDER Engine/Scripting/DotNet
+  PUBLIC_INCLUDES "${URSA_DOTNET_HOST_PACK}"
+  SYSTEM "${URSA_DOTNET_HOST_PACK}/nethost.lib")
+set_property(TARGET UrsaDotNetHostSupport PROPERTY URSA_NETHOST_DLL "${URSA_DOTNET_HOST_PACK}/nethost.dll")
 
-ursa_collect_sources(hostSources "${CMAKE_CURRENT_SOURCE_DIR}")
-add_library(UrsaDotNetHost STATIC ${hostSources})
-add_library(Ursa::DotNetHost ALIAS UrsaDotNetHost)
+ursa_module(UrsaDotNetHost TYPE STATIC LAYER Host ALIAS Ursa::DotNetHost FOLDER Engine/Scripting/DotNet
+  DIRECTORIES .
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
+  PUBLIC_INCLUDES "${URSA_SOURCE_ROOT}/Engine"
+  PUBLIC Ursa::Engine UrsaDotNetHostSupport
+  DEPENDS UrsaManagedHostAssemblies)
 target_compile_features(UrsaDotNetHost PUBLIC cxx_std_17)
-target_link_libraries(UrsaDotNetHost PUBLIC Ursa::Engine UrsaDotNetHostSupport)
-add_dependencies(UrsaDotNetHost UrsaManagedHostAssemblies)
-ursa_source_groups(UrsaDotNetHost "Engine/Scripting/DotNet")

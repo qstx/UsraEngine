@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
+from CheckModules import check as check_modules
 from ReadVisualStudioSolution import read_projects
 from WorkspaceCommon import full_path, main_entry
 
@@ -54,6 +55,8 @@ def check(build_dir):
     cache = (build_root / 'CMakeCache.txt').read_text(encoding='utf-8-sig')
     if 'CMAKE_GENERATOR:INTERNAL=Visual Studio' not in cache:
         raise RuntimeError('This check requires a Visual Studio generator')
+    check_modules(build_root / 'UrsaModules.tsv')
+    generated_root = Path(re.search(r'^CMAKE_CACHEFILE_DIR:INTERNAL=(.+)$', cache, re.MULTILINE)[1])
     manifest = json.loads((build_root / 'UrsaProjectStructure.json').read_text(encoding='utf-8-sig'))
     projects = read_projects(build_root)
     registered, checked = set(), 0
@@ -70,10 +73,15 @@ def check(build_dir):
                       for node in filters.iter() if 'Include' in node.attrib}
         for node in xml.iter():
             kind = node.tag.split('}')[-1]
-            if kind not in ('ClCompile', 'ClInclude') or 'Include' not in node.attrib:
+            snapshot = name == 'UrsaCheckBindingsSnapshot' and kind == 'None' and node.get('Include', '').endswith('.hpp')
+            if 'Include' not in node.attrib or (kind not in ('ClCompile', 'ClInclude') and not snapshot):
                 continue
             include = node.attrib['Include']
             path = full_path(project['path'].parent / include)
+            if inside(path, generated_root):
+                if filter_map.get(include) != 'Generated':
+                    raise RuntimeError(f'Wrong filter for generated file: {path}')
+                continue
             if not inside(path, source_root) or inside(path, source_root / 'ThirdParty'):
                 continue
             if not path.is_file():
