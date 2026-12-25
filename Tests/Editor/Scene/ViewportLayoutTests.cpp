@@ -1,4 +1,5 @@
 #include <Core/StringInterop.hpp>
+#include <Scene/EditorHierarchy.hpp>
 #include <Scene/ViewportLayout.hpp>
 #include <Scene/SceneViewPanel.hpp>
 #include <cmath>
@@ -24,6 +25,15 @@ void ExpectNear(Float32 actual, Float32 expected, const char* message)
 	{
 		throw std::runtime_error(message);
 	}
+}
+
+template <class T> T Take(Result<T> value)
+{
+	if (!value)
+	{
+		throw std::runtime_error(ToStdString(value.error));
+	}
+	return std::move(value.value);
 }
 } // namespace
 
@@ -101,6 +111,65 @@ int main()
 		       "Scene placement did not map the pointer ray onto the camera target plane");
 		Expect(!ResolveSceneDropPoint(camera, 1.f, squareViewport, {20.f, 50.f}, {}),
 		       "A letterbox area outside the displayed Scene image accepted a placement point");
+
+		const auto centerRay = CreateSceneViewRay(camera, 1.f, squareViewport, {100.f, 50.f});
+		Expect(centerRay && centerRay.value.direction.z < -0.99f && std::abs(centerRay.value.origin.x) < 0.01f &&
+		           std::abs(centerRay.value.origin.y) < 0.01f,
+		       "Scene view ray at the image center did not point through the camera target");
+		Expect(!CreateSceneViewRay(camera, 1.f, squareViewport, {20.f, 50.f}),
+		       "A letterbox pointer produced a Scene view ray");
+		ViewportPoint projectedPoint;
+		Expect(ProjectScenePoint(camera.ViewProjection(1.f), squareViewport, {}, projectedPoint) &&
+		           std::abs(projectedPoint.x - 100.f) < 0.01f && std::abs(projectedPoint.y - 50.f) < 0.01f,
+		       "Scene point projection did not use the letterboxed display rectangle");
+		Bounds visibleBounds{{-1.f, -1.f, 0.f}, {1.f, 1.f, 2.f}, false};
+		ViewportRect projectedBounds;
+		Expect(ProjectSelectionBounds(camera, 1.f, squareViewport, visibleBounds, projectedBounds) &&
+		           projectedBounds.width > 0.f && projectedBounds.height > 0.f &&
+		           std::abs(projectedBounds.x + projectedBounds.width * 0.5f - 100.f) < 0.01f,
+		       "Selection bounds did not project onto the Scene display rectangle");
+		Expect(!ProjectSelectionBounds(camera, 1.f, squareViewport, Bounds{{-1.f, -1.f, 10.f}, {1.f, 1.f, 20.f}, false},
+		                               projectedBounds),
+		       "Selection bounds behind the camera were accepted");
+
+		const ResourceId targetId = ResourceId::Generate();
+		Rendering::RenderObject occluder;
+		occluder.objectId = ResourceId::Generate();
+		occluder.worldBounds = {{-1.f, -1.f, 1.5f}, {1.f, 1.f, 2.5f}, false};
+		Expect(SceneGizmoOccluded({0.f, 0.f, 5.f}, {}, targetId, {occluder}),
+		       "Geometry between the camera and gizmo did not occlude it");
+		occluder.objectId = targetId;
+		Expect(!SceneGizmoOccluded({0.f, 0.f, 5.f}, {}, targetId, {occluder}),
+		       "A gizmo's own object incorrectly occluded it");
+
+		Scene scene;
+		const auto pickTarget = Take(scene.CreateGameObject("Pick target"));
+		const ResourceId pickTargetId = Take(scene.PersistentId(pickTarget));
+		EditorHierarchy hierarchy;
+		Rendering::RenderObject pickable;
+		pickable.objectId = pickTargetId;
+		pickable.worldBounds = visibleBounds;
+		Vector<ResourceId> overlapping;
+		Vec3 pickedPosition{};
+		auto picked = PickSceneObject(camera, 1.f, squareViewport, {100.f, 50.f}, {pickable}, scene, hierarchy,
+		                              &overlapping, &pickedPosition);
+		Expect(picked && picked.value == pickTargetId && overlapping.size() == 1 &&
+		           overlapping.front() == pickTargetId && std::abs(pickedPosition.z - 2.f) < 0.01f,
+		       "Scene object picking did not return the nearest object and world hit position");
+		Expect(!PickSceneObject(camera, 1.f, squareViewport, {20.f, 50.f}, {pickable}, scene, hierarchy),
+		       "Scene object picking accepted a letterbox pointer");
+		ViewportPoint objectOrigin;
+		Expect(ProjectObjectOrigin(camera, 1.f, squareViewport, scene, pickTarget, objectOrigin) &&
+		           std::abs(objectOrigin.x - 100.f) < 0.01f && std::abs(objectOrigin.y - 50.f) < 0.01f,
+		       "Scene object origin did not project to the viewport center");
+		auto contained = PickSceneObjectsInRectangle(camera, 1.f, squareViewport, {50.f, 0.f}, {150.f, 100.f},
+		                                             {pickable}, scene, hierarchy);
+		Expect(contained.size() == 1 && contained.front() == pickTargetId,
+		       "Containment selection did not pick the projected object");
+		auto crossing = PickSceneObjectsInRectangle(camera, 1.f, squareViewport, {150.f, 0.f}, {50.f, 100.f},
+		                                            {pickable}, scene, hierarchy);
+		Expect(crossing.size() == 1 && crossing.front() == pickTargetId,
+		       "Crossing selection did not pick the overlapping projected object");
 		std::cout << "Viewport layout tests passed\n";
 		return 0;
 	}

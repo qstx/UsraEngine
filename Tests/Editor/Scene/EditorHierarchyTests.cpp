@@ -1,6 +1,8 @@
 #include <MeshFixtures.hpp>
 #include <ResourceFixtures.hpp>
 #include <Scene/EditorHierarchy.hpp>
+#include <Scene/EditorHierarchyDragDrop.hpp>
+#include <Scene/EditorHierarchyViewState.hpp>
 #include <Workspace/EditorDragSession.hpp>
 #include <Inspector/ReferencePicker.hpp>
 #include <imgui_internal.h>
@@ -42,6 +44,15 @@ void Expect(bool condition, const char* message)
 	}
 }
 
+Editor::EditorSelectionEntry GameObjectSelection(ResourceId documentId, ResourceId objectId)
+{
+	Editor::EditorSelectionEntry entry;
+	entry.kind = Editor::EditorSelectionKind::GameObject;
+	entry.documentId = documentId;
+	entry.objectId = objectId;
+	return entry;
+}
+
 } // namespace
 
 int main()
@@ -78,6 +89,132 @@ int main()
 			Expect(!Editor::NormalizeHierarchyDragSources(session, document, false,
 			                                              [](ResourceId) { return ResourceId{}; }),
 			       "A hierarchy drag accepted a GameObject from another document");
+		}
+		{
+			const auto document = ResourceId::Generate();
+			const auto parentId = ResourceId::Generate();
+			const auto childId = ResourceId::Generate();
+			const auto draggedId = ResourceId::Generate();
+			const Editor::EditorSelectionEntry parentEntry = GameObjectSelection(document, parentId);
+			const Editor::EditorSelectionEntry childEntry = GameObjectSelection(document, childId);
+			Editor::EditorDragSession drag;
+			drag.sources.push_back({GameObjectSelection(document, draggedId), {}, {}});
+			const Vector<Editor::EditorSelectionEntry> visibleRows{parentEntry, childEntry};
+			const auto parentOf = [&](ResourceId id) { return id == childId ? parentId : ResourceId{}; };
+
+			const auto unchanged =
+			    Editor::ResolveHierarchyDropAtCursor(visibleRows, document, false, parentOf, drag, childId,
+			                                         Editor::HierarchyDropZone::Into, 30.0f, 0.0f, 10.0f);
+			Expect(unchanged.first == childId && unchanged.second == Editor::HierarchyDropZone::Into,
+			       "An Into drop was unexpectedly resolved by cursor indentation");
+			const auto childDepth =
+			    Editor::ResolveHierarchyDropAtCursor(visibleRows, document, false, parentOf, drag, childId,
+			                                         Editor::HierarchyDropZone::Below, 10.0f, 0.0f, 10.0f);
+			Expect(childDepth.first == childId && childDepth.second == Editor::HierarchyDropZone::Below,
+			       "A drop below a child did not retain the child target at child indentation");
+			const auto parentDepth =
+			    Editor::ResolveHierarchyDropAtCursor(visibleRows, document, false, parentOf, drag, childId,
+			                                         Editor::HierarchyDropZone::Below, 0.0f, 0.0f, 10.0f);
+			Expect(parentDepth.first == parentId && parentDepth.second == Editor::HierarchyDropZone::Below,
+			       "Reducing drop indentation did not resolve to the parent sibling level");
+		}
+		{
+			Scene grouping;
+			const auto document = ResourceId::Generate();
+			auto first = Take(grouping.CreateGameObject("First"));
+			auto second = Take(grouping.CreateGameObject("Second"));
+			LocalTransform firstLocal;
+			firstLocal.position = {2.0f, 3.0f, 4.0f};
+			firstLocal.rotation = Quat::FromAxisAngle({0.0f, 0.0f, 1.0f}, 0.35f);
+			done(grouping.SetLocalTransform(first, firstLocal));
+			LocalTransform secondLocal;
+			secondLocal.position = {-1.0f, 2.0f, 0.5f};
+			secondLocal.scale = {2.0f, 2.0f, 2.0f};
+			done(grouping.SetLocalTransform(second, secondLocal));
+			const Mat4 firstWorld = Take(grouping.WorldTransform(first));
+			const Mat4 secondWorld = Take(grouping.WorldTransform(second));
+			const auto firstId = Take(grouping.PersistentId(first));
+			const auto secondId = Take(grouping.PersistentId(second));
+			const Vector<Editor::EditorSelectionEntry> selection{GameObjectSelection(document, secondId),
+			                                                     GameObjectSelection(document, firstId)};
+			const auto groupId = Take(Editor::CreateEmptyParent(grouping, selection, document));
+			auto group = Take(grouping.GameObjectById(groupId));
+			Expect(grouping.RootGameObjects().size() == 1 && grouping.RootGameObjects().front() == group,
+			       "Create Empty Parent did not replace the selected roots with one parent");
+			const auto children = Take(grouping.ChildrenOf(group));
+			Expect(children.size() == 2 && children[0] == first && children[1] == second,
+			       "Create Empty Parent did not preserve scene sibling order");
+			const Mat4 firstAfter = Take(grouping.WorldTransform(first));
+			const Mat4 secondAfter = Take(grouping.WorldTransform(second));
+			for (Size index = 0; index < firstWorld.values.size(); ++index)
+			{
+				Expect(std::abs(firstWorld.values[index] - firstAfter.values[index]) < 0.002f &&
+				           std::abs(secondWorld.values[index] - secondAfter.values[index]) < 0.002f,
+				       "Create Empty Parent changed a child world transform");
+			}
+			LocalTransform groupLocal;
+			groupLocal.position = {3.0f, 4.0f, 5.0f};
+			done(grouping.SetLocalTransform(group, groupLocal));
+			done(Editor::SetSceneGameObjectWorldTransform(grouping, first, Mat4::Identity()));
+			const Mat4 resetWorld = Take(grouping.WorldTransform(first));
+			const Mat4 identity = Mat4::Identity();
+			for (Size index = 0; index < identity.values.size(); ++index)
+			{
+				Expect(std::abs(resetWorld.values[index] - identity.values[index]) < 0.002f,
+				       "Setting a child world transform did not compensate for its parent");
+			}
+			Expect(!Editor::SetSceneGameObjectWorldTransform(grouping, GameObject::Ptr{}, Mat4::Identity()),
+			       "Setting a world transform accepted a missing GameObject");
+		}
+		{
+			Scene viewScene;
+			const auto document = ResourceId::Generate();
+			auto root = Take(viewScene.CreateGameObject("Root"));
+			auto child = Take(viewScene.CreateGameObject("Child", root));
+			auto other = Take(viewScene.CreateGameObject("Other"));
+			const auto rootId = Take(viewScene.PersistentId(root));
+			const auto childId = Take(viewScene.PersistentId(child));
+			const auto otherId = Take(viewScene.PersistentId(other));
+			Editor::EditorHierarchyViewState viewState;
+			Expect(viewState.SceneObjectVisible(rootId) && viewState.SceneObjectPickable(rootId) &&
+			           viewState.SceneViewOverridesRevision() == 0,
+			       "A new hierarchy view state did not default to visible and pickable objects");
+			viewState.SetDefaultParent(document, rootId);
+			Expect(viewState.DefaultParent(viewScene, document) == rootId,
+			       "The hierarchy view state lost its document-scoped default parent");
+			Expect(!viewState.DefaultParent(viewScene, ResourceId::Generate()),
+			       "The hierarchy view state exposed a default parent to another document");
+			viewState.ClearDefaultParent();
+			Expect(!viewState.DefaultParent(viewScene, document),
+			       "The hierarchy view state retained a cleared default parent");
+
+			viewState.ToggleSceneObjectVisibility(viewScene, root, false);
+			Expect(!viewState.SceneObjectVisible(rootId) && !viewState.SceneObjectVisible(childId) &&
+			           viewState.SceneObjectVisible(otherId) && viewState.SceneViewOverridesRevision() == 1,
+			       "Recursive visibility toggling changed the wrong objects or revision");
+			const auto exclusions = viewState.SceneVisibilityExclusions(viewScene);
+			Expect(exclusions.size() == 2 && exclusions[0] == rootId && exclusions[1] == childId,
+			       "Scene visibility exclusions did not preserve hierarchy traversal order");
+			viewState.ToggleSceneObjectVisibility(viewScene, root, true);
+			Expect(viewState.SceneObjectVisible(rootId) && !viewState.SceneObjectVisible(childId) &&
+			           viewState.SceneVisibilityExclusions(viewScene) == Vector<ResourceId>{childId},
+			       "Toggling only the parent did not leave the child exclusion intact");
+			viewState.ToggleSceneObjectsPickability(viewScene, Vector<GameObject::Ptr>{root}, false);
+			Expect(!viewState.SceneObjectPickable(rootId) && !viewState.SceneObjectPickable(childId) &&
+			           viewState.SceneObjectPickable(otherId) && viewState.SceneViewOverridesRevision() == 3,
+			       "Recursive pickability toggling changed the wrong objects or revision");
+
+			const String serialized = viewState.SerializeSceneViewOverrides(viewScene);
+			Editor::EditorHierarchyViewState restored;
+			done(restored.RestoreSceneViewOverrides(viewScene, serialized));
+			Expect(restored.SceneObjectVisible(rootId) && !restored.SceneObjectVisible(childId) &&
+			           restored.SceneObjectVisible(otherId),
+			       "Restoring hierarchy view overrides changed visibility");
+			Expect(!restored.SceneObjectPickable(rootId) && !restored.SceneObjectPickable(childId) &&
+			           restored.SceneObjectPickable(otherId) && restored.SceneViewOverridesRevision() == 0,
+			       "Restoring hierarchy view overrides changed pickability or revision state");
+			Expect(!restored.RestoreSceneViewOverrides(viewScene, R"({"version":2,"visibility":[],"pickability":[]})"),
+			       "The hierarchy view state accepted an unsupported serialization version");
 		}
 		ComponentRegistry registry;
 		done(RegisterBuiltinComponents(registry));
@@ -451,23 +588,23 @@ int main()
 		drawInputFrame(rowCenter, true);
 		if (sharedSelection.objectId != secondId)
 		{
-			throw std::runtime_error("Hierarchy published selection " + ToStdString(sharedSelection.objectId.ToString()) +
-			                         " on mouse-down; expected " + ToStdString(secondId.ToString()));
+			throw std::runtime_error("Hierarchy published selection " +
+			                         ToStdString(sharedSelection.objectId.ToString()) + " on mouse-down; expected " +
+			                         ToStdString(secondId.ToString()));
 		}
 		drawInputFrame({rowCenter.x + 25, rowCenter.y}, std::nullopt);
 		if (!draggedGameObject || draggedGameObject->sources.size() != 1 ||
 		    draggedGameObject->sources.front().identity.documentId != selectionDocument ||
 		    draggedGameObject->sources.front().identity.objectId != firstId)
 		{
-			throw std::runtime_error("Dragging a Hierarchy row did not publish its document-scoped GameObject reference " +
-			                         std::string("(hoveredId=") + std::to_string(ImGui::GetCurrentContext()->HoveredId) +
-				                         ", expectedRowId=" + std::to_string(firstRowId) +
-					                         ", activeId=" + std::to_string(ImGui::GetCurrentContext()->ActiveId) +
-			                         ", dragActive=" + std::to_string(ImGui::GetCurrentContext()->DragDropActive) +
-			                         ", mouseDown=" +
-				                         std::to_string(ImGui::GetIO().MouseDown[ImGuiMouseButton_Left]) +
-				                         ", dragDistance=" +
-				                         std::to_string(ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Left]) + ")");
+			throw std::runtime_error(
+			    "Dragging a Hierarchy row did not publish its document-scoped GameObject reference " +
+			    std::string("(hoveredId=") + std::to_string(ImGui::GetCurrentContext()->HoveredId) +
+			    ", expectedRowId=" + std::to_string(firstRowId) +
+			    ", activeId=" + std::to_string(ImGui::GetCurrentContext()->ActiveId) +
+			    ", dragActive=" + std::to_string(ImGui::GetCurrentContext()->DragDropActive) +
+			    ", mouseDown=" + std::to_string(ImGui::GetIO().MouseDown[ImGuiMouseButton_Left]) + ", dragDistance=" +
+			    std::to_string(ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Left]) + ")");
 		}
 		drawInputFrame({rowCenter.x + 25, rowCenter.y}, false);
 		Expect(sharedSelection.objectId == secondId, "Dragging a hierarchy row changed the shared selection");
@@ -476,8 +613,7 @@ int main()
 		drawInputFrame(rowCenter, false);
 		Expect(sharedSelection.objectId == firstId, "A completed hierarchy click did not publish its selection");
 		ImGui::SetWindowFocus("Hierarchy");
-		ImGui::SetNavID(firstRowId, ImGuiNavLayer_Main, 0,
-		                hierarchyWindow->NavRectRel[ImGuiNavLayer_Main]);
+		ImGui::SetNavID(firstRowId, ImGuiNavLayer_Main, 0, hierarchyWindow->NavRectRel[ImGuiNavLayer_Main]);
 		const ImGuiKey renameShortcut =
 #ifdef __APPLE__
 		    ImGuiKey_Enter;
@@ -489,8 +625,7 @@ int main()
 		ImGui::GetIO().AddKeyEvent(renameShortcut, false);
 		drawInputFrame(rowCenter, std::nullopt);
 		drawInputFrame(rowCenter, std::nullopt);
-		Expect(ImGui::GetCurrentContext()->ActiveId != 0 &&
-		           ImGui::GetCurrentContext()->NavId != firstRowId,
+		Expect(ImGui::GetCurrentContext()->ActiveId != 0 && ImGui::GetCurrentContext()->NavId != firstRowId,
 		       "The platform rename shortcut did not focus the selected Hierarchy row editor");
 		ImGui::GetIO().AddInputCharactersUTF8("Shortcut Renamed");
 		drawInputFrame(rowCenter, std::nullopt);

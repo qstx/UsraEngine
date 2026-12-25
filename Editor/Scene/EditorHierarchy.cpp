@@ -80,8 +80,8 @@ Vector<EditorSelectionEntry> OutermostPrefabRoots(const Scene& scene, const Vect
 		if (rootId)
 		{
 			EditorSelectionEntry rootEntry = GameObjectSelection(documentId, rootId.value);
-			if (std::none_of(roots.begin(), roots.end(), [&](const auto& existing)
-			                 { return existing.SameIdentity(rootEntry); }))
+			if (std::none_of(roots.begin(), roots.end(),
+			                 [&](const auto& existing) { return existing.SameIdentity(rootEntry); }))
 			{
 				roots.push_back(std::move(rootEntry));
 			}
@@ -96,11 +96,13 @@ Vector<GameObject::Ptr> OrderedGameObjects(const Vector<GameObject::Ptr>& object
 	{
 		return objects;
 	}
+
 	struct NamedObject
 	{
 		String sortName;
 		GameObject::Ptr object;
 	};
+
 	Vector<NamedObject> named;
 	named.reserve(objects.size());
 	for (const GameObject::Ptr& object : objects)
@@ -108,52 +110,83 @@ Vector<GameObject::Ptr> OrderedGameObjects(const Vector<GameObject::Ptr>& object
 		const auto name = object ? object->Name() : Result<String>::Failure("Missing GameObject");
 		named.push_back({name ? name.value : String{}, object});
 	}
-	std::stable_sort(named.begin(), named.end(), [](const NamedObject& left, const NamedObject& right)
-	                  {
-		                  Size leftIndex = 0;
-		                  Size rightIndex = 0;
-		                  while (leftIndex < left.sortName.size() && rightIndex < right.sortName.size())
-		                  {
-			                  const unsigned char leftCharacter =
-			                      static_cast<unsigned char>(left.sortName[leftIndex]);
-			                  const unsigned char rightCharacter =
-			                      static_cast<unsigned char>(right.sortName[rightIndex]);
-			                  if (std::isdigit(leftCharacter) && std::isdigit(rightCharacter))
-			                  {
-				                  Size leftDigits = leftIndex;
-				                  Size rightDigits = rightIndex;
-				                  while (leftDigits < left.sortName.size() && left.sortName[leftDigits] == '0') ++leftDigits;
-				                  while (rightDigits < right.sortName.size() && right.sortName[rightDigits] == '0') ++rightDigits;
-				                  Size leftEnd = leftDigits;
-				                  Size rightEnd = rightDigits;
-				                  while (leftEnd < left.sortName.size() && std::isdigit(static_cast<unsigned char>(left.sortName[leftEnd]))) ++leftEnd;
-				                  while (rightEnd < right.sortName.size() && std::isdigit(static_cast<unsigned char>(right.sortName[rightEnd]))) ++rightEnd;
-				                  const Size leftLength = leftEnd - leftDigits;
-				                  const Size rightLength = rightEnd - rightDigits;
-				                  if (leftLength != rightLength) return leftLength < rightLength;
-				                  const int comparison = left.sortName.compare(leftDigits, leftLength,
-				                                                       right.sortName, rightDigits, rightLength);
-				                  if (comparison != 0) return comparison < 0;
-				                  Size leftFullEnd = leftEnd;
-				                  Size rightFullEnd = rightEnd;
-				                  while (leftFullEnd < left.sortName.size() && std::isdigit(static_cast<unsigned char>(left.sortName[leftFullEnd]))) ++leftFullEnd;
-				                  while (rightFullEnd < right.sortName.size() && std::isdigit(static_cast<unsigned char>(right.sortName[rightFullEnd]))) ++rightFullEnd;
-				                  if (leftFullEnd - leftIndex != rightFullEnd - rightIndex)
-					                  {
-					                  return leftFullEnd - leftIndex < rightFullEnd - rightIndex;
-				                  }
-				                  leftIndex = leftFullEnd;
-				                  rightIndex = rightFullEnd;
-			                  continue;
-			                  }
-			                  const int leftLower = std::tolower(leftCharacter);
-			                  const int rightLower = std::tolower(rightCharacter);
-			                  if (leftLower != rightLower) return leftLower < rightLower;
-			                  ++leftIndex;
-			                  ++rightIndex;
-	                  }
-	                  return left.sortName.size() < right.sortName.size();
-	                  });
+	std::stable_sort(named.begin(), named.end(),
+	                 [](const NamedObject& left, const NamedObject& right)
+	                 {
+		                 Size leftIndex = 0;
+		                 Size rightIndex = 0;
+		                 while (leftIndex < left.sortName.size() && rightIndex < right.sortName.size())
+		                 {
+			                 const unsigned char leftCharacter = static_cast<unsigned char>(left.sortName[leftIndex]);
+			                 const unsigned char rightCharacter =
+			                     static_cast<unsigned char>(right.sortName[rightIndex]);
+			                 if (std::isdigit(leftCharacter) && std::isdigit(rightCharacter))
+			                 {
+				                 Size leftDigits = leftIndex;
+				                 Size rightDigits = rightIndex;
+				                 while (leftDigits < left.sortName.size() && left.sortName[leftDigits] == '0')
+				                 {
+					                 ++leftDigits;
+				                 }
+				                 while (rightDigits < right.sortName.size() && right.sortName[rightDigits] == '0')
+				                 {
+					                 ++rightDigits;
+				                 }
+				                 Size leftEnd = leftDigits;
+				                 Size rightEnd = rightDigits;
+				                 while (leftEnd < left.sortName.size() &&
+				                        std::isdigit(static_cast<unsigned char>(left.sortName[leftEnd])))
+				                 {
+					                 ++leftEnd;
+				                 }
+				                 while (rightEnd < right.sortName.size() &&
+				                        std::isdigit(static_cast<unsigned char>(right.sortName[rightEnd])))
+				                 {
+					                 ++rightEnd;
+				                 }
+				                 const Size leftLength = leftEnd - leftDigits;
+				                 const Size rightLength = rightEnd - rightDigits;
+				                 if (leftLength != rightLength)
+				                 {
+					                 return leftLength < rightLength;
+				                 }
+				                 const int comparison = left.sortName.compare(leftDigits, leftLength, right.sortName,
+				                                                              rightDigits, rightLength);
+				                 if (comparison != 0)
+				                 {
+					                 return comparison < 0;
+				                 }
+				                 Size leftFullEnd = leftEnd;
+				                 Size rightFullEnd = rightEnd;
+				                 while (leftFullEnd < left.sortName.size() &&
+				                        std::isdigit(static_cast<unsigned char>(left.sortName[leftFullEnd])))
+				                 {
+					                 ++leftFullEnd;
+				                 }
+				                 while (rightFullEnd < right.sortName.size() &&
+				                        std::isdigit(static_cast<unsigned char>(right.sortName[rightFullEnd])))
+				                 {
+					                 ++rightFullEnd;
+				                 }
+				                 if (leftFullEnd - leftIndex != rightFullEnd - rightIndex)
+				                 {
+					                 return leftFullEnd - leftIndex < rightFullEnd - rightIndex;
+				                 }
+				                 leftIndex = leftFullEnd;
+				                 rightIndex = rightFullEnd;
+				                 continue;
+			                 }
+			                 const int leftLower = std::tolower(leftCharacter);
+			                 const int rightLower = std::tolower(rightCharacter);
+			                 if (leftLower != rightLower)
+			                 {
+				                 return leftLower < rightLower;
+			                 }
+			                 ++leftIndex;
+			                 ++rightIndex;
+		                 }
+		                 return left.sortName.size() < right.sortName.size();
+	                 });
 	Vector<GameObject::Ptr> result;
 	result.reserve(named.size());
 	for (NamedObject& item : named)
@@ -246,11 +279,9 @@ bool MatchesHierarchySearch(const GameObject::Ptr& object, const ImGuiTextFilter
 	const auto name = object->Name();
 	const bool nameMatches = !typeOnly && name && filter.PassFilter(name.value.c_str());
 	const auto components = object->Components();
-	const bool typeMatches = std::any_of(components.begin(), components.end(),
-	                                    [&](const Component* component)
-	                                    {
-		                                    return component && filter.PassFilter(component->SerializationType().c_str());
-	                                    });
+	const bool typeMatches =
+	    std::any_of(components.begin(), components.end(), [&](const Component* component)
+	                { return component && filter.PassFilter(component->SerializationType().c_str()); });
 	return nameMatches || typeMatches;
 }
 
@@ -329,8 +360,7 @@ Result<EditorDragPayload> BeginHierarchyDragSession(const EditorSelectionContext
 			sources.push_back(entry);
 		}
 	}
-	if (std::none_of(sources.begin(), sources.end(),
-	                 [&](const auto& source) { return source.SameIdentity(clicked); }))
+	if (std::none_of(sources.begin(), sources.end(), [&](const auto& source) { return source.SameIdentity(clicked); }))
 	{
 		sources.push_back(clicked);
 	}
@@ -403,9 +433,8 @@ bool NavigateHierarchySelectionToEdge(const Vector<EditorSelectionEntry>& visibl
 	                            keyboardFocusTarget);
 }
 
-bool EnsureHierarchySelectionVisible(const Vector<EditorSelectionEntry>& visibleRows,
-                                     EditorSelectionContext* selection, ResourceId documentId, ResourceId& selected,
-                                     ResourceId& keyboardFocusTarget)
+bool EnsureHierarchySelectionVisible(const Vector<EditorSelectionEntry>& visibleRows, EditorSelectionContext* selection,
+                                     ResourceId documentId, ResourceId& selected, ResourceId& keyboardFocusTarget)
 {
 	if (visibleRows.empty())
 	{
@@ -416,8 +445,7 @@ bool EnsureHierarchySelectionVisible(const Vector<EditorSelectionEntry>& visible
 	    primary && primary->kind == EditorSelectionKind::GameObject && primary->documentId == documentId
 	        ? primary->objectId
 	        : selected;
-	const auto active = std::find_if(visibleRows.begin(), visibleRows.end(),
-	                                 [&](const EditorSelectionEntry& entry)
+	const auto active = std::find_if(visibleRows.begin(), visibleRows.end(), [&](const EditorSelectionEntry& entry)
 	                                 { return entry.objectId == activeId && entry.documentId == documentId; });
 	if (active != visibleRows.end())
 	{
@@ -459,8 +487,7 @@ void SetHierarchyDescendantsOpen(const GameObject::Ptr& parent, const char* node
 	}
 }
 
-bool DrawHierarchySearchField(std::array<char, 257>& searchText, Float32 trailingWidth = 0.f,
-                              bool requestFocus = false)
+bool DrawHierarchySearchField(std::array<char, 257>& searchText, Float32 trailingWidth = 0.f, bool requestFocus = false)
 {
 	Icons::Inline(Icons::Icon::Search);
 	if (requestFocus)
@@ -485,8 +512,8 @@ void AutoScrollHierarchyWhileDragging(Float32 contentTop)
 		return;
 	}
 	const ImGuiIO& input = ImGui::GetIO();
-	const Float32 contentBottom = ImGui::GetWindowPos().y + ImGui::GetWindowHeight() -
-	                              ImGui::GetStyle().WindowPadding.y;
+	const Float32 contentBottom =
+	    ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - ImGui::GetStyle().WindowPadding.y;
 	constexpr Float32 edgeSize = 48.f;
 	constexpr Float32 maximumSpeed = 720.f;
 	const Float32 timeStep = std::clamp(input.DeltaTime, 0.f, 0.05f);
@@ -619,9 +646,9 @@ void EditorHierarchy::RecordDragAutoExpandedNode(const String& key, const char* 
 	{
 		return;
 	}
-	const auto found = std::find_if(dragExpandedNodes.begin(), dragExpandedNodes.end(),
-	                                [&](const DragExpandedNode& node)
-	                                { return node.key == key && node.nodeId == nodeId; });
+	const auto found =
+	    std::find_if(dragExpandedNodes.begin(), dragExpandedNodes.end(),
+	                 [&](const DragExpandedNode& node) { return node.key == key && node.nodeId == nodeId; });
 	if (found == dragExpandedNodes.end())
 	{
 		dragExpandedNodes.push_back({key, nodeId});
@@ -634,80 +661,6 @@ void EditorHierarchy::MarkDragDropSucceeded()
 	{
 		hierarchyDragDropSucceeded = true;
 	}
-}
-
-HierarchyDropZone ClassifyHierarchyDropZone(float rowY, float rowTop, float rowBottom)
-{
-	if (rowBottom <= rowTop)
-	{
-		return HierarchyDropZone::Into;
-	}
-	constexpr float halfDropBetweenHeight = 4.f;
-	if (rowY >= rowBottom - halfDropBetweenHeight)
-	{
-		return HierarchyDropZone::Below;
-	}
-	if (rowY <= rowTop + halfDropBetweenHeight)
-	{
-		return HierarchyDropZone::Above;
-	}
-	return HierarchyDropZone::Into;
-}
-
-Result<Vector<EditorSelectionEntry>>
-NormalizeHierarchyDragSources(const EditorDragSession& session, ResourceId documentId, bool playSession,
-                              const std::function<ResourceId(ResourceId)>& parentOf)
-{
-	if (!documentId || session.sources.empty() || !parentOf)
-	{
-		return Result<Vector<EditorSelectionEntry>>::Failure("Hierarchy drag source is empty or has no document");
-	}
-	Vector<EditorSelectionEntry> sources;
-	for (const auto& source : session.sources)
-	{
-		const auto& entry = source.identity;
-		if (source.componentId || entry.kind != EditorSelectionKind::GameObject || entry.IsMissing() ||
-		    entry.documentId != documentId || entry.playSession != playSession || !entry.objectId)
-		{
-			return Result<Vector<EditorSelectionEntry>>::Failure(
-			    "Hierarchy drag sources must be GameObjects from this document");
-		}
-		if (std::none_of(sources.begin(), sources.end(), [&](const auto& item) { return item.SameIdentity(entry); }))
-		{
-			sources.push_back(entry);
-		}
-	}
-	Vector<EditorSelectionEntry> normalized;
-	for (const auto& candidate : sources)
-	{
-		bool hasSelectedAncestor = false;
-		ResourceId ancestor = parentOf(candidate.objectId);
-		Size depth = 0;
-		while (ancestor && depth++ <= sources.size() + 1024)
-		{
-			if (std::any_of(sources.begin(), sources.end(),
-			                [&](const auto& source) { return source.objectId == ancestor; }))
-			{
-				hasSelectedAncestor = true;
-				break;
-			}
-			const ResourceId parent = parentOf(ancestor);
-			if (parent == ancestor)
-			{
-				return Result<Vector<EditorSelectionEntry>>::Failure("Hierarchy parent chain contains a cycle");
-			}
-			ancestor = parent;
-		}
-		if (depth > sources.size() + 1024)
-		{
-			return Result<Vector<EditorSelectionEntry>>::Failure("Hierarchy parent chain is invalid");
-		}
-		if (!hasSelectedAncestor)
-		{
-			normalized.push_back(candidate);
-		}
-	}
-	return Result<Vector<EditorSelectionEntry>>::Success(std::move(normalized));
 }
 
 namespace
@@ -723,211 +676,6 @@ bool IsHierarchyAssetDropSession(const EditorDragSession& session)
 		                          entry.assetRole == EditorAssetSelectionRole::Source && !entry.assetLocalFileId &&
 		                          entry.assetGuid && !entry.IsMissing();
 	                   });
-}
-
-std::pair<ResourceId, HierarchyDropZone>
-ResolveHierarchyDropAtCursor(const Vector<EditorSelectionEntry>& visibleRows, ResourceId documentId, bool playSession,
-                             const std::function<ResourceId(ResourceId)>& parentOf, const EditorDragSession& session,
-                             ResourceId targetId, HierarchyDropZone zone, float cursorX, float contentStartX,
-                             float indentWidth)
-{
-	if (zone == HierarchyDropZone::Into || !targetId || visibleRows.empty() || indentWidth <= 0.0f)
-	{
-		return {targetId, zone};
-	}
-	const auto target = std::find_if(visibleRows.begin(), visibleRows.end(),
-	                                 [&](const EditorSelectionEntry& entry) { return entry.objectId == targetId; });
-	if (target == visibleRows.end())
-	{
-		return {targetId, zone};
-	}
-	Vector<ResourceId> draggedIds;
-	if (auto normalized = NormalizeHierarchyDragSources(session, documentId, playSession, parentOf))
-	{
-		for (const auto& entry : normalized.value)
-		{
-			draggedIds.push_back(entry.objectId);
-		}
-	}
-	const Size targetIndex = static_cast<Size>(std::distance(visibleRows.begin(), target));
-	Size previousIndex = zone == HierarchyDropZone::Above ? targetIndex : targetIndex + 1;
-	Size nextIndex = zone == HierarchyDropZone::Above ? targetIndex : targetIndex + 1;
-	std::optional<Size> previous;
-	std::optional<Size> next;
-	while (previousIndex > 0)
-	{
-		--previousIndex;
-		if (std::find(draggedIds.begin(), draggedIds.end(), visibleRows[previousIndex].objectId) == draggedIds.end())
-		{
-			previous = previousIndex;
-			break;
-		}
-	}
-	while (nextIndex < visibleRows.size())
-	{
-		if (std::find(draggedIds.begin(), draggedIds.end(), visibleRows[nextIndex].objectId) == draggedIds.end())
-		{
-			next = nextIndex;
-			break;
-		}
-		++nextIndex;
-	}
-	if (!previous)
-	{
-		return {targetId, zone};
-	}
-	auto depthOf = [&](ResourceId objectId)
-	{
-		Size depth = 0;
-		ResourceId ancestor = parentOf(objectId);
-		while (ancestor && depth <= visibleRows.size())
-		{
-			++depth;
-			const ResourceId parent = parentOf(ancestor);
-			if (parent == ancestor)
-			{
-				break;
-			}
-			ancestor = parent;
-		}
-		return depth;
-	};
-	const ResourceId previousId = visibleRows[*previous].objectId;
-	const Size previousDepth = depthOf(previousId);
-	const Size nextDepth = next ? depthOf(visibleRows[*next].objectId) : 0;
-	const bool previousExpanded =
-	    std::any_of(visibleRows.begin(), visibleRows.end(),
-	                [&](const EditorSelectionEntry& entry) { return parentOf(entry.objectId) == previousId; });
-	const bool betweenParentAndFirstChild =
-	    previousExpanded && next && parentOf(visibleRows[*next].objectId) == previousId;
-	const Size minimumDepth = next ? nextDepth : 0;
-	const Size maximumDepth = previousDepth + (betweenParentAndFirstChild ? 1 : 0);
-	ResourceId resolvedTarget = previousId;
-	HierarchyDropZone resolvedZone = HierarchyDropZone::Below;
-	const float requestedDepth = std::floor((cursorX - contentStartX) / indentWidth);
-	if (maximumDepth <= minimumDepth || requestedDepth >= static_cast<float>(maximumDepth))
-	{
-		if (betweenParentAndFirstChild)
-		{
-			resolvedTarget = visibleRows[*next].objectId;
-			resolvedZone = HierarchyDropZone::Above;
-		}
-		return {resolvedTarget, resolvedZone};
-	}
-	ResourceId ancestor = previousId;
-	Size ancestorDepth = previousDepth;
-	while (ancestorDepth > minimumDepth && static_cast<float>(ancestorDepth) != requestedDepth)
-	{
-		ancestor = parentOf(ancestor);
-		if (!ancestor)
-		{
-			break;
-		}
-		--ancestorDepth;
-	}
-	return {ancestor ? ancestor : previousId, resolvedZone};
-}
-
-float VectorLength3(float x, float y, float z)
-{
-	return std::sqrt(x * x + y * y + z * z);
-}
-
-Quat HierarchyRotationFromMatrix(const Mat4& matrix)
-{
-	const float trace = matrix.At(0, 0) + matrix.At(1, 1) + matrix.At(2, 2);
-	if (trace > 0.0f)
-	{
-		const float s = std::sqrt(trace + 1.0f) * 2.0f;
-		return {(matrix.At(2, 1) - matrix.At(1, 2)) / s, (matrix.At(0, 2) - matrix.At(2, 0)) / s,
-		        (matrix.At(1, 0) - matrix.At(0, 1)) / s, s / 4.0f};
-	}
-	if (matrix.At(0, 0) > matrix.At(1, 1) && matrix.At(0, 0) > matrix.At(2, 2))
-	{
-		const float s = std::sqrt(1.0f + matrix.At(0, 0) - matrix.At(1, 1) - matrix.At(2, 2)) * 2.0f;
-		return {s / 4.0f, (matrix.At(0, 1) + matrix.At(1, 0)) / s, (matrix.At(0, 2) + matrix.At(2, 0)) / s,
-		        (matrix.At(2, 1) - matrix.At(1, 2)) / s};
-	}
-	if (matrix.At(1, 1) > matrix.At(2, 2))
-	{
-		const float s = std::sqrt(1.0f + matrix.At(1, 1) - matrix.At(0, 0) - matrix.At(2, 2)) * 2.0f;
-		return {(matrix.At(0, 1) + matrix.At(1, 0)) / s, s / 4.0f, (matrix.At(1, 2) + matrix.At(2, 1)) / s,
-		        (matrix.At(0, 2) - matrix.At(2, 0)) / s};
-	}
-	const float s = std::sqrt(1.0f + matrix.At(2, 2) - matrix.At(0, 0) - matrix.At(1, 1)) * 2.0f;
-	return {(matrix.At(0, 2) + matrix.At(2, 0)) / s, (matrix.At(1, 2) + matrix.At(2, 1)) / s, s / 4.0f,
-	        (matrix.At(1, 0) - matrix.At(0, 1)) / s};
-}
-
-Result<LocalTransform> DecomposeHierarchyLocal(const Mat4& matrix)
-{
-	for (const float value : matrix.values)
-	{
-		if (!std::isfinite(value))
-		{
-			return Result<LocalTransform>::Failure("The destination transform is singular or non-finite");
-		}
-	}
-	if (std::abs(matrix.At(3, 0)) > 0.0001f || std::abs(matrix.At(3, 1)) > 0.0001f ||
-	    std::abs(matrix.At(3, 2)) > 0.0001f || std::abs(matrix.At(3, 3) - 1.0f) > 0.0001f)
-	{
-		return Result<LocalTransform>::Failure("The destination transform is not affine");
-	}
-	LocalTransform local;
-	local.position = {matrix.At(0, 3), matrix.At(1, 3), matrix.At(2, 3)};
-	const float scales[3] = {VectorLength3(matrix.At(0, 0), matrix.At(1, 0), matrix.At(2, 0)),
-	                         VectorLength3(matrix.At(0, 1), matrix.At(1, 1), matrix.At(2, 1)),
-	                         VectorLength3(matrix.At(0, 2), matrix.At(1, 2), matrix.At(2, 2))};
-	for (const float scale : scales)
-	{
-		if (!std::isfinite(scale) || scale <= 0.00001f)
-		{
-			return Result<LocalTransform>::Failure("The destination transform has a singular scale");
-		}
-	}
-	local.scale = {scales[0], scales[1], scales[2]};
-	Mat4 rotation = Mat4::Identity();
-	for (int column = 0; column < 3; ++column)
-	{
-		for (int row = 0; row < 3; ++row)
-		{
-			rotation.At(row, column) = matrix.At(row, column) / scales[column];
-		}
-	}
-	for (int a = 0; a < 3; ++a)
-	{
-		for (int b = a + 1; b < 3; ++b)
-		{
-			float dot = 0.0f;
-			for (int row = 0; row < 3; ++row)
-			{
-				dot += rotation.At(row, a) * rotation.At(row, b);
-			}
-			if (std::abs(dot) > 0.001f)
-			{
-				return Result<LocalTransform>::Failure("The destination transform would introduce shear");
-			}
-		}
-	}
-	const float determinant =
-	    rotation.At(0, 0) * (rotation.At(1, 1) * rotation.At(2, 2) - rotation.At(1, 2) * rotation.At(2, 1)) -
-	    rotation.At(0, 1) * (rotation.At(1, 0) * rotation.At(2, 2) - rotation.At(1, 2) * rotation.At(2, 0)) +
-	    rotation.At(0, 2) * (rotation.At(1, 0) * rotation.At(2, 1) - rotation.At(1, 1) * rotation.At(2, 0));
-	if (determinant < 0.999f || determinant > 1.001f)
-	{
-		return Result<LocalTransform>::Failure("The destination transform contains a reflection");
-	}
-	local.rotation = HierarchyRotationFromMatrix(rotation);
-	const Mat4 rebuilt = local.Matrix();
-	for (Size index = 0; index < matrix.values.size(); ++index)
-	{
-		if (std::abs(rebuilt.values[index] - matrix.values[index]) >
-		    0.001f * std::max(1.0f, std::abs(matrix.values[index])))
-		{
-			return Result<LocalTransform>::Failure("The destination transform cannot be represented as local TRS");
-		}
-	}
-	return Result<LocalTransform>::Success(local);
 }
 
 std::optional<HierarchyDropZone>
@@ -958,9 +706,7 @@ DrawHierarchyRowDropFeedback(const ImRect& rect, ResourceId documentId, bool pla
 			{
 				const Float32 mouseY = ImGui::GetIO().MousePos.y;
 				const auto quantizeDistance = [](Float32 distance)
-				{
-					return static_cast<UInt32>(std::clamp(std::ceil(std::max(0.f, distance) * 16.f), 0.f, 4095.f));
-				};
+				{ return static_cast<UInt32>(std::clamp(std::ceil(std::max(0.f, distance) * 16.f), 0.f, 4095.f)); };
 				const UInt32 distanceToTop = quantizeDistance(mouseY - rect.Min.y);
 				const UInt32 distanceToBottom = quantizeDistance(rect.Max.y - mouseY);
 				const UInt32 state = (1u << 24) | (distanceToTop << 12) | distanceToBottom;
@@ -1034,404 +780,6 @@ void DrawHierarchyRootDropFeedback(ResourceId documentId, bool playSession,
 	ImGui::EndDragDropTarget();
 }
 } // namespace
-
-Result<void> SetSceneGameObjectWorldTransform(Scene& scene, const GameObject::Ptr& object,
-                                               const Mat4& worldTransform)
-{
-	if (!object || !scene.Contains(object))
-	{
-		return Result<void>::Failure("Cannot set the world transform of a missing GameObject");
-	}
-	auto parent = scene.ParentOf(object);
-	if (!parent)
-	{
-		return Result<void>::Failure(parent.error);
-	}
-	Mat4 localMatrix = worldTransform;
-	if (parent.value)
-	{
-		auto parentWorld = scene.WorldTransform(parent.value);
-		if (!parentWorld)
-		{
-			return Result<void>::Failure(parentWorld.error);
-		}
-		try
-		{
-			localMatrix = parentWorld.value.InverseAffine() * worldTransform;
-		}
-		catch (const std::exception& error)
-		{
-			return Result<void>::Failure(String("Cannot preserve GameObject world transform: ") + ToUrsaString(error.what()));
-		}
-	}
-	auto local = DecomposeHierarchyLocal(localMatrix);
-	return local ? scene.SetLocalTransform(object, local.value) : Result<void>::Failure(local.error);
-}
-
-Result<void> ApplyHierarchyDrop(Scene& scene, const EditorDragSession& session, ResourceId targetId,
-                                HierarchyDropZone zone, ResourceId documentId)
-{
-	auto parentIdOf = [&](ResourceId objectId)
-	{
-		auto object = scene.GameObjectById(objectId);
-		if (!object)
-		{
-			return ResourceId{};
-		}
-		auto parent = object.value->Parent();
-		if (!parent)
-		{
-			return ResourceId{};
-		}
-		auto id = scene.PersistentId(parent);
-		return id ? id.value : ResourceId{};
-	};
-	auto normalized = NormalizeHierarchyDragSources(session, documentId, false, parentIdOf);
-	if (!normalized)
-	{
-		return Result<void>::Failure(normalized.error);
-	}
-	Vector<GameObject::Ptr> sources;
-	for (const auto& entry : normalized.value)
-	{
-		auto source = scene.GameObjectById(entry.objectId);
-		if (!source)
-		{
-			return Result<void>::Failure("A hierarchy drag source no longer exists");
-		}
-		sources.push_back(source.value);
-	}
-	GameObject::Ptr target;
-	if (targetId)
-	{
-		auto found = scene.GameObjectById(targetId);
-		if (!found)
-		{
-			return Result<void>::Failure("The hierarchy drop target no longer exists");
-		}
-		target = found.value;
-	}
-	GameObject::Ptr destinationParent;
-	Ursa::Size insertionIndex = 0;
-	Vector<GameObject::Ptr> destinationSiblings;
-	if (zone == HierarchyDropZone::Into)
-	{
-		destinationParent = target;
-		destinationSiblings = target ? scene.ChildrenOf(target).value : scene.RootGameObjects();
-		insertionIndex = destinationSiblings.size();
-	}
-	else
-	{
-		if (!target)
-		{
-			return Result<void>::Failure("An above/below drop needs a hierarchy row target");
-		}
-		auto parent = scene.ParentOf(target);
-		if (!parent)
-		{
-			return Result<void>::Failure(parent.error);
-		}
-		destinationParent = parent.value;
-		destinationSiblings = destinationParent ? scene.ChildrenOf(destinationParent).value : scene.RootGameObjects();
-		const auto targetPosition = std::find(destinationSiblings.begin(), destinationSiblings.end(), target);
-		if (targetPosition == destinationSiblings.end())
-		{
-			return Result<void>::Failure("The hierarchy target is missing from its sibling list");
-		}
-		insertionIndex = static_cast<Ursa::Size>(std::distance(destinationSiblings.begin(), targetPosition));
-		if (zone == HierarchyDropZone::Below)
-		{
-			++insertionIndex;
-		}
-	}
-	for (auto ancestor = destinationParent; ancestor; ancestor = ancestor->Parent())
-	{
-		if (std::find(sources.begin(), sources.end(), ancestor) != sources.end())
-		{
-			return Result<void>::Failure("Cannot move a GameObject into itself or one of its descendants");
-		}
-	}
-
-	struct OriginalState
-	{
-		GameObject::Ptr object;
-		GameObject::Ptr parent;
-		LocalTransform local;
-		Mat4 world;
-		Ursa::Size index = 0;
-	};
-
-	Vector<OriginalState> original;
-	Vector<GameObject::Ptr> originalParents;
-	for (const auto& source : sources)
-	{
-		auto parent = scene.ParentOf(source);
-		auto local = scene.GetLocalTransform(source);
-		auto world = scene.WorldTransform(source);
-		if (!parent || !local || !world)
-		{
-			return Result<void>::Failure(!parent ? parent.error : !local ? local.error : world.error);
-		}
-		Vector<GameObject::Ptr> siblings =
-		    parent.value ? scene.ChildrenOf(parent.value).value : scene.RootGameObjects();
-		const auto position = std::find(siblings.begin(), siblings.end(), source);
-		if (position == siblings.end())
-		{
-			return Result<void>::Failure("A hierarchy drag source is missing from its sibling list");
-		}
-		original.push_back({source, parent.value, local.value, world.value,
-		                    static_cast<Ursa::Size>(std::distance(siblings.begin(), position))});
-		if (std::find(originalParents.begin(), originalParents.end(), parent.value) == originalParents.end())
-		{
-			originalParents.push_back(parent.value);
-		}
-	}
-	if (std::find(originalParents.begin(), originalParents.end(), destinationParent) == originalParents.end())
-	{
-		originalParents.push_back(destinationParent);
-	}
-
-	struct SiblingSnapshot
-	{
-		GameObject::Ptr parent;
-		Vector<GameObject::Ptr> siblings;
-	};
-
-	Vector<SiblingSnapshot> siblingSnapshots;
-	for (const auto& parent : originalParents)
-	{
-		siblingSnapshots.push_back({parent, parent ? scene.ChildrenOf(parent).value : scene.RootGameObjects()});
-	}
-	Ursa::Size removedBeforeInsertion = 0;
-	for (Ursa::Size index = 0; index < destinationSiblings.size() && index < insertionIndex; ++index)
-	{
-		if (std::find(sources.begin(), sources.end(), destinationSiblings[index]) != sources.end())
-		{
-			++removedBeforeInsertion;
-		}
-	}
-	Vector<GameObject::Ptr> desiredSiblings;
-	for (const auto& sibling : destinationSiblings)
-	{
-		if (std::find(sources.begin(), sources.end(), sibling) == sources.end())
-		{
-			desiredSiblings.push_back(sibling);
-		}
-	}
-	insertionIndex -= std::min(insertionIndex, removedBeforeInsertion);
-	insertionIndex = std::min(insertionIndex, desiredSiblings.size());
-	desiredSiblings.insert(desiredSiblings.begin() + static_cast<Ursa::PtrDiff>(insertionIndex), sources.begin(),
-	                       sources.end());
-	Mat4 destinationWorld = Mat4::Identity();
-	if (destinationParent)
-	{
-		auto world = scene.WorldTransform(destinationParent);
-		if (!world)
-		{
-			return Result<void>::Failure(world.error);
-		}
-		destinationWorld = world.value;
-	}
-	Vector<LocalTransform> destinationLocals;
-	destinationLocals.reserve(original.size());
-	for (const auto& state : original)
-	{
-		Mat4 localMatrix = state.world;
-		if (destinationParent)
-		{
-			try
-			{
-				localMatrix = destinationWorld.InverseAffine() * state.world;
-			}
-			catch (const std::exception& error)
-			{
-				return Result<void>::Failure(String("The destination transform is singular: ") + error.what());
-			}
-		}
-		auto local = DecomposeHierarchyLocal(localMatrix);
-		if (!local)
-		{
-			return Result<void>::Failure(local.error);
-		}
-		destinationLocals.push_back(local.value);
-	}
-	const auto rollback = [&]()
-	{
-		for (const auto& state : original)
-		{
-			scene.SetParent(state.object, state.parent);
-			scene.SetLocalTransform(state.object, state.local);
-		}
-		for (const auto& snapshot : siblingSnapshots)
-		{
-			for (Ursa::Size index = 0; index < snapshot.siblings.size(); ++index)
-			{
-				scene.ReorderGameObject(snapshot.siblings[index], index);
-			}
-		}
-	};
-	for (Ursa::Size index = 0; index < original.size(); ++index)
-	{
-		auto reparented = scene.SetParent(original[index].object, destinationParent);
-		if (!reparented)
-		{
-			rollback();
-			return Result<void>::Failure(reparented.error);
-		}
-		auto transformed = scene.SetLocalTransform(original[index].object, destinationLocals[index]);
-		if (!transformed)
-		{
-			rollback();
-			return Result<void>::Failure(transformed.error);
-		}
-	}
-	for (Ursa::Size index = 0; index < desiredSiblings.size(); ++index)
-	{
-		auto reordered = scene.ReorderGameObject(desiredSiblings[index], index);
-		if (!reordered)
-		{
-			rollback();
-			return Result<void>::Failure(reordered.error);
-		}
-	}
-	return {};
-}
-
-Result<ResourceId> CreateEmptyParent(Scene& scene, const Vector<EditorSelectionEntry>& selection, ResourceId documentId)
-{
-	if (selection.empty())
-	{
-		return Result<ResourceId>::Failure("Select one or more GameObjects to create a parent");
-	}
-	Vector<GameObject::Ptr> children;
-	GameObject::Ptr commonParent;
-	for (const EditorSelectionEntry& entry : selection)
-	{
-		if (entry.kind != EditorSelectionKind::GameObject || entry.documentId != documentId || entry.playSession ||
-		    entry.IsMissing())
-		{
-			return Result<ResourceId>::Failure("Create Empty Parent requires editable GameObjects from one scene");
-		}
-		auto resolved = scene.GameObjectById(entry.objectId);
-		if (!resolved)
-		{
-			return Result<ResourceId>::Failure("A selected GameObject no longer exists");
-		}
-		if (children.empty())
-		{
-			commonParent = resolved.value->Parent();
-		}
-		else if (resolved.value->Parent() != commonParent)
-		{
-			return Result<ResourceId>::Failure("Create Empty Parent requires selected siblings");
-		}
-		children.push_back(resolved.value);
-	}
-	Vector<GameObject::Ptr> siblings = commonParent ? scene.ChildrenOf(commonParent).value : scene.RootGameObjects();
-	std::sort(children.begin(), children.end(), [&](const auto& left, const auto& right)
-	          { return std::find(siblings.begin(), siblings.end(), left) < std::find(siblings.begin(), siblings.end(), right); });
-	struct SavedTransform
-	{
-		GameObject::Ptr object;
-		LocalTransform local;
-		Mat4 world;
-	};
-	Vector<SavedTransform> saved;
-	for (const auto& child : children)
-	{
-		auto local = scene.GetLocalTransform(child);
-		auto world = scene.WorldTransform(child);
-		if (!local || !world)
-		{
-			return Result<ResourceId>::Failure(!local ? local.error : world.error);
-		}
-		saved.push_back({child, local.value, world.value});
-	}
-	const auto insertion = std::find(siblings.begin(), siblings.end(), children.front());
-	if (insertion == siblings.end())
-	{
-		return Result<ResourceId>::Failure("A selected GameObject is missing from its sibling list");
-	}
-	auto created = scene.CreateGameObject("GameObject", commonParent);
-	if (!created)
-	{
-		return Result<ResourceId>::Failure(created.error);
-	}
-	auto newParentId = scene.PersistentId(created.value);
-	if (!newParentId)
-	{
-		scene.DestroyGameObject(created.value);
-		return Result<ResourceId>::Failure(newParentId.error);
-	}
-	auto parentWorld = scene.WorldTransform(created.value);
-	if (!parentWorld)
-	{
-		scene.DestroyGameObject(created.value);
-		return Result<ResourceId>::Failure(parentWorld.error);
-	}
-	Vector<LocalTransform> childLocals;
-	for (const SavedTransform& state : saved)
-	{
-		Result<LocalTransform> local = Result<LocalTransform>::Failure("Could not decompose child transform");
-		try
-		{
-			local = DecomposeHierarchyLocal(parentWorld.value.InverseAffine() * state.world);
-		}
-		catch (const std::exception& error)
-		{
-			scene.DestroyGameObject(created.value);
-			return Result<ResourceId>::Failure(String("Could not preserve child world transform: ") + error.what());
-		}
-		if (!local)
-		{
-			scene.DestroyGameObject(created.value);
-			return Result<ResourceId>::Failure(local.error);
-		}
-		childLocals.push_back(local.value);
-	}
-	auto rollback = [&]()
-	{
-		for (const SavedTransform& state : saved)
-		{
-			scene.SetParent(state.object, commonParent);
-			scene.SetLocalTransform(state.object, state.local);
-		}
-		for (Ursa::Size index = 0; index < siblings.size(); ++index)
-		{
-			scene.ReorderGameObject(siblings[index], index);
-		}
-		scene.DestroyGameObject(created.value);
-	};
-	for (Ursa::Size index = 0; index < saved.size(); ++index)
-	{
-		auto reparented = scene.SetParent(saved[index].object, created.value);
-		if (!reparented)
-		{
-			rollback();
-			return Result<ResourceId>::Failure(reparented.error);
-		}
-		auto transformed = scene.SetLocalTransform(saved[index].object, childLocals[index]);
-		if (!transformed)
-		{
-			rollback();
-			return Result<ResourceId>::Failure(transformed.error);
-		}
-		auto reordered = scene.ReorderGameObject(saved[index].object, index);
-		if (!reordered)
-		{
-			rollback();
-			return Result<ResourceId>::Failure(reordered.error);
-		}
-	}
-	const Ursa::Size insertionIndex = static_cast<Ursa::Size>(std::distance(siblings.begin(), insertion));
-	auto reorderedParent = scene.ReorderGameObject(created.value, insertionIndex);
-	if (!reorderedParent)
-	{
-		rollback();
-		return Result<ResourceId>::Failure(reorderedParent.error);
-	}
-	return Result<ResourceId>::Success(newParentId.value);
-}
 
 Result<void> EditorHierarchy::Select(const Scene& scene, GameObject::Ptr node)
 {
@@ -1691,309 +1039,64 @@ void EditorHierarchy::ClearSelection()
 
 bool EditorHierarchy::SceneObjectVisible(ResourceId id) const
 {
-	const auto found = std::find_if(sceneVisibilityOverrides.begin(), sceneVisibilityOverrides.end(),
-	                                [&](const auto& entry) { return entry.first == id; });
-	return found == sceneVisibilityOverrides.end() || found->second;
+	return sceneViewState.SceneObjectVisible(id);
 }
 
 bool EditorHierarchy::SceneObjectPickable(ResourceId id) const
 {
-	const auto found = std::find_if(scenePickabilityOverrides.begin(), scenePickabilityOverrides.end(),
-	                                [&](const auto& entry) { return entry.first == id; });
-	return found == scenePickabilityOverrides.end() || found->second;
+	return sceneViewState.SceneObjectPickable(id);
 }
 
 void EditorHierarchy::SetDefaultParent(ResourceId documentId, ResourceId objectId)
 {
-	defaultParentDocument = documentId;
-	defaultParent = objectId;
+	sceneViewState.SetDefaultParent(documentId, objectId);
 }
 
 void EditorHierarchy::ClearDefaultParent()
 {
-	defaultParent = {};
-	defaultParentDocument = {};
+	sceneViewState.ClearDefaultParent();
 }
 
 ResourceId EditorHierarchy::DefaultParent(const Scene& scene, ResourceId documentId) const
 {
-	if (!defaultParent || defaultParentDocument != documentId || !scene.GameObjectById(defaultParent))
-	{
-		return {};
-	}
-	return defaultParent;
+	return sceneViewState.DefaultParent(scene, documentId);
 }
 
 void EditorHierarchy::ToggleSceneObjectVisibility(Scene& scene, const GameObject::Ptr& object, bool onlyThisObject)
 {
-	ToggleSceneObjectsVisibility(scene, Vector<GameObject::Ptr>{object}, onlyThisObject);
+	sceneViewState.ToggleSceneObjectVisibility(scene, object, onlyThisObject);
 }
 
 void EditorHierarchy::ToggleSceneObjectsVisibility(Scene& scene, const Vector<GameObject::Ptr>& objects,
                                                    bool onlyThisObject)
 {
-	Vector<ResourceId> affected;
-	const auto addId = [&](ResourceId id)
-	{
-		if (id && std::find(affected.begin(), affected.end(), id) == affected.end())
-		{
-			affected.push_back(id);
-		}
-	};
-	std::function<void(const GameObject::Ptr&)> appendTree = [&](const GameObject::Ptr& object)
-	{
-		if (!object)
-		{
-			return;
-		}
-		auto id = scene.PersistentId(object);
-		if (id)
-		{
-			addId(id.value);
-		}
-		if (onlyThisObject)
-		{
-			return;
-		}
-		auto children = scene.ChildrenOf(object);
-		if (children)
-		{
-			for (const auto& child : children.value)
-			{
-				appendTree(child);
-			}
-		}
-	};
-	for (const auto& object : objects)
-	{
-		appendTree(object);
-	}
-	if (affected.empty())
-	{
-		return;
-	}
-	const bool allVisible =
-	    std::all_of(affected.begin(), affected.end(), [&](ResourceId id) { return SceneObjectVisible(id); });
-	const bool visible = !allVisible;
-	for (const ResourceId id : affected)
-	{
-		const auto found = std::find_if(sceneVisibilityOverrides.begin(), sceneVisibilityOverrides.end(),
-		                                [&](const auto& entry) { return entry.first == id; });
-		if (found == sceneVisibilityOverrides.end())
-		{
-			sceneVisibilityOverrides.emplace_back(id, visible);
-		}
-		else
-		{
-			found->second = visible;
-		}
-	}
-	++sceneViewOverridesRevision;
+	sceneViewState.ToggleSceneObjectsVisibility(scene, objects, onlyThisObject);
 }
 
 void EditorHierarchy::ToggleSceneObjectPickability(Scene& scene, const GameObject::Ptr& object, bool onlyThisObject)
 {
-	ToggleSceneObjectsPickability(scene, Vector<GameObject::Ptr>{object}, onlyThisObject);
+	sceneViewState.ToggleSceneObjectPickability(scene, object, onlyThisObject);
 }
 
 void EditorHierarchy::ToggleSceneObjectsPickability(Scene& scene, const Vector<GameObject::Ptr>& objects,
                                                     bool onlyThisObject)
 {
-	Vector<ResourceId> affected;
-	const auto addId = [&](ResourceId id)
-	{
-		if (id && std::find(affected.begin(), affected.end(), id) == affected.end())
-		{
-			affected.push_back(id);
-		}
-	};
-	std::function<void(const GameObject::Ptr&)> appendTree = [&](const GameObject::Ptr& object)
-	{
-		if (!object)
-		{
-			return;
-		}
-		auto id = scene.PersistentId(object);
-		if (id)
-		{
-			addId(id.value);
-		}
-		if (onlyThisObject)
-		{
-			return;
-		}
-		auto children = scene.ChildrenOf(object);
-		if (children)
-		{
-			for (const auto& child : children.value)
-			{
-				appendTree(child);
-			}
-		}
-	};
-	for (const auto& object : objects)
-	{
-		appendTree(object);
-	}
-	if (affected.empty())
-	{
-		return;
-	}
-	const bool allPickable =
-	    std::all_of(affected.begin(), affected.end(), [&](ResourceId id) { return SceneObjectPickable(id); });
-	const bool pickable = !allPickable;
-	for (const ResourceId id : affected)
-	{
-		const auto found = std::find_if(scenePickabilityOverrides.begin(), scenePickabilityOverrides.end(),
-		                                [&](const auto& entry) { return entry.first == id; });
-		if (found == scenePickabilityOverrides.end())
-		{
-			scenePickabilityOverrides.emplace_back(id, pickable);
-		}
-		else
-		{
-			found->second = pickable;
-		}
-	}
-	++sceneViewOverridesRevision;
+	sceneViewState.ToggleSceneObjectsPickability(scene, objects, onlyThisObject);
 }
 
 Vector<ResourceId> EditorHierarchy::SceneVisibilityExclusions(const Scene& scene) const
 {
-	Vector<ResourceId> excluded;
-	std::function<void(const GameObject::Ptr&)> collect = [&](const GameObject::Ptr& object)
-	{
-		if (!object)
-		{
-			return;
-		}
-		auto id = scene.PersistentId(object);
-		if (id && !SceneObjectVisible(id.value))
-		{
-			excluded.push_back(id.value);
-		}
-		auto children = scene.ChildrenOf(object);
-		if (children)
-		{
-			for (const auto& child : children.value)
-			{
-				collect(child);
-			}
-		}
-	};
-	for (const auto& root : scene.RootGameObjects())
-	{
-		collect(root);
-	}
-	return excluded;
+	return sceneViewState.SceneVisibilityExclusions(scene);
 }
 
 String EditorHierarchy::SerializeSceneViewOverrides(const Scene& scene) const
 {
-	Vector<ResourceId> sceneIds;
-	std::function<void(const GameObject::Ptr&)> collect = [&](const GameObject::Ptr& object)
-	{
-		if (!object)
-		{
-			return;
-		}
-		const auto id = scene.PersistentId(object);
-		if (id)
-		{
-			sceneIds.push_back(id.value);
-		}
-		const auto children = scene.ChildrenOf(object);
-		if (children)
-		{
-			for (const auto& child : children.value)
-			{
-				collect(child);
-			}
-		}
-	};
-	for (const auto& root : scene.RootGameObjects())
-	{
-		collect(root);
-	}
-
-	nlohmann::json json = {
-	    {"version", 1}, {"visibility", nlohmann::json::array()}, {"pickability", nlohmann::json::array()}};
-	for (const auto& entry : sceneVisibilityOverrides)
-	{
-		if (std::find(sceneIds.begin(), sceneIds.end(), entry.first) != sceneIds.end() && !entry.second)
-		{
-			json["visibility"].push_back(ToStdString(entry.first.ToString()));
-		}
-	}
-	for (const auto& entry : scenePickabilityOverrides)
-	{
-		if (std::find(sceneIds.begin(), sceneIds.end(), entry.first) != sceneIds.end() && !entry.second)
-		{
-			json["pickability"].push_back(ToStdString(entry.first.ToString()));
-		}
-	}
-	return ToUrsaString(json.dump(2));
+	return sceneViewState.SerializeSceneViewOverrides(scene);
 }
 
 Result<void> EditorHierarchy::RestoreSceneViewOverrides(Scene& scene, const String& text)
 {
-	try
-	{
-		const auto json = nlohmann::json::parse(ToStdString(text));
-		if (json.at("version").get<int>() != 1 || !json.at("visibility").is_array() ||
-		    !json.at("pickability").is_array())
-		{
-			return Result<void>::Failure("Unsupported Scene view state version");
-		}
-		Vector<ResourceId> sceneIds;
-		std::function<void(const GameObject::Ptr&)> collect = [&](const GameObject::Ptr& object)
-		{
-			if (!object)
-			{
-				return;
-			}
-			const auto id = scene.PersistentId(object);
-			if (id)
-			{
-				sceneIds.push_back(id.value);
-			}
-			const auto children = scene.ChildrenOf(object);
-			if (children)
-			{
-				for (const auto& child : children.value)
-				{
-					collect(child);
-				}
-			}
-		};
-		for (const auto& root : scene.RootGameObjects())
-		{
-			collect(root);
-		}
-
-		auto restore = [&](const nlohmann::json& values, auto& overrides)
-		{
-			overrides.erase(
-			    std::remove_if(overrides.begin(), overrides.end(), [&](const auto& entry)
-			                   { return std::find(sceneIds.begin(), sceneIds.end(), entry.first) != sceneIds.end(); }),
-			    overrides.end());
-			for (const auto& value : values)
-			{
-				const auto id = ResourceId::Parse(ToUrsaString(value.get<std::string>()));
-				if (id && std::find(sceneIds.begin(), sceneIds.end(), id.value) != sceneIds.end())
-				{
-					overrides.emplace_back(id.value, false);
-				}
-			}
-		};
-		restore(json.at("visibility"), sceneVisibilityOverrides);
-		restore(json.at("pickability"), scenePickabilityOverrides);
-		return {};
-	}
-	catch (const std::exception& error)
-	{
-		return Result<void>::Failure(String("Cannot parse Scene view state: ") + ToUrsaString(error.what()));
-	}
+	return sceneViewState.RestoreSceneViewOverrides(scene, text);
 }
 
 Result<GameObject::Ptr> EditorHierarchy::SelectedGameObject(const Scene& scene) const
@@ -2050,8 +1153,8 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 	const bool searchFieldActive = DrawHierarchySearchField(searchText, 0.f, ConsumeSearchFocusRequest());
 	AutoScrollHierarchyWhileDragging(ImGui::GetCursorScreenPos().y);
 	const String currentSearch(searchText.data());
-	const bool typeOnly = currentSearch.size() > 2 &&
-	                      (currentSearch.compare(0, 2, "t:") == 0 || currentSearch.compare(0, 2, "T:") == 0);
+	const bool typeOnly =
+	    currentSearch.size() > 2 && (currentSearch.compare(0, 2, "t:") == 0 || currentSearch.compare(0, 2, "T:") == 0);
 	const String filterText = typeOnly ? currentSearch.substr(2)
 	                                   : (currentSearch == "t:" || currentSearch == "T:" ? String{} : currentSearch);
 	ImGuiTextFilter hierarchyFilter(filterText.c_str());
@@ -2100,9 +1203,18 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 	const bool hierarchyWindowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 	const bool hierarchyKeyboardFocused = hierarchyRowFocused && hierarchyWindowFocused;
 	UInt32 inputCapabilities = hierarchyKeyboardFocused ? (1u << 31) | 0x0ff0u : 0;
-	if (searchFieldActive && hierarchyWindowFocused) inputCapabilities |= (1u << 30) | 0xc000u;
-	if (hierarchyCommandFocused && !visibleRows.empty()) inputCapabilities |= 1u;
-	if (hierarchyCommandFocused && !selection->entries.empty()) inputCapabilities |= 2u | 4u | 8u;
+	if (searchFieldActive && hierarchyWindowFocused)
+	{
+		inputCapabilities |= (1u << 30) | 0xc000u;
+	}
+	if (hierarchyCommandFocused && !visibleRows.empty())
+	{
+		inputCapabilities |= 1u;
+	}
+	if (hierarchyCommandFocused && !selection->entries.empty())
+	{
+		inputCapabilities |= 2u | 4u | 8u;
+	}
 	bool managedInput = false;
 	UInt32 inputCommand = 0;
 	UInt32 inputModifiers = 0;
@@ -2120,10 +1232,11 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 			}
 		}
 	}
-	if (selection && (managedInput ? inputCommand == 1
-	                  : hierarchyCommandFocused && !visibleRows.empty() &&
-	                        (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) &&
-	                        ImGui::IsKeyPressed(ImGuiKey_A, false)) &&
+	if (selection &&
+	    (managedInput
+	         ? inputCommand == 1
+	         : hierarchyCommandFocused && !visibleRows.empty() && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) &&
+	               ImGui::IsKeyPressed(ImGuiKey_A, false)) &&
 	    selection->SelectEntries(visibleRows))
 	{
 		SetLegacySelected(selection, selected);
@@ -2137,13 +1250,12 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 	const bool keyPageUp = managedInput ? inputCommand == 10 : ImGui::IsKeyPressed(ImGuiKey_PageUp, false);
 	const bool keyLeft = managedInput ? inputCommand == 11 : ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false);
 	const bool keyRight = managedInput ? inputCommand == 12 : ImGui::IsKeyPressed(ImGuiKey_RightArrow, false);
-	const bool searchNavigationKey = managedInput ? inputCommand == 15 || inputCommand == 16
-	                                               : searchFieldActive && (keyUp || keyDown);
-	const bool keyboardNavigation = managedInput
-	                                    ? (inputCommand >= 5 && inputCommand <= 12) || searchNavigationKey
-	                                    : ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-	                                          (!hierarchyInput.WantTextInput || searchNavigationKey) &&
-	                                          (hierarchyRowFocused || searchNavigationKey);
+	const bool searchNavigationKey =
+	    managedInput ? inputCommand == 15 || inputCommand == 16 : searchFieldActive && (keyUp || keyDown);
+	const bool keyboardNavigation = managedInput ? (inputCommand >= 5 && inputCommand <= 12) || searchNavigationKey
+	                                             : ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+	                                                   (!hierarchyInput.WantTextInput || searchNavigationKey) &&
+	                                                   (hierarchyRowFocused || searchNavigationKey);
 	const bool inputShift = managedInput ? (inputModifiers & (1u << 16)) != 0 : hierarchyInput.KeyShift;
 	const bool inputAlt = managedInput ? (inputModifiers & (1u << 17)) != 0 : hierarchyInput.KeyAlt;
 	if (keyboardNavigation)
@@ -2154,18 +1266,15 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 		}
 		else if (keyDown)
 		{
-			NavigateHierarchySelection(visibleRows, selection, selected, 1, inputShift,
-			                           keyboardFocusTarget);
+			NavigateHierarchySelection(visibleRows, selection, selected, 1, inputShift, keyboardFocusTarget);
 		}
 		else if (keyUp)
 		{
-			NavigateHierarchySelection(visibleRows, selection, selected, -1, inputShift,
-			                           keyboardFocusTarget);
+			NavigateHierarchySelection(visibleRows, selection, selected, -1, inputShift, keyboardFocusTarget);
 		}
 		else if (keyHome || keyEnd)
 		{
-			NavigateHierarchySelectionToEdge(visibleRows, selection, selected, keyEnd, inputShift,
-			                                 keyboardFocusTarget);
+			NavigateHierarchySelectionToEdge(visibleRows, selection, selected, keyEnd, inputShift, keyboardFocusTarget);
 		}
 		else if (keyPageDown || keyPageUp)
 		{
@@ -2208,7 +1317,8 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 			{
 				for (const EditorSelectionEntry& entry : selection->entries)
 				{
-					if (entry.kind != EditorSelectionKind::GameObject || entry.documentId != documentId || entry.IsMissing())
+					if (entry.kind != EditorSelectionKind::GameObject || entry.documentId != documentId ||
+					    entry.IsMissing())
 					{
 						continue;
 					}
@@ -2222,9 +1332,9 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 							SetHierarchyNodeOpen(key, "##gameObject", expand);
 							if (inputAlt)
 							{
-								SetHierarchyDescendantsOpen(
-								    selectedObject, "##gameObject", expand,
-								    [](const GameObject::Ptr& child) { return child->Id().ToString(); });
+								SetHierarchyDescendantsOpen(selectedObject, "##gameObject", expand,
+								                            [](const GameObject::Ptr& child)
+								                            { return child->Id().ToString(); });
 							}
 						}
 					}
@@ -2243,23 +1353,23 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 						SetHierarchyNodeOpen(key, "##gameObject", true);
 						if (inputAlt)
 						{
-							SetHierarchyDescendantsOpen(
-							    object, "##gameObject", true,
-							    [](const GameObject::Ptr& child) { return child->Id().ToString(); });
+							SetHierarchyDescendantsOpen(object, "##gameObject", true, [](const GameObject::Ptr& child)
+							                            { return child->Id().ToString(); });
 						}
 					}
 					else if (expand)
 					{
-						const auto current = std::find_if(visibleRows.begin(), visibleRows.end(),
-						                                 [&](const EditorSelectionEntry& row)
-						                                 { return row.objectId == activeId; });
+						const auto current =
+						    std::find_if(visibleRows.begin(), visibleRows.end(),
+						                 [&](const EditorSelectionEntry& row) { return row.objectId == activeId; });
 						for (auto row = current == visibleRows.end() ? visibleRows.end() : std::next(current);
 						     row != visibleRows.end(); ++row)
 						{
 							auto candidate = findObject(asset.Root(), row->objectId);
 							if (candidate && !candidate->Children().empty())
 							{
-								SelectHierarchyEntry(*row, visibleRows, selection, selected, false, keyboardFocusTarget);
+								SelectHierarchyEntry(*row, visibleRows, selection, selected, false,
+								                     keyboardFocusTarget);
 								break;
 							}
 						}
@@ -2271,9 +1381,9 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 							SetHierarchyNodeOpen(key, "##gameObject", false);
 							if (inputAlt)
 							{
-								SetHierarchyDescendantsOpen(
-								    object, "##gameObject", false,
-								    [](const GameObject::Ptr& child) { return child->Id().ToString(); });
+								SetHierarchyDescendantsOpen(object, "##gameObject", false,
+								                            [](const GameObject::Ptr& child)
+								                            { return child->Id().ToString(); });
 							}
 						}
 						else if (auto parent = object->Parent())
@@ -2312,8 +1422,8 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 			                            return match != searchMatches.end() && match->second;
 		                            })
 		              : hasContent;
-		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow |
-		                           ImGuiTreeNodeFlags_OpenOnDoubleClick;
+		ImGuiTreeNodeFlags flags =
+		    ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick;
 		if (!hasVisibleChildren)
 		{
 			flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
@@ -2325,11 +1435,10 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 		}
 		const auto active = object->ActiveInHierarchy();
 		const ImVec2 mousePosition = ImGui::GetIO().MousePos;
-	const ImVec2 rowStart = ImGui::GetCursorScreenPos();
-	const bool hoveringIndentedContent = mousePosition.x >= rowStart.x + ImGui::GetTreeNodeToLabelSpacing();
-	const bool nodeOpen = IsHierarchyNodeOpen(key, "##gameObject");
-		const bool autoExpand = hasContent && dragHoverTarget == id &&
-		                        hoveringIndentedContent &&
+		const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+		const bool hoveringIndentedContent = mousePosition.x >= rowStart.x + ImGui::GetTreeNodeToLabelSpacing();
+		const bool nodeOpen = IsHierarchyNodeOpen(key, "##gameObject");
+		const bool autoExpand = hasContent && dragHoverTarget == id && hoveringIndentedContent &&
 		                        mousePosition.x == dragHoverPosition.x && mousePosition.y == dragHoverPosition.y &&
 		                        ImGui::GetTime() - dragHoverStartedAt > 0.7;
 		if (autoExpand && !nodeOpen)
@@ -2344,9 +1453,8 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 		{
 			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f);
 		}
-		const bool open =
-		    Icons::TreeNode("##gameObject", flags, Icons::ForObject(object, object == asset.Root()), label.c_str(),
-		                    16.f);
+		const bool open = Icons::TreeNode("##gameObject", flags, Icons::ForObject(object, object == asset.Root()),
+		                                  label.c_str(), 16.f);
 		hierarchyRowIds.push_back(ImGui::GetItemID());
 		const bool recursivelyToggleDescendants = ImGui::IsItemToggledOpen() && ImGui::GetIO().KeyAlt;
 		const ImRect rowRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -2419,9 +1527,9 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 			auto parent = found ? found->Parent() : GameObject::Ptr{};
 			return parent ? parent->Id() : ResourceId{};
 		};
-		const auto dropZone = DrawHierarchyRowDropFeedback(rowRect, documentId, false, parentOf, false, {}, inputAction);
-		if (dropZone == HierarchyDropZone::Into && hasContent && hoveringIndentedContent &&
-		    ImGui::GetDragDropPayload())
+		const auto dropZone =
+		    DrawHierarchyRowDropFeedback(rowRect, documentId, false, parentOf, false, {}, inputAction);
+		if (dropZone == HierarchyDropZone::Into && hasContent && hoveringIndentedContent && ImGui::GetDragDropPayload())
 		{
 			if (dragHoverTarget != id || mousePosition.x != dragHoverPosition.x ||
 			    mousePosition.y != dragHoverPosition.y)
@@ -2459,8 +1567,7 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 	};
 	draw(asset.Root());
 	if (managedInput ? inputCommand == 2
-	                 : hierarchyCommandFocused && ImGui::GetIO().KeyShift &&
-	                       ImGui::IsKeyPressed(ImGuiKey_D, false))
+	                 : hierarchyCommandFocused && ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(ImGuiKey_D, false))
 	{
 		selection->SelectEntries({});
 		SetLegacySelected(selection, selected);
@@ -2540,8 +1647,8 @@ void EditorHierarchy::RefreshSceneSearchMatches(const Scene& scene, ResourceId d
 	{
 		return;
 	}
-	const bool typeOnly = currentSearch.size() > 2 &&
-	                      (currentSearch.compare(0, 2, "t:") == 0 || currentSearch.compare(0, 2, "T:") == 0);
+	const bool typeOnly =
+	    currentSearch.size() > 2 && (currentSearch.compare(0, 2, "t:") == 0 || currentSearch.compare(0, 2, "T:") == 0);
 	const String filterText = typeOnly ? currentSearch.substr(2)
 	                                   : (currentSearch == "t:" || currentSearch == "T:" ? String{} : currentSearch);
 	directSearchMatches.clear();
@@ -2633,8 +1740,7 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 	const ImVec2 rowStart = ImGui::GetCursorScreenPos();
 	const bool hoveringIndentedContent = mousePosition.x >= rowStart.x + ImGui::GetTreeNodeToLabelSpacing();
 	const bool nodeOpen = IsHierarchyNodeOpen(key, "##node");
-	const bool autoExpand = hasChildren && dragHoverTarget == id.value &&
-	                        hoveringIndentedContent &&
+	const bool autoExpand = hasChildren && dragHoverTarget == id.value && hoveringIndentedContent &&
 	                        mousePosition.x == dragHoverPosition.x && mousePosition.y == dragHoverPosition.y &&
 	                        ImGui::GetTime() - dragHoverStartedAt > 0.7;
 	if (autoExpand && !nodeOpen)
@@ -2689,8 +1795,7 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 		ImGui::SetNextItemWidth(std::max(40.f, rowRect.Max.x - renameX - 44.f));
 		const ImVec2 framePadding = ImGui::GetStyle().FramePadding;
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-		                    {framePadding.x,
-		                     std::max(0.f, (rowRect.GetHeight() - ImGui::GetTextLineHeight()) * 0.5f)});
+		                    {framePadding.x, std::max(0.f, (rowRect.GetHeight() - ImGui::GetTextLineHeight()) * 0.5f)});
 		if (renameFocusPending)
 		{
 			ImGui::SetKeyboardFocusHere();
@@ -2739,8 +1844,8 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 		const bool labelClicked = clickInput.MousePos.x >= rowRect.Min.x + ImGui::GetTreeNodeToLabelSpacing();
 		bool control = clickInput.KeyCtrl || clickInput.KeySuper;
 		bool shift = clickInput.KeyShift;
-		bool singleUnmodifiedClick = !control && !shift && !clickInput.KeyAlt &&
-		                             !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+		bool singleUnmodifiedClick =
+		    !control && !shift && !clickInput.KeyAlt && !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 		if (inputAction)
 		{
 			UInt32 clickState = (1u << 29) | (labelClicked ? 1u << 28 : 0) |
@@ -2873,14 +1978,13 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 		                      : ApplyHierarchyDrop(scene, drag, dropTargetId, dropZone, documentId);
 		    if (result)
 		    {
-			MarkDragDropSucceeded();
+			    MarkDragDropSucceeded();
 		    }
 		    changed |= static_cast<bool>(result);
 		    commandDiagnostic = result ? String{} : result.error;
 	    },
 	    inputAction, !hierarchyAlphabeticalSort && !filtering);
-	if (dropZone == HierarchyDropZone::Into && hasChildren && hoveringIndentedContent &&
-	    ImGui::GetDragDropPayload())
+	if (dropZone == HierarchyDropZone::Into && hasChildren && hoveringIndentedContent && ImGui::GetDragDropPayload())
 	{
 		if (dragHoverTarget != id.value || mousePosition.x != dragHoverPosition.x ||
 		    mousePosition.y != dragHoverPosition.y)
@@ -2970,7 +2074,7 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 				                   renameFocusPending = true;
 			                   }
 			                   return Result<void>{};
-	                   }});
+		                   }});
 		commands.Register(
 		    {"hierarchy.duplicate", "Duplicate", "Ctrl+D",
 		     [editableScene, documentId, duplicateObjects = duplicateObjectsAction](const EditorCommandContext& context)
@@ -3103,41 +2207,37 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 			                   }
 			                   return selectedChildren;
 		                   }});
-		commands.Register({"hierarchy.select-prefab-root",
-		                   "Prefab/Select Root",
-		                   "Ctrl+Shift+R",
-		                   [this, &scene, documentId](const EditorCommandContext& context)
-		                   {
-			                   return OutermostPrefabRoots(scene, context.selection.entries, prefabObjects, documentId).empty()
-			                              ? Result<void>::Failure("Select an object inside a Prefab instance")
-			                              : Result<void>{};
-		                   },
-		                   [this, &scene, selection, documentId](const EditorCommandContext& context)
-		                   {
-			                   if (!selection)
-			                   {
-				                   return Result<void>::Failure("Hierarchy selection is unavailable");
-			                   }
-			                   auto roots =
-			                       OutermostPrefabRoots(scene, context.selection.entries, prefabObjects, documentId);
-			                   if (roots.empty())
-			                   {
-				                   return Result<void>::Failure("The selection has no Prefab instance roots");
-			                   }
-			                   if (!selection->SelectEntries(std::move(roots)))
-			                   {
-				                   return Result<void>::Failure("The current selection cannot be changed yet");
-			                   }
-			                   SetLegacySelected(selection, selected);
-			                   return Result<void>{};
-		                   }});
+		commands.Register(
+		    {"hierarchy.select-prefab-root", "Prefab/Select Root", "Ctrl+Shift+R",
+		     [this, &scene, documentId](const EditorCommandContext& context)
+		     {
+			     return OutermostPrefabRoots(scene, context.selection.entries, prefabObjects, documentId).empty()
+			                ? Result<void>::Failure("Select an object inside a Prefab instance")
+			                : Result<void>{};
+		     },
+		     [this, &scene, selection, documentId](const EditorCommandContext& context)
+		     {
+			     if (!selection)
+			     {
+				     return Result<void>::Failure("Hierarchy selection is unavailable");
+			     }
+			     auto roots = OutermostPrefabRoots(scene, context.selection.entries, prefabObjects, documentId);
+			     if (roots.empty())
+			     {
+				     return Result<void>::Failure("The selection has no Prefab instance roots");
+			     }
+			     if (!selection->SelectEntries(std::move(roots)))
+			     {
+				     return Result<void>::Failure("The current selection cannot be changed yet");
+			     }
+			     SetLegacySelected(selection, selected);
+			     return Result<void>{};
+		     }});
 		const EditorCommandContext current =
 		    selection ? EditorCommandContext::Capture(*selection, documentId, documentRevision)
 		              : EditorCommandContext{};
 		const auto menuCanExecute = [&](const char* command)
-		{
-			return contextMenuTarget && static_cast<bool>(commands.CanExecute(command, *contextMenuTarget, current));
-		};
+		{ return contextMenuTarget && static_cast<bool>(commands.CanExecute(command, *contextMenuTarget, current)); };
 		UInt32 menuCapabilities = 0;
 		const auto addCapability = [&](UInt32 command, bool enabled)
 		{
@@ -3175,9 +2275,7 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 			}
 		}
 		const auto menuItem = [&](UInt32 command, const char* label, const char* shortcut, bool enabled)
-		{
-			return managedMenu ? managedCommand == command : Icons::MenuItem(label, shortcut, false, enabled);
-		};
+		{ return managedMenu ? managedCommand == command : Icons::MenuItem(label, shortcut, false, enabled); };
 		const auto canCreate = contextMenuTarget
 		                           ? commands.CanExecute("hierarchy.create-empty-child", *contextMenuTarget, current)
 		                           : Result<void>::Failure("The hierarchy menu target is unavailable");
@@ -3256,20 +2354,19 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 			auto duplicated = commands.Execute("hierarchy.duplicate", *contextMenuTarget, current);
 			changed = static_cast<bool>(duplicated);
 		}
-		const auto canSelectChildren = contextMenuTarget
-		                                  ? commands.CanExecute("hierarchy.select-children", *contextMenuTarget, current)
-		                                  : Result<void>::Failure("The hierarchy menu target is unavailable");
+		const auto canSelectChildren =
+		    contextMenuTarget ? commands.CanExecute("hierarchy.select-children", *contextMenuTarget, current)
+		                      : Result<void>::Failure("The hierarchy menu target is unavailable");
 		if (menuItem(11, "Select Children", nullptr, static_cast<bool>(canSelectChildren)))
 		{
 			auto selectedChildren = commands.Execute("hierarchy.select-children", *contextMenuTarget, current);
 			commandDiagnostic = selectedChildren ? String{} : selectedChildren.error;
 		}
-		const auto canSelectPrefabRoot = contextMenuTarget
-		                                    ? commands.CanExecute("hierarchy.select-prefab-root", *contextMenuTarget,
-		                                                          current)
-		                                    : Result<void>::Failure("The hierarchy menu target is unavailable");
-		const bool prefabMenuOpen = managedMenu ? managedCommand == 12
-		                                       : Icons::BeginMenu("Prefab", static_cast<bool>(canSelectPrefabRoot));
+		const auto canSelectPrefabRoot =
+		    contextMenuTarget ? commands.CanExecute("hierarchy.select-prefab-root", *contextMenuTarget, current)
+		                      : Result<void>::Failure("The hierarchy menu target is unavailable");
+		const bool prefabMenuOpen =
+		    managedMenu ? managedCommand == 12 : Icons::BeginMenu("Prefab", static_cast<bool>(canSelectPrefabRoot));
 		if (prefabMenuOpen)
 		{
 			if (managedMenu || Icons::MenuItem("Select Root", "Ctrl+Shift+R"))
@@ -3282,21 +2379,20 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 				ImGui::EndMenu();
 			}
 		}
-		commands.Register({"hierarchy.create-empty-parent",
-		                   "Create Empty Parent",
-		                   "Ctrl+Shift+G",
+		commands.Register({"hierarchy.create-empty-parent", "Create Empty Parent", "Ctrl+Shift+G",
 		                   [editableScene, documentId](const EditorCommandContext& context)
 		                   {
 			                   return editableScene && !context.selection.entries.empty() &&
-				                              std::all_of(context.selection.entries.begin(), context.selection.entries.end(),
-				                                          [documentId](const EditorSelectionEntry& item)
-				                                          {
-					                                          return item.kind == EditorSelectionKind::GameObject &&
-					                                                 item.documentId == documentId && !item.playSession &&
-					                                                 !item.IsMissing();
-				                                          })
-			                   ? Result<void>{}
-			                   : Result<void>::Failure("Select editable GameObjects to create a parent");
+			                                  std::all_of(context.selection.entries.begin(),
+			                                              context.selection.entries.end(),
+			                                              [documentId](const EditorSelectionEntry& item)
+			                                              {
+				                                              return item.kind == EditorSelectionKind::GameObject &&
+				                                                     item.documentId == documentId &&
+				                                                     !item.playSession && !item.IsMissing();
+			                                              })
+			                              ? Result<void>{}
+			                              : Result<void>::Failure("Select editable GameObjects to create a parent");
 		                   },
 		                   [&scene, selection, documentId, this](const EditorCommandContext& context)
 		                   {
@@ -3323,9 +2419,9 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 			                   }
 			                   return Result<void>{};
 		                   }});
-		const auto canCreateParent = contextMenuTarget
-		                                 ? commands.CanExecute("hierarchy.create-empty-parent", *contextMenuTarget, current)
-		                                 : Result<void>::Failure("The hierarchy menu target is unavailable");
+		const auto canCreateParent =
+		    contextMenuTarget ? commands.CanExecute("hierarchy.create-empty-parent", *contextMenuTarget, current)
+		                      : Result<void>::Failure("The hierarchy menu target is unavailable");
 		if (menuItem(13, "Create Empty Parent", "Ctrl+Shift+G", static_cast<bool>(canCreateParent)))
 		{
 			auto created = commands.Execute("hierarchy.create-empty-parent", *contextMenuTarget, current);
@@ -3474,10 +2570,11 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 			auto path = VirtualPath::Parse("user:Settings/Hierarchy.json");
 			if (path)
 			{
-				const String text = ToUrsaString(nlohmann::json{{"version", 1},
-				                                               {"renameNewObjects", renameNewObjects},
-				                                               {"alphabeticalSort", hierarchyAlphabeticalSort}}
-				                                    .dump(2));
+				const String text = ToUrsaString(nlohmann::json{
+				    {"version", 1},
+				    {"renameNewObjects", renameNewObjects},
+				    {"alphabeticalSort",
+				     hierarchyAlphabeticalSort}}.dump(2));
 				Vector<UInt8> bytes(text.begin(), text.end());
 				auto written = userFiles->WriteAtomic(path.value, bytes);
 				commandDiagnostic = written ? String{} : written.error;
@@ -3487,8 +2584,8 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 	}
 	AutoScrollHierarchyWhileDragging(ImGui::GetCursorScreenPos().y);
 	const String currentSearch(searchText.data());
-	const bool typeOnly = currentSearch.size() > 2 &&
-	                      (currentSearch.compare(0, 2, "t:") == 0 || currentSearch.compare(0, 2, "T:") == 0);
+	const bool typeOnly =
+	    currentSearch.size() > 2 && (currentSearch.compare(0, 2, "t:") == 0 || currentSearch.compare(0, 2, "T:") == 0);
 	const String filterText = typeOnly ? currentSearch.substr(2)
 	                                   : (currentSearch == "t:" || currentSearch == "T:" ? String{} : currentSearch);
 	ImGuiTextFilter hierarchyFilter(filterText.c_str());
@@ -3567,10 +2664,22 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 	const bool hierarchyWindowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 	const bool hierarchyKeyboardFocused = hierarchyRowFocused && hierarchyWindowFocused;
 	UInt32 inputCapabilities = hierarchyKeyboardFocused ? (1u << 31) | 0x0ff0u : 0;
-	if (searchFieldActive && hierarchyWindowFocused) inputCapabilities |= (1u << 30) | 0xc000u;
-	if (hierarchyCommandFocused && !visibleRows.empty()) inputCapabilities |= 1u;
-	if (hierarchyCommandFocused && !selection->entries.empty()) inputCapabilities |= 2u | 4u | 8u;
-	if (hierarchyCommandFocused && !playSession && !selection->entries.empty()) inputCapabilities |= 0x3000u;
+	if (searchFieldActive && hierarchyWindowFocused)
+	{
+		inputCapabilities |= (1u << 30) | 0xc000u;
+	}
+	if (hierarchyCommandFocused && !visibleRows.empty())
+	{
+		inputCapabilities |= 1u;
+	}
+	if (hierarchyCommandFocused && !selection->entries.empty())
+	{
+		inputCapabilities |= 2u | 4u | 8u;
+	}
+	if (hierarchyCommandFocused && !playSession && !selection->entries.empty())
+	{
+		inputCapabilities |= 0x3000u;
+	}
 	bool managedInput = false;
 	UInt32 inputCommand = 0;
 	UInt32 inputModifiers = 0;
@@ -3588,18 +2697,18 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 			}
 		}
 	}
-	if (selection && (managedInput ? inputCommand == 1
-	                              : hierarchyCommandFocused && !visibleRows.empty() &&
-	                                    (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) &&
-	                                    ImGui::IsKeyPressed(ImGuiKey_A, false)) &&
+	if (selection &&
+	    (managedInput
+	         ? inputCommand == 1
+	         : hierarchyCommandFocused && !visibleRows.empty() && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) &&
+	               ImGui::IsKeyPressed(ImGuiKey_A, false)) &&
 	    selection->SelectEntries(visibleRows))
 	{
 		SetLegacySelected(selection, selected);
 	}
 	bool changed = false;
 	if (managedInput ? inputCommand == 2
-	                 : hierarchyCommandFocused && ImGui::GetIO().KeyShift &&
-	                       ImGui::IsKeyPressed(ImGuiKey_D, false))
+	                 : hierarchyCommandFocused && ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(ImGuiKey_D, false))
 	{
 		changed |= selection->SelectEntries({});
 		SetLegacySelected(selection, selected);
@@ -3705,21 +2814,20 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 	const bool keyPageUp = managedInput ? inputCommand == 10 : ImGui::IsKeyPressed(ImGuiKey_PageUp, false);
 	const bool keyLeft = managedInput ? inputCommand == 11 : ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false);
 	const bool keyRight = managedInput ? inputCommand == 12 : ImGui::IsKeyPressed(ImGuiKey_RightArrow, false);
-	const bool searchNavigationKey = managedInput ? inputCommand == 15 || inputCommand == 16
-	                                               : searchFieldActive && (keyUp || keyDown);
-	const bool keyboardNavigation = managedInput
-	                                    ? (inputCommand >= 5 && inputCommand <= 14) || searchNavigationKey
-	                                    : ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-	                                          (!hierarchyInput.WantTextInput || searchNavigationKey) &&
-	                                          (hierarchyRowFocused || searchNavigationKey);
+	const bool searchNavigationKey =
+	    managedInput ? inputCommand == 15 || inputCommand == 16 : searchFieldActive && (keyUp || keyDown);
+	const bool keyboardNavigation = managedInput ? (inputCommand >= 5 && inputCommand <= 14) || searchNavigationKey
+	                                             : ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+	                                                   (!hierarchyInput.WantTextInput || searchNavigationKey) &&
+	                                                   (hierarchyRowFocused || searchNavigationKey);
 	const bool inputShift = managedInput ? (inputModifiers & (1u << 16)) != 0 : hierarchyInput.KeyShift;
 	const bool inputAlt = managedInput ? (inputModifiers & (1u << 17)) != 0 : hierarchyInput.KeyAlt;
 	if (keyboardNavigation)
 	{
-		const bool toggleVisibility = managedInput ? inputCommand == 13
-		                                           : !searchNavigationKey && !hierarchyInput.KeyCtrl &&
-		                                                 !hierarchyInput.KeyAlt && !hierarchyInput.KeyShift &&
-		                                                 ImGui::IsKeyPressed(ImGuiKey_H, false);
+		const bool toggleVisibility = managedInput
+		                                  ? inputCommand == 13
+		                                  : !searchNavigationKey && !hierarchyInput.KeyCtrl && !hierarchyInput.KeyAlt &&
+		                                        !hierarchyInput.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false);
 		const bool togglePickability = managedInput ? inputCommand == 14
 		                                            : !searchNavigationKey && !hierarchyInput.KeyCtrl &&
 		                                                  !hierarchyInput.KeyAlt && !hierarchyInput.KeyShift &&
@@ -3775,18 +2883,15 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 		}
 		else if (keyDown)
 		{
-			NavigateHierarchySelection(visibleRows, selection, selected, 1, inputShift,
-			                           keyboardFocusTarget);
+			NavigateHierarchySelection(visibleRows, selection, selected, 1, inputShift, keyboardFocusTarget);
 		}
 		else if (keyUp)
 		{
-			NavigateHierarchySelection(visibleRows, selection, selected, -1, inputShift,
-			                           keyboardFocusTarget);
+			NavigateHierarchySelection(visibleRows, selection, selected, -1, inputShift, keyboardFocusTarget);
 		}
 		else if (keyHome || keyEnd)
 		{
-			NavigateHierarchySelectionToEdge(visibleRows, selection, selected, keyEnd, inputShift,
-			                                 keyboardFocusTarget);
+			NavigateHierarchySelectionToEdge(visibleRows, selection, selected, keyEnd, inputShift, keyboardFocusTarget);
 		}
 		else if (keyPageDown || keyPageUp)
 		{
@@ -3823,8 +2928,9 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 						continue;
 					}
 					auto selectedObject = scene.GameObjectById(entry.objectId);
-					auto selectedChildren = selectedObject ? scene.ChildrenOf(selectedObject.value)
-					                                     : Result<Vector<GameObject::Ptr>>::Failure("Missing GameObject");
+					auto selectedChildren = selectedObject
+					                            ? scene.ChildrenOf(selectedObject.value)
+					                            : Result<Vector<GameObject::Ptr>>::Failure("Missing GameObject");
 					if (selectedObject && selectedChildren && !selectedChildren.value.empty() && !filtering)
 					{
 						auto selectedId = scene.PersistentId(selectedObject.value);
@@ -3865,15 +2971,16 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 						}
 						else if (expand)
 						{
-							const auto current = std::find_if(visibleRows.begin(), visibleRows.end(),
-							                                 [&](const EditorSelectionEntry& row)
-							                                 { return row.objectId == activeId; });
+							const auto current =
+							    std::find_if(visibleRows.begin(), visibleRows.end(),
+							                 [&](const EditorSelectionEntry& row) { return row.objectId == activeId; });
 							for (auto row = current == visibleRows.end() ? visibleRows.end() : std::next(current);
 							     row != visibleRows.end(); ++row)
 							{
 								auto candidate = scene.GameObjectById(row->objectId);
-								auto candidateChildren = candidate ? scene.ChildrenOf(candidate.value)
-								                                  : Result<Vector<GameObject::Ptr>>::Failure("Missing GameObject");
+								auto candidateChildren =
+								    candidate ? scene.ChildrenOf(candidate.value)
+								              : Result<Vector<GameObject::Ptr>>::Failure("Missing GameObject");
 								if (candidateChildren && !candidateChildren.value.empty())
 								{
 									SelectHierarchyEntry(*row, visibleRows, selection, selected, false,
@@ -3900,7 +3007,8 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 								                    : Result<ResourceId>::Failure("GameObject has no parent");
 								if (parentId)
 								{
-									const auto parentEntry = GameObjectSelection(documentId, parentId.value, playSession);
+									const auto parentEntry =
+									    GameObjectSelection(documentId, parentId.value, playSession);
 									SelectHierarchyEntry(parentEntry, visibleRows, selection, selected, false,
 									                     keyboardFocusTarget);
 								}
@@ -3971,10 +3079,10 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 		                    { return source.identity.kind == EditorSelectionKind::Asset; });
 		    auto result = containsAsset && assetDropAction ? assetDropAction(scene, drag, {}, zone, documentId)
 		                                                   : ApplyHierarchyDrop(scene, drag, {}, zone, documentId);
-	    if (result)
-	    {
-		MarkDragDropSucceeded();
-	    }
+		    if (result)
+		    {
+			    MarkDragDropSucceeded();
+		    }
 		    changed |= static_cast<bool>(result);
 		    commandDiagnostic = result ? String{} : result.error;
 	    });
@@ -3987,8 +3095,8 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 		pendingDeletePrimary = {};
 	}
 	if (selection && !selection->entries.empty() && !pointerOverHierarchyRow && !ImGui::IsAnyItemHovered() &&
-	    ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
-	    ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::GetDragDropPayload())
+	    ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+	    !ImGui::GetDragDropPayload())
 	{
 		if (selection->SelectEntries({}))
 		{

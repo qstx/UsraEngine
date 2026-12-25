@@ -3,6 +3,7 @@
 #include <Application/PlaySession.hpp>
 #include <Assets/SceneDraft.hpp>
 #include <Scene/GameViewSettings.hpp>
+#include <Scene/SceneViewInteraction.hpp>
 #include <Scene/EditorGizmo.hpp>
 #include <Scene/ViewportLayout.hpp>
 #include <Scene/EditorRenderViewport.hpp>
@@ -16,22 +17,12 @@ namespace Ursa::Editor
 class EditorScenePreview;
 struct EditorSelectionContext;
 
-struct SceneDropPoint
-{
-	Vec3 world;
-	bool hitGeometry = false;
-};
-
 struct SceneCameraAspectState
 {
 	String key;
 	const Camera* camera = nullptr;
 	Float32 aspectFactor = 1.f;
 };
-
-Result<SceneDropPoint> ResolveSceneDropPoint(const Camera& camera, Float32 aspect, const ViewportLayout& layout,
-                                             ViewportPoint screenPosition,
-                                             const Vector<Rendering::RenderObject>& renderObjects);
 
 class SceneViewPanel final
 {

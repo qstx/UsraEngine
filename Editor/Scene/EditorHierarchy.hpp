@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Scene/EditorHierarchyDragDrop.hpp>
+#include <Scene/EditorHierarchyViewState.hpp>
 #include <Scene/Scene.hpp>
 #include <Vfs/VirtualFileSystem.hpp>
 #include <Workspace/EditorCommands.hpp>
@@ -19,20 +21,6 @@ struct LinkedSceneResource;
 namespace Ursa::Editor
 {
 struct EditorDragSession;
-enum class HierarchyDropZone
-{
-	Above,
-	Into,
-	Below
-};
-
-HierarchyDropZone ClassifyHierarchyDropZone(float rowY, float rowTop, float rowBottom);
-Result<Vector<EditorSelectionEntry>>
-NormalizeHierarchyDragSources(const EditorDragSession& session, ResourceId documentId, bool playSession,
-                              const std::function<ResourceId(ResourceId)>& parentOf);
-Result<void> ApplyHierarchyDrop(Scene& scene, const EditorDragSession& session, ResourceId targetId,
-                                HierarchyDropZone zone, ResourceId documentId);
-Result<void> SetSceneGameObjectWorldTransform(Scene& scene, const GameObject::Ptr& object, const Mat4& worldTransform);
 
 class EditorHierarchy final
 {
@@ -46,19 +34,21 @@ public:
 	using PasteAsChildAction = std::function<Result<void>()>;
 	using ContextMenuDrawer = std::function<Result<UInt32>(UInt32 capabilities)>;
 	using InputAction = std::function<Result<UInt32>(UInt32 capabilities)>;
+
 	void SetContextMenuDrawer(ContextMenuDrawer drawer)
 	{
 		contextMenuDrawer = std::move(drawer);
 	}
+
 	void SetInputAction(InputAction action)
 	{
 		inputAction = std::move(action);
 	}
+
 	Result<void> Select(const Scene& scene, GameObject::Ptr node);
 	Result<void> SelectChildren(const Scene& scene, EditorSelectionContext& selection, ResourceId documentId,
-                            bool playSession);
-	Result<void> SelectChildren(const PrefabAsset& asset, EditorSelectionContext& selection,
-	                            ResourceId documentId);
+	                            bool playSession);
+	Result<void> SelectChildren(const PrefabAsset& asset, EditorSelectionContext& selection, ResourceId documentId);
 	Result<void> InvertSelection(const Scene& scene, EditorSelectionContext& selection, ResourceId documentId,
 	                             bool playSession);
 	Result<void> InvertSelection(const PrefabAsset& asset, EditorSelectionContext& selection, ResourceId documentId);
@@ -73,16 +63,18 @@ public:
 	void ClearDefaultParent();
 	ResourceId DefaultParent(const Scene& scene, ResourceId documentId) const;
 	void ToggleSceneObjectVisibility(Scene& scene, const GameObject::Ptr& object, bool onlyThisObject);
-	void ToggleSceneObjectsVisibility(Scene& scene, const Vector<GameObject::Ptr>& objects, bool onlyThisObject = false);
+	void ToggleSceneObjectsVisibility(Scene& scene, const Vector<GameObject::Ptr>& objects,
+	                                  bool onlyThisObject = false);
 	void ToggleSceneObjectPickability(Scene& scene, const GameObject::Ptr& object, bool onlyThisObject);
-	void ToggleSceneObjectsPickability(Scene& scene, const Vector<GameObject::Ptr>& objects, bool onlyThisObject = false);
+	void ToggleSceneObjectsPickability(Scene& scene, const Vector<GameObject::Ptr>& objects,
+	                                   bool onlyThisObject = false);
 	Vector<ResourceId> SceneVisibilityExclusions(const Scene& scene) const;
 	String SerializeSceneViewOverrides(const Scene& scene) const;
 	Result<void> RestoreSceneViewOverrides(Scene& scene, const String& text);
 
 	UInt64 SceneViewOverridesRevision() const
 	{
-		return sceneViewOverridesRevision;
+		return sceneViewState.SceneViewOverridesRevision();
 	}
 
 	Result<GameObject::Ptr> SelectedGameObject(const Scene& scene) const;
@@ -153,7 +145,7 @@ public:
 	                  EditorSelectionContext* selection = nullptr, ResourceId documentId = {}, bool playSession = false,
 	                  UInt64 documentRevision = 0, DuplicateObjectsAction duplicateObjects = {},
 	                  DeleteObjectsAction deleteObjects = {}, AssetDropAction assetDrop = {}, String sceneName = {},
-	                 VirtualFileSystem* userFiles = nullptr, bool copySelectionAvailable = false,
+	                  VirtualFileSystem* userFiles = nullptr, bool copySelectionAvailable = false,
 	                  bool pasteAsChildAvailable = false, CopySelectionAction copyAction = {},
 	                  CutSelectionAction cutAction = {}, PasteAsChildAction pasteAction = {});
 
@@ -179,16 +171,12 @@ private:
 	                            bool filtering, bool expandFilteredBranches);
 
 	ResourceId selected;
-	ResourceId defaultParent;
-	ResourceId defaultParentDocument;
+	EditorHierarchyViewState sceneViewState;
 	Vector<ImGuiID> hierarchyRowIds;
 	Vector<EditorSelectionEntry> visibleSelectionRows;
 	ResourceId keyboardFocusTarget;
 	bool focusSelectionRequested = false;
 	bool searchFocusRequested = false;
-	Vector<std::pair<ResourceId, bool>> sceneVisibilityOverrides;
-	Vector<std::pair<ResourceId, bool>> scenePickabilityOverrides;
-	UInt64 sceneViewOverridesRevision = 0;
 	Map<String, bool> prefabObjects;
 	Map<String, String> prefabInstanceByObject;
 	PendingEditorSelectionClick pendingSelectionClick;
