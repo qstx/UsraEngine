@@ -1,17 +1,10 @@
-ursa_add_test_executable(UrsaShaderSourceTests ShaderSourceTests.cpp)
-target_link_libraries(UrsaShaderSourceTests PRIVATE Ursa::Engine)
+ursa_add_cpu_tests(UrsaEngineShaderCpuTests
+  ShaderSourceTests.cpp ShaderVariantTests.cpp)
+target_link_libraries(UrsaEngineShaderCpuTests PRIVATE Ursa::Engine)
 
-add_test(NAME UrsaShaderSourceTests COMMAND UrsaShaderSourceTests)
-
-ursa_add_test_executable(UrsaShaderVariantTests ShaderVariantTests.cpp)
-target_link_libraries(UrsaShaderVariantTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaShaderVariantTests COMMAND UrsaShaderVariantTests)
-
-ursa_add_test_executable(UrsaShaderSourceLibraryTests ShaderSourceLibraryTests.cpp)
-target_link_libraries(UrsaShaderSourceLibraryTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaShaderSourceLibraryTests COMMAND UrsaShaderSourceLibraryTests)
+ursa_add_cpu_tests(UrsaEngineShaderLibraryCpuTests
+  ShaderSourceLibraryTests.cpp ShaderAssetTests.cpp)
+target_link_libraries(UrsaEngineShaderLibraryCpuTests PRIVATE Ursa::Engine)
 
 ursa_add_test_executable(UrsaShaderCompilerTests ShaderCompilerTests.cpp)
 target_link_libraries(UrsaShaderCompilerTests PRIVATE Ursa::Engine)
@@ -44,10 +37,6 @@ target_compile_definitions(UrsaShaderExampleImportTests PRIVATE
 
 add_test(NAME UrsaShaderExampleImportTests COMMAND UrsaShaderExampleImportTests)
 
-ursa_add_test_executable(UrsaShaderAssetTests ShaderAssetTests.cpp)
-target_link_libraries(UrsaShaderAssetTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaShaderAssetTests COMMAND UrsaShaderAssetTests)
 set(URSA_SHADER_TEST_PAK "${URSA_BINARY_ROOT}/Package/$<CONFIG>/ShaderContent.pak")
 
 ursa_add_test_executable(UrsaShaderPackageTests ShaderPackageTests.cpp)

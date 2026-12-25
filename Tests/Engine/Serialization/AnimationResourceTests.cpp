@@ -204,7 +204,7 @@ void Run()
 }
 } // namespace
 
-int main()
+int RunAnimationResourceTests()
 {
 	try
 	{

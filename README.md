@@ -353,7 +353,7 @@ if (!child->SetLocalTransform(local))
 const Ursa::Mat4 world = child->WorldTransform().value;
 ```
 
-Each GameObject has local position, quaternion rotation, scale, and an enabled flag. World transforms combine ancestor and local transforms; disabling a parent also makes its descendants inactive. The `UrsaGameObjectTests` and `UrsaSceneGraphTests` targets exercise detached object trees, Scene attachment, handles, transforms, activation, and rendering-data collection.
+Each GameObject has local position, quaternion rotation, scale, and an enabled flag. World transforms combine ancestor and local transforms; disabling a parent also makes its descendants inactive. The `UrsaGameObjectTests` and `UrsaSceneGraphTests` CTest cases exercise detached object trees, Scene attachment, handles, transforms, activation, and rendering-data collection.
 
 Components derive from `<Scene/Component.hpp>`'s `Component` and are owned by their GameObject. Use `GameObject::AddComponent<T>()`, `FindComponent<T>()`, and `FindComponents<T>()`; use `Scene` component operations when a persistent `ComponentId` is needed. Multiple components of the same type may be attached to one GameObject. `ComponentId` handles are invalidated on removal. An inactive parent or disabled component pauses callbacks without restarting it after reactivation.
 

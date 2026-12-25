@@ -189,7 +189,7 @@ void TestSharedFrameOrderAndTime()
 }
 } // namespace
 
-int main()
+int RunFrameSchedulerTests()
 {
 	try
 	{

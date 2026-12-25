@@ -92,7 +92,7 @@ Ursa 材质布局不是 `UnityPerMaterial` 的 ABI 兼容副本。固定顺序�
 当前可复现验证入口：`UrsaShaderExampleImportTests` 通过 DXC 导入/编译新库示例，`UrsaShaderPackageBuild` 从清空后的测试 Library 生成 Pak，`UrsaShaderPackageTests` 验证内置 GUID、元数据、运行产物和旧路径不可加载；`UrsaRenderCommandExecutorTests` GPU 读回验证深度写入/采样、世界法线/中性背景及颜色快照；`UrsaRenderSceneTests` 验证缺失 `DepthNormals` 时按 Shader 身份报错。Windows PowerShell 命令：
 
 ```powershell
-cmake --build Engine/Build --config Release --target UrsaShaderExampleImportTests UrsaShaderPackageTests UrsaRenderSceneTests UrsaRenderCommandExecutorTests UrsaMaterialMigrationTests UrsaManagedTestAssemblies UrsaDotNetHostTests
+cmake --build Engine/Build --config Release --target UrsaShaderExampleImportTests UrsaShaderPackageTests UrsaEngineRenderingCpuTests UrsaRenderCommandExecutorTests UrsaMaterialMigrationTests UrsaManagedTestAssemblies UrsaDotNetHostTests
 $env:TEMP = (Resolve-Path 'Engine\Build\Temp\CodexTestTemp').Path
 $env:TMP = $env:TEMP
 ctest --test-dir Engine/Build -C Release -R '^(UrsaShaderExampleImportTests|UrsaShaderPackageTests|UrsaRenderSceneTests|UrsaRenderCommandExecutorTests|UrsaMaterialMigrationTests|UrsaDotNetHostSmoke)$' --output-on-failure

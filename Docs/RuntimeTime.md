@@ -80,7 +80,7 @@ public sealed class Weapon : Behaviour
 TimeState 和 Runtime 绑定已更新。同步重建 Editor、Player、原生宿主和托管程序集，再用同一构建重新导入脚本。已有场景无需修改。
 
 ```powershell
-cmake --build . --config Debug --target UrsaFrameSchedulerTests UrsaManagedSceneApiTests UrsaDotNetHostTests UrsaBindingSnapshotTests
+cmake --build . --config Debug --target UrsaEngineApplicationCpuTests UrsaManagedSceneApiTests UrsaDotNetHostTests UrsaBindingSnapshotTests
 ctest -C Debug -R '^Ursa(FrameScheduler|ManagedTime|ManagedSceneApi|ManagedProtocol|BindingSnapshot)Tests$' --output-on-failure
 ```
 

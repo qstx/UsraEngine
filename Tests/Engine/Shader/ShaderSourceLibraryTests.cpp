@@ -91,7 +91,7 @@ ENDHLSL
 )shader";
 } // namespace
 
-int main()
+int RunShaderSourceLibraryTests()
 {
 	try
 	{

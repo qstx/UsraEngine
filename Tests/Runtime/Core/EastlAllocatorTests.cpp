@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-int main()
+int RunEastlAllocatorTests()
 {
 	eastl::allocator allocator;
 	void* ordinary = allocator.allocate(37);
@@ -34,4 +34,5 @@ int main()
 	{
 		return 4;
 	}
+	return 0;
 }

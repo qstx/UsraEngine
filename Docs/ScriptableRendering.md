@@ -216,7 +216,7 @@ Scene、Game 与材质 Preview 共用活动项目管线，但使用不同场景�
 建议按以下顺序复跑资产与活动管线测试；实际窗口交互仍按 OpenSpec 的 Editor 验收任务记录：
 
 ```powershell
-cmake --build Engine/Build --config Release --target UrsaEditor UrsaScriptBuildTests UrsaScriptableAssetSourceTests UrsaGraphicsSettingsTests UrsaDotNetHostTests UrsaMaterialDraftTests -- /m:2 /nr:false /p:CL_MPCount=1
+cmake --build Engine/Build --config Release --target UrsaEditor UrsaScriptBuildTests UrsaScriptableAssetSourceTests UrsaEngineRenderingCpuTests UrsaDotNetHostTests UrsaMaterialDraftTests -- /m:2 /nr:false /p:CL_MPCount=1
 ctest --test-dir Engine/Build -C Release -R '^(UrsaScriptBuildTests|UrsaScriptableAssetSourceTests|UrsaGraphicsSettingsTests|UrsaMaterialDraftTests|UrsaDotNetHostSmoke)$' --output-on-failure
 ```
 

@@ -2,7 +2,7 @@
 
 #include <string>
 
-int main()
+int RunStringInteropTests()
 {
 	const std::string ascii("a\0b", 3);
 	if (Ursa::ToStdString(Ursa::ToUrsaString(ascii)) != ascii)
@@ -22,4 +22,5 @@ int main()
 	{
 		return 3;
 	}
+	return 0;
 }

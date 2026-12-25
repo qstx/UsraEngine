@@ -3,7 +3,7 @@
 #include <thread>
 #include <stdexcept>
 
-int main()
+int RunProfilerCompileTests()
 {
 	Ursa::String message = "Profiler facade compile test";
 	URSA_PROFILE_FRAME("Ursa Profiler Compile Test");

@@ -96,7 +96,7 @@ void TestThreadIsolation()
 }
 } // namespace
 
-int main()
+int RunTemporaryAllocatorTests()
 {
 	try
 	{

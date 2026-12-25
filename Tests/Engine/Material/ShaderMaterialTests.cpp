@@ -57,7 +57,7 @@ ShaderAsset MakeShader()
 }
 } // namespace
 
-int main()
+int RunShaderMaterialTests()
 {
 	try
 	{

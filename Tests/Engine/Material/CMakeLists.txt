@@ -1,12 +1,6 @@
-ursa_add_test_executable(UrsaMaterialTests MaterialTests.cpp)
-target_link_libraries(UrsaMaterialTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaMaterialTests COMMAND UrsaMaterialTests)
-
-ursa_add_test_executable(UrsaShaderMaterialTests ShaderMaterialTests.cpp)
-target_link_libraries(UrsaShaderMaterialTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaShaderMaterialTests COMMAND UrsaShaderMaterialTests)
+ursa_add_cpu_tests(UrsaEngineMaterialCpuTests
+  MaterialTests.cpp ShaderMaterialTests.cpp)
+target_link_libraries(UrsaEngineMaterialCpuTests PRIVATE Ursa::Engine)
 
 ursa_add_test_executable(UrsaMaterialMigrationTests MaterialMigrationTests.cpp)
 target_link_libraries(UrsaMaterialMigrationTests PRIVATE Ursa::Engine)

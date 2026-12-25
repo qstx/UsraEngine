@@ -1,9 +1,7 @@
-ursa_add_test_executable(UrsaMeshTests MeshTests.cpp)
-target_link_libraries(UrsaMeshTests PRIVATE Ursa::Engine)
-add_test(NAME UrsaMeshTests COMMAND UrsaMeshTests)
-ursa_add_test_executable(UrsaMeshComponentTests MeshComponentTests.cpp)
-target_link_libraries(UrsaMeshComponentTests PRIVATE Ursa::Engine)
-add_test(NAME UrsaMeshComponentTests COMMAND UrsaMeshComponentTests)
+ursa_add_cpu_tests(UrsaEngineMeshCpuTests
+  MeshTests.cpp MeshComponentTests.cpp)
+target_link_libraries(UrsaEngineMeshCpuTests PRIVATE Ursa::Engine)
+
 ursa_add_test_executable(UrsaMeshResourceTests MeshResourceTests.cpp)
 target_link_libraries(UrsaMeshResourceTests PRIVATE Ursa::Engine)
 add_test(NAME UrsaMeshResourceTests COMMAND UrsaMeshResourceTests)

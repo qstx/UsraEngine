@@ -75,7 +75,7 @@ Player 传入 `--hidden --replay Replay.json`，省略 `--frames` 时运行至�
 
 ```powershell
 $b = 'Engine/Build/VS2026-Tests'
-cmake --build $b --config Debug --target UrsaScriptPlayer UrsaDemoSuiteEditorTests UrsaAssetImport UrsaPak UrsaFrameSchedulerTests UrsaGuiFrameTests
+cmake --build $b --config Debug --target UrsaScriptPlayer UrsaDemoSuiteEditorTests UrsaAssetImport UrsaPak UrsaEngineApplicationCpuTests UrsaGuiFrameTests
 ctest --test-dir $b -C Debug -R '^Ursa(VisualDiff|FrameScheduler|GuiFrame|DemoSuite(Player|Editor|Range|RangeEditor))Tests$' --output-on-failure
 ```
 

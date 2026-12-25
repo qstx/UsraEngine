@@ -539,7 +539,7 @@ void TestPrefab()
 }
 } // namespace
 
-int main()
+int RunPhysicsTests()
 {
 	try
 	{

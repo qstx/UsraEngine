@@ -138,7 +138,7 @@ if ($LASTEXITCODE -eq 0) { dotnet "$out/Tests/Ursa.ManagedHost.ProtocolTests.dll
 原生回归在启用测试和 Editor 的 CMake 构建目录执行。快照测试创建默认材质，场景绑定测试需要图形设备，CTest 会为两者准备隔离的运行时资源。
 
 ```powershell
-cmake --build . --config Debug --target UrsaMeshAssetEditorTests UrsaGameObjectTests UrsaSceneGraphTests UrsaManagedHandleTests UrsaBindingSnapshotTests UrsaManagedSceneApiTests UrsaFrameSchedulerTests UrsaGuiFrameTests UrsaPlaySessionTests UrsaEditorPlayToolbarTests UrsaImGuiBridgeTests UrsaDotNetHostTests
+cmake --build . --config Debug --target UrsaMeshAssetEditorTests UrsaEngineSceneCpuTests UrsaSceneGraphTests UrsaManagedHandleTests UrsaBindingSnapshotTests UrsaManagedSceneApiTests UrsaEngineApplicationCpuTests UrsaGuiFrameTests UrsaPlaySessionTests UrsaEditorPlayToolbarTests UrsaImGuiBridgeTests UrsaDotNetHostTests
 ctest -C Debug -R '^Ursa(MeshAssetEditor|GameObject|SceneGraph|ManagedHandle|BindingSnapshot|ManagedSceneApi|FrameScheduler|GuiFrame|PlaySession|EditorPlayToolbar|ImGuiBridge|ManagedGui|ManagedProtocol)Tests$' --output-on-failure
 ```
 

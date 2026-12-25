@@ -39,7 +39,7 @@ VirtualPath Path(const char* path)
 }
 } // namespace
 
-int main()
+int RunSceneBuildSettingsTests()
 {
 	try
 	{

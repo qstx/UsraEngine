@@ -57,7 +57,7 @@ public:
 };
 } // namespace
 
-int main()
+int RunArchiveTests()
 {
 	try
 	{

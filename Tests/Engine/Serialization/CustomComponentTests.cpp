@@ -276,7 +276,7 @@ void TestCustomComponents(const std::filesystem::path& root)
 }
 } // namespace
 
-int main()
+int RunCustomComponentTests()
 {
 	try
 	{

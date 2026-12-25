@@ -1,15 +1,7 @@
-ursa_add_test_executable(UrsaMemoryFrameTests MemoryFrameTests.cpp)
-target_link_libraries(UrsaMemoryFrameTests PRIVATE Ursa::Engine)
+ursa_add_cpu_tests(UrsaEngineApplicationCpuTests
+  MemoryFrameTests.cpp FrameSchedulerTests.cpp SceneBuildSettingsTests.cpp)
+target_link_libraries(UrsaEngineApplicationCpuTests PRIVATE Ursa::Engine)
 
-add_test(NAME UrsaMemoryFrameTests COMMAND UrsaMemoryFrameTests)
-
-ursa_add_test_executable(UrsaFrameSchedulerTests FrameSchedulerTests.cpp)
-target_link_libraries(UrsaFrameSchedulerTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaFrameSchedulerTests COMMAND UrsaFrameSchedulerTests)
-ursa_add_test_executable(UrsaSceneBuildSettingsTests SceneBuildSettingsTests.cpp)
-target_link_libraries(UrsaSceneBuildSettingsTests PRIVATE Ursa::Engine)
-add_test(NAME UrsaSceneBuildSettingsTests COMMAND UrsaSceneBuildSettingsTests)
 ursa_add_test_executable(UrsaRuntimeSceneManagerTests RuntimeSceneManagerTests.cpp)
 target_link_libraries(UrsaRuntimeSceneManagerTests PRIVATE Ursa::Engine)
 add_test(NAME UrsaRuntimeSceneManagerTests COMMAND UrsaRuntimeSceneManagerTests)

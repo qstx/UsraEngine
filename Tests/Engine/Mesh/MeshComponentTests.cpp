@@ -204,7 +204,7 @@ void MaterialBinding()
 }
 } // namespace
 
-int main()
+int RunMeshComponentTests()
 {
 	try
 	{

@@ -1,0 +1,17 @@
+#include <cstdio>
+#include <cstring>
+
+@URSA_TEST_DISPATCH_DECLARATIONS@
+
+int main(int argc, char** argv)
+{
+	if (argc != 2)
+	{
+		std::fprintf(stderr, "usage: <dispatched-test> <test-case>\n");
+		return 2;
+	}
+	const char* testCase = argv[1];
+@URSA_TEST_DISPATCH_BRANCHES@
+	std::fprintf(stderr, "unknown test case: %s\n", testCase);
+	return 2;
+}

@@ -167,7 +167,7 @@ void TestWorldSnapshotAndCapacity()
 }
 } // namespace
 
-int main()
+int RunLightingTests()
 {
 	try
 	{

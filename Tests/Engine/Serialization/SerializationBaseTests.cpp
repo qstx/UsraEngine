@@ -177,7 +177,7 @@ void TestAtomicWrite(const std::filesystem::path& directory)
 }
 } // namespace
 
-int main()
+int RunSerializationBaseTests()
 {
 	try
 	{

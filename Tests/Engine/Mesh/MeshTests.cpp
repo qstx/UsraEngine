@@ -155,7 +155,7 @@ void SkinCloneAndValidation()
 }
 } // namespace
 
-int main()
+int RunMeshTests()
 {
 	try
 	{

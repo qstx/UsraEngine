@@ -25,7 +25,7 @@ void Expect(bool value, const char* message)
 }
 } // namespace
 
-int main()
+int RunShaderPassSelectionTests()
 {
 	try
 	{

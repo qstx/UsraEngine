@@ -1,24 +1,17 @@
+ursa_add_cpu_tests(UrsaEngineSerializationCpuTests
+  AnimationResourceTests.cpp ArchiveTests.cpp)
+target_link_libraries(UrsaEngineSerializationCpuTests PRIVATE Ursa::Engine)
+
+ursa_add_cpu_tests(UrsaEngineSerializationStorageCpuTests
+  SerializationBaseTests.cpp CustomComponentTests.cpp)
+target_link_libraries(UrsaEngineSerializationStorageCpuTests PRIVATE Ursa::Engine)
+
 ursa_add_test_executable(UrsaResourceVfsTests ResourceVfsTests.cpp)
 target_link_libraries(UrsaResourceVfsTests PRIVATE Ursa::Engine)
 target_compile_definitions(UrsaResourceVfsTests PRIVATE URSA_TEST_ENGINE_ASSET_ROOT="${URSA_SOURCE_ROOT}/Assets")
 
 add_test(NAME UrsaResourceVfsTests COMMAND UrsaResourceVfsTests)
 ursa_require_test_content(UrsaResourceVfsTests UrsaResourceVfsTests)
-
-ursa_add_test_executable(UrsaAnimationResourceTests AnimationResourceTests.cpp)
-target_link_libraries(UrsaAnimationResourceTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaAnimationResourceTests COMMAND UrsaAnimationResourceTests)
-
-ursa_add_test_executable(UrsaSerializationBaseTests SerializationBaseTests.cpp)
-target_link_libraries(UrsaSerializationBaseTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaSerializationBaseTests COMMAND UrsaSerializationBaseTests)
-
-ursa_add_test_executable(UrsaArchiveTests ArchiveTests.cpp)
-target_link_libraries(UrsaArchiveTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaArchiveTests COMMAND UrsaArchiveTests)
 
 ursa_add_test_executable(UrsaAssetPersistenceTests AssetPersistenceTests.cpp)
 target_link_libraries(UrsaAssetPersistenceTests PRIVATE Ursa::Engine)
@@ -31,11 +24,6 @@ target_link_libraries(UrsaScenePersistenceTests PRIVATE Ursa::Engine)
 
 add_test(NAME UrsaScenePersistenceTests COMMAND UrsaScenePersistenceTests)
 ursa_require_test_content(UrsaScenePersistenceTests UrsaScenePersistenceTests)
-
-ursa_add_test_executable(UrsaCustomComponentTests CustomComponentTests.cpp)
-target_link_libraries(UrsaCustomComponentTests PRIVATE Ursa::Engine)
-
-add_test(NAME UrsaCustomComponentTests COMMAND UrsaCustomComponentTests)
 
 ursa_add_test_executable(UrsaPrefabTests PrefabTests.cpp)
 target_link_libraries(UrsaPrefabTests PRIVATE Ursa::Engine)

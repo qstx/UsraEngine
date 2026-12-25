@@ -111,7 +111,7 @@ void TestProceduralTextures()
 }
 } // namespace
 
-int main()
+int RunMaterialTests()
 {
 	try
 	{

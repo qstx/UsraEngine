@@ -707,7 +707,7 @@ void TestIndependentShadowCasterCulling()
 }
 } // namespace
 
-int main()
+int RunRenderSceneTests()
 {
 	try
 	{

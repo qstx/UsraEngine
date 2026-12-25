@@ -37,7 +37,7 @@ void WriteUInt(Vector<UInt8>& bytes, Size offset, UInt32 value)
 }
 } // namespace
 
-int main()
+int RunRenderCommandProtocolTests()
 {
 	try
 	{

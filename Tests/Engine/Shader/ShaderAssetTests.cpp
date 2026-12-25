@@ -52,7 +52,7 @@ CompiledShaderStage MakeStage(ProgramStage stage, const char* entryPoint)
 }
 } // namespace
 
-int main()
+int RunShaderAssetTests()
 {
 	try
 	{

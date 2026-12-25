@@ -164,7 +164,7 @@ void TestSortCleanup()
 }
 } // namespace
 
-int main()
+int RunMemoryFactoryTests()
 {
 	try
 	{

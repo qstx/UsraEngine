@@ -157,7 +157,7 @@ void TestHeapReuse()
 }
 } // namespace
 
-int main()
+int RunMemoryAllocatorTests()
 {
 	try
 	{

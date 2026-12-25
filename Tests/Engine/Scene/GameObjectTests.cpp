@@ -139,7 +139,7 @@ void TestDetachedComponentsAndInvalidation()
 }
 } // namespace
 
-int main()
+int RunGameObjectTests()
 {
 	try
 	{

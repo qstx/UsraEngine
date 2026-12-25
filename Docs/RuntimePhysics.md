@@ -198,7 +198,7 @@ public sealed class Walk : Behaviour
 在启用测试和 Editor 的构建目录运行以下命令。
 
 ```powershell
-cmake --build . --config Debug --target UrsaPhysicsTests UrsaDotNetHostTests UrsaBindingSnapshotTests
+cmake --build . --config Debug --target UrsaEngineSceneCpuTests UrsaDotNetHostTests UrsaBindingSnapshotTests
 ctest -C Debug -R '^Ursa(Physics|ManagedPhysics|ManagedProtocol|BindingSnapshot)Tests$' --output-on-failure
 ```
 
