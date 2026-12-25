@@ -17,7 +17,7 @@ add_dependencies(UrsaBindingsNativeFixture UrsaBindingsFixtureGenerated)
 # The executable owns Runtime once and hosts CoreCLR; no instrumented DLL unload or duplicate core sources.
 target_link_libraries(UrsaBindingsNativeFixture PRIVATE Ursa::Engine "${URSA_DOTNET_HOST_PACK}/nethost.lib")
 target_include_directories(UrsaBindingsNativeFixture PRIVATE
-  "${URSA_SOURCE_ROOT}/Engine" "${CMAKE_CURRENT_SOURCE_DIR}/Native" "${bindingsGenerated}/Native"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Native" "${bindingsGenerated}/Native"
   "${URSA_DOTNET_HOST_PACK}")
 ursa_source_groups(UrsaBindingsNativeFixture "Tests/Bindings")
 ursa_attach_dotnet_host_runtime(UrsaBindingsNativeFixture)

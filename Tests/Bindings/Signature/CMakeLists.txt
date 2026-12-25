@@ -6,7 +6,9 @@ add_library(SignatureProbe STATIC Entry.cpp)
 target_include_directories(SignatureProbe PRIVATE
   "${BINDING_PROBE_ROOT}" "${BINDING_PROBE_ROOT}/Generated/Native"
   "${URSA_SOURCE_ROOT}/Tests/Bindings/Native"
-  "${URSA_SOURCE_ROOT}/Engine" "${URSA_SOURCE_ROOT}/Runtime"
+  "${URSA_SOURCE_ROOT}/Source/Runtime/Engine/Public"
+  "${URSA_SOURCE_ROOT}/Source/Runtime/Assets/Public"
+  "${URSA_SOURCE_ROOT}/Source/Runtime/Core/Public"
   "${URSA_SOURCE_ROOT}/ThirdParty/eastl/include"
   "${URSA_SOURCE_ROOT}/ThirdParty/eabase/include/Common")
 if(MSVC)
