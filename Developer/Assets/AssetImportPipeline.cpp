@@ -2,6 +2,9 @@
 #include <Assets/ScriptBuildService.hpp>
 #include <Assets/ManagedImportRequirements.hpp>
 #include <Vfs/RuntimeMountProfile.hpp>
+#include <Vfs/MemoryFileProvider.hpp>
+#include <Vfs/DirectoryFileProvider.hpp>
+#include <Vfs/PakArchive.hpp>
 #include <Vfs/BuildResourceManifest.hpp>
 #include <Core/StringInterop.hpp>
 #include <Core/Log.hpp>
@@ -377,18 +380,133 @@ void AddManagedContent(ProjectWorkspace& workspace, const AssetImportOptions& op
 }
 } // namespace
 
+namespace
+{
+Result<VirtualFileSystem> OpenProjectFiles(const std::filesystem::path& root, const std::filesystem::path& package,
+                                           const std::filesystem::path& builtinSource, const String& applicationId)
+{
+	RuntimeMountProfileConfig profile;
+	profile.mode = package.empty() ? RuntimeMountMode::Editor : RuntimeMountMode::PackagedRuntime;
+	profile.applicationId = applicationId;
+	profile.projectAssetsDirectory = root / "Assets";
+	profile.projectLibraryDirectory = root / "Library";
+	if (package.empty())
+	{
+		auto sourceRoot = ResolveEngineSourceRoot(builtinSource);
+		if (!sourceRoot)
+		{
+			return Result<VirtualFileSystem>::Failure(sourceRoot.error);
+		}
+		profile.engineDirectories = {sourceRoot.value};
+	}
+	else
+	{
+		auto archive = PakArchive::Open(package);
+		if (!archive)
+		{
+			return Result<VirtualFileSystem>::Failure(archive.error);
+		}
+		for (const String scheme : {String(engineScheme), String(projectScheme)})
+		{
+			auto view = archive.value->View(scheme);
+			if (!view)
+			{
+				return Result<VirtualFileSystem>::Failure(view.error);
+			}
+			profile.packagedProviders.push_back({scheme, view.value});
+		}
+	}
+	return OpenRuntimeFileSystem(profile);
+}
+} // namespace
+
+Result<std::unique_ptr<ProjectWorkspace>> AssetImportPipeline::OpenEditingProject(const std::filesystem::path& root,
+                                                                                  const std::filesystem::path& package)
+{
+	using OpenResult = Result<std::unique_ptr<ProjectWorkspace>>;
+	auto files = OpenProjectFiles(root, package, {}, PathToUrsaString(CurrentExecutablePath().stem()));
+	if (!files)
+	{
+		return OpenResult::Failure(files.error);
+	}
+	auto openedResult = ProjectWorkspace::FromFilesystem(root, files.value);
+	if (!openedResult)
+	{
+		return OpenResult::Failure(openedResult.error);
+	}
+	auto openedWorkspace = std::move(openedResult.value);
+	if (package.empty())
+	{
+		AssetImportOptions options;
+		options.bootstrapOnly = true;
+		options.buildScripts = false;
+		auto prepared = AssetImportPipeline::Prepare(*openedWorkspace, options);
+		if (!prepared)
+		{
+			return OpenResult::Failure(prepared.error);
+		}
+		openedWorkspace->SetImportRuleDescriptions(prepared.value.rules);
+		auto assigned = openedWorkspace->SetRuntimeContentView(prepared.value.runtimeFiles);
+		if (!assigned)
+		{
+			return OpenResult::Failure(assigned.error);
+		}
+	}
+	else
+	{
+		// A read-only player package has no Editor shaders or font. Prepare only
+		// SDK bootstrap content in this project's Library, without modifying the pak.
+		VirtualFileSystem bootstrapFiles;
+		auto builtinRoot = ResolveEngineSourceRoot();
+		if (!builtinRoot)
+		{
+			return OpenResult::Failure(builtinRoot.error);
+		}
+		auto mounted = bootstrapFiles.Mount(engineScheme, builtinRoot.value, MountAccess::ReadOnly);
+		if (mounted)
+		{
+			mounted = bootstrapFiles.MountProvider(projectScheme, std::make_shared<MemoryFileProvider>(),
+			                                       MountAccess::ReadWrite);
+		}
+		if (mounted)
+		{
+			auto library = DirectoryFileProvider::Open(root / "Library", true);
+			mounted = library ? bootstrapFiles.MountProvider(editorLibraryScheme, library.value, MountAccess::ReadWrite)
+			                  : Result<void>::Failure(library.error);
+		}
+		if (!mounted)
+		{
+			return OpenResult::Failure(mounted.error);
+		}
+		auto bootstrap = ProjectWorkspace::FromFilesystem(root, bootstrapFiles);
+		if (!bootstrap)
+		{
+			return OpenResult::Failure(bootstrap.error);
+		}
+		AssetImportOptions options;
+		options.bootstrapOnly = true;
+		options.buildScripts = false;
+		auto prepared = AssetImportPipeline::Prepare(*bootstrap.value, options);
+		if (!prepared)
+		{
+			return OpenResult::Failure(prepared.error);
+		}
+		openedWorkspace->SetImportRuleDescriptions(prepared.value.rules);
+		auto assigned = openedWorkspace->SetRuntimeContentView(prepared.value.runtimeFiles);
+		if (!assigned)
+		{
+			return OpenResult::Failure(assigned.error);
+		}
+	}
+	return OpenResult::Success(std::move(openedWorkspace));
+}
+
 Result<std::unique_ptr<ProjectWorkspace>> AssetImportPipeline::OpenProject(const std::filesystem::path& project,
                                                                            const std::filesystem::path& builtinSource)
 {
 	try
 	{
-		RuntimeMountProfileConfig profile;
-		profile.mode = RuntimeMountMode::Editor;
-		profile.applicationId = "UrsaAssetImport";
-		profile.engineDirectories = {Take(ResolveEngineSourceRoot(builtinSource))};
-		profile.projectAssetsDirectory = project / "Assets";
-		profile.projectLibraryDirectory = project / "Library";
-		auto files = Take(OpenRuntimeFileSystem(profile));
+		auto files = Take(OpenProjectFiles(project, {}, builtinSource, "UrsaAssetImport"));
 		auto lease = Take(files.AcquireExclusiveLease(Path("lib:Import.lock")));
 		auto workspace = Take(ProjectWorkspace::FromFilesystem(project, files));
 		Done(workspace->InitializeBuiltinAssets());

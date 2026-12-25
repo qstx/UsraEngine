@@ -41,7 +41,25 @@ struct EditorPlayToolbarTest
 {
 	static void Run(const std::filesystem::path& root)
 	{
+		AssetImportQueue queue;
+		const auto start = AssetImportQueue::Clock::time_point{};
+		const auto file = Take(VirtualPath::Parse("prj:test.png"));
+		queue.Request(file, true, start);
+		queue.Request({}, false, start + std::chrono::milliseconds(100));
+		Expect(!queue.TakeReady(start + std::chrono::milliseconds(349)), "Import debounce was not extended");
+		auto request = queue.TakeReady(start + std::chrono::milliseconds(350));
+		Expect(request && request->force && request->scope.scheme.empty() && !queue.Pending(),
+		       "Overlapping requests did not widen to one forced import");
+		queue.Reimport({file}, false, start);
+		request = queue.TakeReady(start + std::chrono::seconds(1));
+		Expect(request && request->sources.size() == 1 && request->sources.front() == file, "Lost targeted import");
+		queue.Reimport({file}, true, start);
+		request = queue.TakeReady(start + std::chrono::seconds(1));
+		Expect(request && request->force && request->sources.empty(), "Busy reimport did not widen to a full scan");
+
 		EditorApplication editor;
+		Expect(!editor.SelectionCommands().CanCopy() && !editor.SelectionCommands().CanPaste(),
+		       "Scene commands were enabled without an active document");
 		editor.project = std::make_unique<EditorProject>();
 		Done(RegisterBuiltinComponents(editor.project->components));
 		std::filesystem::create_directories(root / "Assets");
@@ -50,6 +68,12 @@ struct EditorPlayToolbarTest
 		    Take(ProjectWorkspace::Open(root, {{engineResourceScheme, root / "EngineAssets", MountAccess::ReadOnly}}));
 		Done(editor.workspace->InitializeBuiltinAssets());
 		Expect(editor.workspace->BuiltinDatabase() != nullptr, "Missing builtin database for asset scan test");
+		PanelVisibility visibility;
+		visibility.showGamePanel = false;
+		Done(visibility.Save(editor.workspace.get()));
+		PanelVisibility restored;
+		Done(restored.Load(editor.workspace.get()));
+		Expect(!restored.showGamePanel && restored.showProjectPanel, "Panel visibility did not round-trip");
 		editor.startupPlay = true;
 		editor.FinishAssetJobs();
 		Expect(!editor.assetScanJob.valid(), "Startup Play launched a competing asset scan");

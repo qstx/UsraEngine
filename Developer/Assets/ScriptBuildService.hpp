@@ -34,6 +34,13 @@ struct ScriptBuildReport
 class ScriptBuildService final
 {
 public:
+	static Result<std::unique_ptr<ScriptBuildService>> OpenProject(VirtualFileSystem& files);
+
+	AssetDatabase& Database() const
+	{
+		return database;
+	}
+
 	static Result<std::unique_ptr<ScriptBuildService>>
 	Open(VirtualFileSystem& filesystem, AssetDatabase& database, std::filesystem::path dotnetExecutable,
 	     std::filesystem::path runtimeAssembly, std::filesystem::path editorAssembly,
@@ -89,6 +96,7 @@ private:
 
 	Result<String> BuildFingerprint(ScriptAssemblyGroup group, const String& configuration) const;
 
+	std::unique_ptr<AssetDatabase> projectDatabase;
 	VirtualFileSystem& filesystem;
 	AssetDatabase& database;
 	std::filesystem::path dotnetExecutable;

@@ -21,6 +21,43 @@
 
 公开目标及别名继续使用 `UrsaRuntime` / `Ursa::Runtime`、`UrsaEngine` / `Ursa::Engine`、`UrsaDeveloper` / `Ursa::Developer`、`UrsaEditorCore` / `Ursa::Editor`、`UrsaDotNetHost` / `Ursa::DotNetHost`。Runtime 不依赖场景；Engine 不依赖宿主，宿主固定登记并链接 Engine。
 
+## 模块声明与依赖检查
+
+生产 C++ 工程使用 [ursa_module](../CMake/Modules.cmake)。每个目录由所属目标的 `DIRECTORIES` 声明递归登记，独立文件用 `SOURCES`，配置阶段产生的文件用 `GENERATED`。新增子目录超出已有声明时同步调整入口。以实际 [Developer 声明](../Developer/CMakeLists.txt) 为例，`TYPE`、`LAYER`、`ALIAS`、`FOLDER`、`OUTPUT` 分别控制目标类型、分层、别名、VS 分组与配置输出。公开和私有链接、包含目录、编译定义分别使用 `PUBLIC` / `PRIVATE`、`*_INCLUDES`、`*_DEFINITIONS`。无 CMake 目标的系统库或 SDK 文件用 `SYSTEM`，显式构建顺序用 `DEPENDS`。程序通过 `HOST_RUNTIME` 启用宿主复制和调试配置。
+
+配置结束时从实际 CMake 目标读取直接和接口链接、构建依赖及源码归属，解析别名与 Publish 条件，导出构建目录中的 `UrsaModules.tsv`。该文件由配置覆盖。检查按 Runtime、Engine、Host、Developer、Editor、Program 的顺序阻止反向依赖，覆盖显式托管桥接目标。依赖闭包检查将静态库的私有链接与接口传播分开。公开头只能使用自己的公开头和公开依赖提供的头。实现可以使用私有依赖，但无法借用依赖的私有头。检查范围为第一方原生源码的直接字面量 include，第三方和宏展开交给编译器检查。绑定快照只在 `UrsaCheckBindingsSnapshot` 下展示，实际原生绑定由 `UrsaBindingsGenerated` 生成。生成文件在 VS 中进入 Generated 筛选器。
+
+配置时和运行 `UrsaProjectStructureCheck` 时均检查模块。修改包含关系后可直接运行结构检查。独立负例在 `UrsaModuleContractTests` 中使用微型 CMake 工程验证缺失和重复声明、缺失依赖、重复源码、反向边、环、测试泄漏、越权包含、私有依赖传播和重复生成。
+
+## Editor 职责
+
+- Developer 的 `AssetImportPipeline` 负责项目挂载、编辑工作区引导和导入，`AssetImportQueue` 负责合并请求、延迟触发、后台运行和进度快照。脚本 CLI 和 Editor 通过 `ScriptBuildService::OpenProject` 使用相同的数据库及工具路径。
+- `EditorApplication` 负责窗口生命周期与帧编排。Assets、Menus、Gui、Scripts、Ide 和 Imports 实现分别承接资源操作、菜单、绘制、脚本会话、外部编辑器及导入完成通知。场景剪贴板命令由 `SceneSelectionCommands` 处理，面板可见性由 `PanelVisibility` 保存与恢复。
+- Inspector 的对象属性、组件操作、对象事务和 Prefab 覆盖单独实现。Scene 将拾取投影、层级拖放与视图状态从绘制代码分离。Project Browser 将设置、搜索、剪贴板操作与缩略图缓存分开。
+
+## CPU 测试工程与 CTest 映射
+
+`ursa_add_cpu_tests` 将同目录、链接需求与运行条件相同的独立翻译单元组成一个 VS 工程。`FooTests.cpp` 实现 `int RunFooTests()`，成功时显式返回 0。生成的 main 只接受一个用例名 `UrsaFooTests`，缺少参数、多个参数或未知名称均返回 2。CTest 仍为每条记录启动新进程。需要独立宿主、窗口、GPU、锁、构建步骤或特殊输出协议的程序保持独立。切换后重新生成测试解决方案，旧构建目录中残留的同名 exe 不再是执行入口。
+
+| 新构建目标 | 原构建目标名，同时也是保留的 CTest 名称 |
+|---|---|
+| `UrsaEngineApplicationCpuTests` | `UrsaMemoryFrameTests`、`UrsaFrameSchedulerTests`、`UrsaSceneBuildSettingsTests` |
+| `UrsaEngineMaterialCpuTests` | `UrsaMaterialTests`、`UrsaShaderMaterialTests` |
+| `UrsaEngineMeshCpuTests` | `UrsaMeshTests`、`UrsaMeshComponentTests` |
+| `UrsaEngineRenderingCpuTests` | `UrsaRenderCommandProtocolTests`、`UrsaRenderSceneTests`、`UrsaShaderPassSelectionTests`、`UrsaGraphicsSettingsTests` |
+| `UrsaEngineSceneCpuTests` | `UrsaGameObjectTests`、`UrsaLightingTests`、`UrsaPhysicsTests` |
+| `UrsaEngineSerializationCpuTests` | `UrsaAnimationResourceTests`、`UrsaArchiveTests` |
+| `UrsaEngineSerializationStorageCpuTests` | `UrsaSerializationBaseTests`、`UrsaCustomComponentTests` |
+| `UrsaEngineShaderCpuTests` | `UrsaShaderSourceTests`、`UrsaShaderVariantTests` |
+| `UrsaEngineShaderLibraryCpuTests` | `UrsaShaderSourceLibraryTests`、`UrsaShaderAssetTests` |
+| `UrsaRuntimeCoreCpuTests` | `UrsaProfilerCompileTests`、`UrsaEastlAllocatorTests`、`UrsaMemoryAllocatorTests`、`UrsaTemporaryAllocatorTests`、`UrsaMemoryFactoryTests`、`UrsaStringInteropTests` |
+
+```powershell
+cmake --build Build/VS2026-Tests --config Debug --target UrsaEngineApplicationCpuTests
+ctest --test-dir Build/VS2026-Tests -C Debug -R '^UrsaFrameSchedulerTests$' --no-tests=error --output-on-failure
+ctest --test-dir Build/VS2026-Tests -C Debug -L fast -j 3 --no-tests=error --output-on-failure
+```
+
 ## 产品边界
 
 `URSA_BUILD_PLAYER` 默认开启，单独登记 `UrsaScriptPlayer`。它链接 `Ursa::DotNetHost`，只需运行时框架。宿主构建 `UrsaManagedHostAssemblies`，开发工具另行构建 `UrsaManagedEditorAssembly`、脚本目录和分析工具。仓库根的 `global.json` 选择已安装的稳定版 .NET 10 SDK。

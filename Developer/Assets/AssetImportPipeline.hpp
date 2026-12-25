@@ -38,6 +38,9 @@ public:
 	static Result<std::unique_ptr<ProjectWorkspace>> OpenProject(const std::filesystem::path& project,
 	                                                             const std::filesystem::path& builtinSource = {});
 
+	static Result<std::unique_ptr<ProjectWorkspace>> OpenEditingProject(const std::filesystem::path& root,
+	                                                                    const std::filesystem::path& package = {});
+
 	static Result<AssetImportReport> Prepare(ProjectWorkspace& workspace, const AssetImportOptions& options = {},
 	                                         Progress progress = {});
 

@@ -223,6 +223,25 @@ ScriptBuildService::ScriptBuildService(VirtualFileSystem& filesystem, AssetDatab
 	                            : String("Debug");
 }
 
+Result<std::unique_ptr<ScriptBuildService>> ScriptBuildService::OpenProject(VirtualFileSystem& files)
+{
+	auto opened = AssetDatabase::Open(files);
+	if (!opened)
+	{
+		return Result<std::unique_ptr<ScriptBuildService>>::Failure(opened.error);
+	}
+	auto service = Open(files, *opened.value, std::filesystem::u8path(URSA_DOTNET_EXECUTABLE_PATH),
+	                    std::filesystem::u8path(URSA_DOTNET_RUNTIME_ASSEMBLY_PATH),
+	                    std::filesystem::u8path(URSA_DOTNET_EDITOR_ASSEMBLY_PATH),
+	                    std::filesystem::u8path(URSA_DOTNET_CATALOG_GENERATOR_PATH),
+	                    std::filesystem::u8path(URSA_DOTNET_REFERENCE_PACK_PATH));
+	if (service)
+	{
+		service.value->projectDatabase = std::move(opened.value);
+	}
+	return service;
+}
+
 Result<std::unique_ptr<ScriptBuildService>>
 ScriptBuildService::Open(VirtualFileSystem& filesystem, AssetDatabase& database, std::filesystem::path dotnetExecutable,
                          std::filesystem::path runtimeAssembly, std::filesystem::path editorAssembly,

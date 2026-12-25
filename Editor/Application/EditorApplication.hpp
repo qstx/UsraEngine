@@ -24,13 +24,15 @@
 #include <Assets/TextureImportView.hpp>
 #include <Assets/ModelImportView.hpp>
 #include <Assets/ScriptBuildService.hpp>
-#include <Assets/AssetImportPipeline.hpp>
+#include <Assets/AssetImportQueue.hpp>
 #include <Scripting/ManagedEditorBridge.hpp>
 #include <Scene/EditorHierarchy.hpp>
+#include <Scene/SceneSelectionCommands.hpp>
 #include <Scene/SceneViewPanel.hpp>
 #include <Scene/ComponentEditors.hpp>
 #include <Tools/EditorTools.hpp>
 #include <Application/PlaySession.hpp>
+#include <Workspace/PanelVisibility.hpp>
 #include <functional>
 #include <future>
 #include <optional>
@@ -42,13 +44,10 @@ namespace Ursa::Scripting
 class DotNetHost;
 }
 
-namespace Ursa
-{
-class PrefabAsset;
-}
-
 namespace Ursa::Editor
 {
+struct ManagedEditingSessionState;
+
 struct EditorProject
 {
 	ComponentRegistry components;
@@ -245,7 +244,7 @@ protected:
 
 	bool AssetWorkPending() const
 	{
-		return assetImportRequested || assetImportJob.valid();
+		return importQueue.Pending() || assetImportJob.valid();
 	}
 
 	const String& AssetStatus() const
@@ -278,33 +277,17 @@ private:
 	std::future<Result<String>> assetScanJob;
 	String observedAssetSources;
 	String assetImportStatus;
-	VirtualPath requestedImportScope;
-	Vector<VirtualPath> requestedImportSources;
-	bool assetImportRequested = false;
-	bool forceAssetImport = false;
+	AssetImportQueue importQueue;
 	bool autoRefreshAssets = true;
-
-	struct ImportProgress
-	{
-		std::mutex mutex;
-		UInt64 done = 0;
-		UInt64 total = 0;
-		String path;
-	};
-
-	std::shared_ptr<ImportProgress> importProgress = std::make_shared<ImportProgress>();
-	std::chrono::steady_clock::time_point assetRequestDeadline{};
 	UInt64 assetFocusSubscription = 0;
 	std::chrono::steady_clock::time_point nextAssetScan{};
 	Vector<ProjectBrowserFileDrop> pendingProjectBrowserFileDrops;
 
+	void PumpScriptBuild();
+	void DrawProjectBrowser();
+	static Result<VirtualPath> ProjectAssetPath(const char* input);
 	void DrawMainMenuBar();
-	bool CanCopyGameObjectSelection() const;
-	bool CanPasteGameObjectSelection() const;
-	bool CanPasteGameObjectSelectionAsChild() const;
-	Result<void> CopyGameObjectSelection();
-	Result<void> CutGameObjectSelection();
-	Result<void> PasteGameObjectSelection(bool asChild);
+	SceneSelectionCommands SelectionCommands();
 	void ResetEditorLayout();
 
 	void PumpScriptIde();
@@ -337,10 +320,6 @@ private:
 
 	Result<void> RenameProjectAsset(const VirtualPath& source, const VirtualPath& destination);
 	Result<void> ImportExternalProjectFiles(const Vector<String>& paths, const String& destinationFolder);
-
-	Result<void> LoadPanelVisibility();
-
-	Result<void> SavePanelVisibility();
 
 	EditorProjectSetup projectSetup;
 	VirtualPath startupAsset;
@@ -376,11 +355,8 @@ private:
 	bool pendingSourceAsset = false;
 	VirtualPath pendingImporterOpen;
 	EditorSelectionContext selectionContext;
-	std::shared_ptr<Ursa::PrefabAsset> gameObjectClipboardSnapshot;
-	ResourceId gameObjectClipboardPrimary;
-	Vector<Mat4> gameObjectClipboardWorldTransforms;
+	SceneClipboard clipboard;
 	EditorConsolePanel consolePanel;
-	std::unique_ptr<AssetDatabase> scriptAssetDatabase;
 	std::unique_ptr<ScriptBuildService> scriptBuildService;
 	std::shared_ptr<Ursa::Scripting::DotNetHost> managedHost;
 	std::future<Result<ScriptBuildReport>> scriptBuildJob;
@@ -408,7 +384,7 @@ private:
 	String scriptBuildStatus;
 	Vector<ScriptDiagnostic> scriptDiagnostics;
 	UInt64 editingScriptSession = 0;
-	std::shared_ptr<void> editingScriptServices;
+	std::shared_ptr<ManagedEditingSessionState> editingScriptServices;
 	Vector<ManagedExtensionDescriptor> managedExtensions;
 	String managedGameObjectInspectorId;
 	Map<String, ComponentEditor> managedEditorFallbacks;
@@ -425,12 +401,7 @@ private:
 	bool exitRequested = false;
 	bool exitAfterInspectorPrompt = false;
 	bool dockLayoutInitialized = false;
-	bool showProjectPanel = true;
-	bool showHierarchyPanel = true;
-	bool showInspectorPanel = true;
-	bool showScenePanel = true;
-	bool showGamePanel = true;
-	bool showConsolePanel = true;
+	PanelVisibility panels;
 	bool showGraphicsSettings = false;
 	String graphicsSettingsProject;
 	AssetReference graphicsSettingsCandidate;
@@ -444,6 +415,5 @@ private:
 	Ursa::Array<char, 128> tagEditInput{};
 	Ursa::Array<Ursa::Array<char, 65>, 32> layerEditInputs{};
 	int selectedTagIndex = 0;
-	String savedPanelVisibility;
 };
 } // namespace Ursa::Editor

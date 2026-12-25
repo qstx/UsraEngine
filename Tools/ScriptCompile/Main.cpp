@@ -57,19 +57,7 @@ int main(int argumentCount, char** arguments)
 		std::cerr << ToStdString(workspace.error) << '\n';
 		return 1;
 	}
-	auto& filesystem = workspace.value->Index().Filesystem();
-	auto database = AssetDatabase::Open(filesystem);
-	if (!database)
-	{
-		std::cerr << ToStdString(database.error) << '\n';
-		return 1;
-	}
-	auto service =
-	    ScriptBuildService::Open(filesystem, *database.value, std::filesystem::u8path(URSA_DOTNET_EXECUTABLE_PATH),
-	                             std::filesystem::u8path(URSA_DOTNET_RUNTIME_ASSEMBLY_PATH),
-	                             std::filesystem::u8path(URSA_DOTNET_EDITOR_ASSEMBLY_PATH),
-	                             std::filesystem::u8path(URSA_DOTNET_CATALOG_GENERATOR_PATH),
-	                             std::filesystem::u8path(URSA_DOTNET_REFERENCE_PACK_PATH));
+	auto service = ScriptBuildService::OpenProject(workspace.value->Index().Filesystem());
 	if (!service)
 	{
 		std::cerr << ToStdString(service.error) << '\n';

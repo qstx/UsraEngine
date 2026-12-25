@@ -32,8 +32,8 @@ struct EditorPlayToolbarTest
 
 	static void Show(EditorApplication& app)
 	{
-		app.showGamePanel = true;
-		app.showScenePanel = true;
+		app.panels.showGamePanel = true;
+		app.panels.showScenePanel = true;
 	}
 
 	static void DeferSourcePolling(EditorApplication& app)
