@@ -29,6 +29,8 @@ if(WIN32 AND CMAKE_GENERATOR MATCHES "^Visual Studio")
   set_tests_properties(UrsaBuildOutputEncodingTests PROPERTIES TIMEOUT 120)
   add_test(NAME UrsaPythonWorkspaceToolsTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
     "${CMAKE_CURRENT_SOURCE_DIR}/PythonWorkspaceToolsTests.py")
+  add_test(NAME UrsaVisualDiffTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
+    "${CMAKE_CURRENT_SOURCE_DIR}/VisualDiffTests.py")
   add_test(NAME UrsaPythonAutomationTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
     "${CMAKE_CURRENT_SOURCE_DIR}/PythonAutomationTests.py")
 
