@@ -16,14 +16,15 @@ def move(x, y):
     return {'type': 'Move', 'x': x, 'y': y}
 
 
-def play(args, name, rate, events, capture=None, start_menu=False):
+def play(args, name, rate, events, capture=None, start_menu=False, package=None):
     folder = args.output / name
     folder.mkdir(parents=True, exist_ok=True)
     replay = folder / 'Replay.json'
     steps = [{'frame': frame, 'events': inputs} for frame, inputs in sorted(events.items())]
     replay.write_text(json.dumps({'format': 'UrsaFrameReplay', 'version': 1,
                                  'framesPerSecond': rate, 'steps': steps}), encoding='utf-8')
-    command = [args.player, '--project', args.project, '--hidden', '--frames', steps[-1]['frame'], '--replay', replay]
+    startup = ['--pak', package] if package else ['--project', args.project]
+    command = [args.player, *startup, '--hidden', '--frames', steps[-1]['frame'], '--replay', replay]
     if not start_menu:
         command += ['--scene', 'Tests/Range/Range.ursascene']
     if capture:
@@ -123,10 +124,57 @@ def muzzle_clearance(args):
         assert math.dist(wall['position'], hero['position']) < 0.0001, hero
 
 
+def battle(args, package=None):
+    # Space and P are real key taps. Keep Space down over the second scene replacement.
+    states = play(args, 'battle-pak' if package else 'battle', 30, {
+        15: [], 16: tap(1), 17: tap(1), 19: tap(41), 24: tap(1),
+        34: [move(500, 400), {'type': 'Down'}], 35: [{'type': 'Up'}], 50: [],
+        51: tap(41), 52: tap(1), 69: [], 80: [],
+        82: [move(500, 400), {'type': 'Down'}], 83: [{'type': 'Up'}], 106: [],
+        108: tap(1), 132: [], 134: tap(1), 158: [], 159: tap(1), 161: [],
+        162: [move(220, 26), {'type': 'Down'}], 163: [{'type': 'Up'}], 165: [], 180: [],
+        182: [key(1)], 185: tap(41), 187: [move(220, 26), {'type': 'Down'}],
+        188: [{'type': 'Up'}], 190: [], 218: [], 219: [key(1, False)], 220: tap(1), 245: []}, 26, package=package)
+    baseline = states[15]['objects']
+
+    def check(frame, shots, hits, cooldown=False, paused=False, flying=False):
+        state = states[frame]
+        hero = ranger(states, frame)
+        assert (hero['shots'], hero['hits'], hero['health']) == (shots, hits, 100 - 25 * hits), (frame, hero)
+        assert (hero['coolingDown'], hero['paused']) == (cooldown, paused), (frame, hero)
+        assert (BOLT in state['behaviours']) == flying and state['objects'] == baseline + flying, state
+
+    check(15, 0, 0)
+    check(16, 1, 0, True, flying=True)
+    check(17, 1, 0, True, flying=True)
+    frozen = states[19]['behaviours'][BOLT]['position']
+    assert frozen[2] < states[16]['behaviours'][BOLT]['position'][2]
+    for frame in (19, 24, 34, 35, 50):
+        check(frame, 1, 0, True, True, True)
+        assert states[frame]['behaviours'][BOLT]['position'] == frozen
+    check(51, 1, 0, True, flying=True)
+    check(52, 1, 0, True, flying=True)
+    assert states[52]['behaviours'][BOLT]['position'][2] < frozen[2]
+    check(69, 1, 1, True)
+    for frame, count in ((80, 1), (106, 2), (132, 3), (158, 4), (161, 4)):
+        check(frame, count, count)
+    assert len({states[f]['token'] for f in (15, 165, 190)}) == 3
+    check(182, 1, 0, True, flying=True)
+    check(185, 1, 0, True, True, True)
+    for frame in (165, 180, 190, 218, 219):
+        check(frame, 0, 0)
+    assert ranger(states, 218)['grounded']
+    check(220, 1, 0, True, flying=True)
+    check(245, 1, 1)
+    print('Four hits, paused projectile and cooldown, two reloads and held input passed.')
+
+
 def main():
     parser = argparse.ArgumentParser()
     for option in ('player', 'project', 'output'):
         parser.add_argument('--' + option, type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument('--package-tool', type=Path, required=True)
+    parser.add_argument('--configuration', required=True)
     args = parser.parse_args()
     slow, fast = slide(args, 30), slide(args, 120)
     assert math.dist(slow, fast) < 0.0001, (slow, fast)
@@ -134,6 +182,11 @@ def main():
     course(args)
     focus_and_turn(args)
     muzzle_clearance(args)
+    battle(args)
+    package = args.output / 'Range.pak'
+    run([args.package_tool.resolve(), '--project-root', args.project, '--configuration', args.configuration,
+         '--output', package], args.output, dict(os.environ, URSA_USER_DATA_ROOT=str(args.output / 'user')))
+    battle(args, package)
     print('Range landing, slope traversal, camera follow, turn, focus suppression and menu round trip passed.')
 
 

@@ -322,6 +322,7 @@ if(WIN32 AND TARGET UrsaScriptPlayer AND TARGET UrsaDemoSuiteEditorTests
   add_test(NAME UrsaDemoSuiteRangeTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
     "${CMAKE_CURRENT_SOURCE_DIR}/DemoSuiteRangeTests.py"
     --player "$<TARGET_FILE:UrsaScriptPlayer>" --project "${URSA_TEST_DEMO_SUITE_PROJECT}"
+    --package-tool "$<TARGET_FILE:UrsaPak>" --configuration "$<CONFIG>"
     --output "${URSA_BINARY_ROOT}/TestProjects/DemoSuiteEvidence/$<CONFIG>/Range")
   set_tests_properties(UrsaDemoSuiteRangeTests PROPERTIES FIXTURES_REQUIRED UrsaDemoSuite TIMEOUT 900)
   add_test(NAME UrsaDemoSuiteBuildSettingsTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
