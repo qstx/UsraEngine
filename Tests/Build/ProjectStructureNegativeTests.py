@@ -1,4 +1,4 @@
-"""Reject an incorrect filter in an isolated generated-project copy."""
+"""Reject incorrect source filters and forbidden product dependencies in an isolated generated-project copy."""
 import argparse
 from pathlib import Path
 import shutil
@@ -41,7 +41,23 @@ def main():
         raise AssertionError('Structure check accepted incorrect filter')
     except RuntimeError as error:
         expect(str(error).startswith('Wrong filter'), str(error))
-    print('Structure check correctly rejected an incorrect filter in an isolated generated-project copy.')
+    filters.write_text(text, encoding='utf-8')
+    projects = read_projects(scratch)
+    for name, forbidden in [('UrsaScriptPlayer', 'UrsaDeveloper'), ('UrsaScriptCompile', 'UrsaEditorCore')]:
+        if name not in projects:
+            continue
+        project = projects[name]['path']
+        original = project.read_text(encoding='utf-8-sig')
+        reference = f'<ProjectReference Include="{forbidden}.vcxproj" />'
+        project.write_text(original.replace('</ItemGroup>', reference + '</ItemGroup>', 1), encoding='utf-8')
+        try:
+            check(scratch)
+            raise AssertionError(f'Structure check accepted {name} -> {forbidden}')
+        except RuntimeError as error:
+            expect(str(error).startswith(f'Forbidden product reference: {name}'), str(error))
+        finally:
+            project.write_text(original, encoding='utf-8')
+    print('Structure check correctly rejected incorrect filters and forbidden product dependencies.')
 
 
 if __name__ == '__main__':

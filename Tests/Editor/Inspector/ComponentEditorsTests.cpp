@@ -86,7 +86,14 @@ int main()
 		ComponentEditors registry;
 		Done(RegisterBuiltinComponentEditors(registry));
 		const auto types = registry.Types();
-		Expect(types.size() == 7 && registry.FindType("ursa.MeshRenderer") &&
+		Expect(types.size() == 11, "Unexpected number of built-in component editors");
+		for (const auto* type :
+		     {"ursa.CharacterController", "ursa.Rigidbody", "ursa.BoxCollider", "ursa.SphereCollider"})
+		{
+			const auto* descriptor = registry.FindType(type);
+			Expect(descriptor && descriptor->category == "Physics", "Missing built-in physics component editor");
+		}
+		Expect(registry.FindType("ursa.MeshRenderer") &&
 		           registry.FindType("ursa.MeshRenderer")->displayName == "Mesh Renderer" &&
 		           registry.FindType("ursa.MeshRenderer")->category == "Rendering",
 		       "Built-in component metadata is incomplete");

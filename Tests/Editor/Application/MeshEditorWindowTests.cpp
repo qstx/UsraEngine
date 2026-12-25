@@ -46,6 +46,8 @@ class MeshEditor final : public EditorApplication
 public:
 	bool Verified() const
 	{
+		std::cout << "Mesh workflow: completed=" << completed << ", inspector frames=" << inspectorFrames
+		          << ", runs=" << runs << '\n';
 		return completed && inspectorFrames >= 3 && runs == 2;
 	}
 
@@ -188,6 +190,12 @@ protected:
 				}
 				else
 				{
+					// This fixture intentionally leaves its own scene dirty after both Play sessions.
+					Done(Documents()->RequestClose());
+					Expect(Documents()->PromptPending(), "Closing the dirty mesh scene did not offer a choice");
+					Done(Documents()->ResolvePrompt(UnsavedChoice::Discard));
+					Expect(!Documents()->Current(), "Discard did not close the mesh fixture");
+					phase = 5;
 					completed = true;
 					window->RequestClose();
 				}
@@ -211,7 +219,7 @@ protected:
 		{
 			RequestPlayToggle();
 		}
-		if (!drawn || !draft || RunningScene())
+		if (!drawn || !draft || !Documents()->Current() || RunningScene())
 		{
 			return drawn;
 		}
@@ -236,10 +244,21 @@ protected:
 			auto folder = VirtualPath::Parse("prj:" + verificationFolder);
 			if (folder)
 			{
+				// Removing a folder through the database also removes its directory and refreshes the index.
 				auto removed = Workspace()->Database()->Remove(folder.value);
-				auto cleaned =
-				    removed ? Workspace()->Index().Filesystem().RemoveDirectory(folder.value, true) : removed;
-				completed = completed && bool(cleaned);
+				if (!removed)
+				{
+					std::cerr << "Mesh workflow cleanup failed: " << removed.error.c_str() << '\n';
+					completed = false;
+				}
+				for (const auto& asset : Workspace()->Database()->Assets())
+				{
+					if (asset.path == folder.value)
+					{
+						std::cerr << "Mesh workflow folder is still indexed\n";
+						completed = false;
+					}
+				}
 			}
 		}
 	}

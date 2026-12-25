@@ -14,6 +14,40 @@ def inside(path, root):
     return full_path(path).is_relative_to(full_path(root))
 
 
+def check_products(projects, editor, developer, player):
+    products = {
+        'UrsaEditor': (editor, 'Programs'), 'UrsaEditorCore': (editor, 'Editor'),
+        'UrsaScriptPlayer': (player, 'Programs'), 'UrsaDeveloper': (developer, 'Developer'),
+        'UrsaScriptCompile': (developer, 'Programs'), 'UrsaAssetImport': (developer, 'Programs'),
+        'UrsaPak': (True, 'Programs'),
+    }
+    for name, (enabled, folder) in products.items():
+        if (name in projects) != enabled:
+            raise RuntimeError(f'Unexpected product selection: {name}, enabled={enabled}')
+        if enabled and projects[name]['folder'] != folder:
+            raise RuntimeError(f'Wrong product folder for {name}: expected {folder}')
+    startup = 'UrsaEditor' if editor else 'UrsaScriptPlayer' if player else None
+    if startup:
+        node = projects[startup]['node']
+        if node is not None and node.get('DefaultStartup') != 'true':
+            raise RuntimeError(f'Wrong default startup project: expected {startup}')
+
+    # Inspect generated references, including transitive links through static libraries.
+    for name in ('UrsaScriptPlayer', 'UrsaDeveloper', 'UrsaAssetImport', 'UrsaScriptCompile',
+                 'UrsaPak', 'UrsaAssetMigrate', 'UrsaMeshMigrate'):
+        if name not in projects:
+            continue
+        xml = ET.parse(projects[name]['path'])
+        refs = {Path(item.attrib['Include']).stem for item in xml.findall('.//{*}ProjectReference[@Include]')}
+        forbidden = {'UrsaEditorCore', 'UrsaEditor', 'UrsaImGuizmo'}
+        if name == 'UrsaScriptPlayer':
+            forbidden.update(('UrsaDeveloper', 'assimp', 'UrsaManagedEditorAssembly', 'UrsaManagedScriptCatalog'))
+        elif name != 'UrsaDeveloper' and developer and 'UrsaDeveloper' not in refs:
+            raise RuntimeError(f'Missing Developer reference: {name}')
+        if refs & forbidden:
+            raise RuntimeError(f'Forbidden product reference: {name} -> {sorted(refs & forbidden)}')
+
+
 def check(build_dir):
     source_root = full_path(Path(__file__).parent / '..')
     build_root = full_path(build_dir)
@@ -54,9 +88,15 @@ def check(build_dir):
             registered.add(path)
             checked += 1
     editor = 'URSA_BUILD_EDITOR:BOOL=ON' in cache
+    developer = 'URSA_BUILD_DEVELOPER:BOOL=ON' in cache
+    player = 'URSA_BUILD_PLAYER:BOOL=ON' in cache
     tests = 'URSA_BUILD_TESTS:BOOL=ON' in cache
-    for directory in ('Runtime', 'Engine', 'Editor', 'Tools', 'Tests'):
-        if (directory == 'Editor' and not editor) or (directory == 'Tests' and not tests):
+    check_products(projects, editor, developer, player)
+    if not developer and not tests and {'Ursa.Editor', 'UrsaManagedEditorAssembly', 'UrsaManagedScriptCatalog'} & projects.keys():
+        raise RuntimeError('Development assemblies leaked into the runtime workspace')
+    directories = {'Runtime': True, 'Engine': True, 'Developer': developer, 'Editor': editor, 'Tools': True, 'Tests': tests}
+    for directory, enabled in directories.items():
+        if not enabled:
             continue
         for file in (source_root / directory).rglob('*'):
             if file.suffix.lower() not in ('.cpp', '.hpp', '.h', '.inl') or not file.is_file():
@@ -64,16 +104,20 @@ def check(build_dir):
             relative = file.relative_to(source_root).as_posix()
             if relative.startswith(('Tools/Python/', 'Tools/TracyMcp/Release/')):
                 continue
-            if not editor and re.match(r'^Tools/(AssetImport|AssetMigrate|MeshMigrate|ScriptCompile|ScriptPlayer)/', relative):
+            if not developer and re.match(r'^Tools/(AssetImport|AssetMigrate|MeshMigrate|ScriptCompile)/', relative):
                 continue
-            if not editor and relative.startswith('Tools/IdeBridge/'):
+            if not player and relative.startswith('Tools/ScriptPlayer/'):
+                continue
+            if not editor and relative.startswith(('Tools/IdeBridge/', 'Tools/SceneAuthor/')):
                 continue
             if relative.startswith('Tests/'):
                 if not editor and (relative.startswith('Tests/Editor/') or relative == 'Tests/Headers/MaterialInspectorHeaderSmoke.cpp'):
                     continue
                 if relative.startswith('Tests/Integration/'):
                     host_fixture = re.match(r'^Tests/Integration/(DotNetHostTests.cpp$|DotNetHost/)', relative)
-                    if not host_fixture and (not editor or re.search(r'^URSA_PROJECT_DIR:PATH=$', cache, re.M)):
+                    editor_fixture = relative.split('/')[-1] in ('CaptureCliAcceptance.cpp', 'EditorSrpAcceptanceTests.cpp',
+                                                               'ProfilerEditorWindowTests.cpp')
+                    if not host_fixture and (not editor or (not player and not editor_fixture)):
                         continue
             if file not in registered:
                 raise RuntimeError(f'Unregistered source: {relative}')
@@ -109,7 +153,7 @@ def check(build_dir):
                 raise RuntimeError(f'Missing managed platform mapping: {entry["name"]}')
             managed_count += 1
         description_path = build_root / 'UnifiedWorkspace.json'
-        if description_path.is_file():
+        if editor and re.search(r'^URSA_PROJECT_DIR:PATH=.+$', cache, re.M) and description_path.is_file():
             description = json.loads(description_path.read_text(encoding='utf-8-sig'))
             if description['Ready']:
                 for name in ('Ursa.Game', 'Ursa.EditorScripts'):

@@ -10,6 +10,7 @@
 | `Runtime/` | Core、Window、Rhi、Vfs 基础实现 |
 | `Engine/` | 应用、场景、渲染、资源及脚本接口 |
 | `Engine/Scripting/DotNet/` | 原生 .NET 宿主，链接 Engine |
+| `Developer/` | Assets 导入、打包准备与迁移，Scripting 脚本工程及诊断，Workspace 项目服务 |
 | `Editor/` | 编辑器模块和窗口入口 |
 | `Managed/` | 生产框架与脚本目录生成工具 |
 | `Tools/` | 通用导入、打包、迁移、脚本编译和 Player 程序 |
@@ -18,36 +19,50 @@
 
 头文件与实现位于同一模块目录。生产模块自动发现 `.cpp/.hpp/.h/.inl`，正常构建会检查文件增删。新独立模块需要在所属入口声明目录；可选宿主实现由自己的目标持有，不混入 `UrsaEngine`。
 
-公开目标及别名继续使用 `UrsaRuntime` / `Ursa::Runtime`、`UrsaEngine` / `Ursa::Engine`、`UrsaEditorCore` / `Ursa::Editor`、`UrsaDotNetHost` / `Ursa::DotNetHost`。Runtime 不依赖场景；Engine 不依赖宿主，宿主固定登记并链接 Engine。
+公开目标及别名继续使用 `UrsaRuntime` / `Ursa::Runtime`、`UrsaEngine` / `Ursa::Engine`、`UrsaDeveloper` / `Ursa::Developer`、`UrsaEditorCore` / `Ursa::Editor`、`UrsaDotNetHost` / `Ursa::DotNetHost`。Runtime 不依赖场景；Engine 不依赖宿主，宿主固定登记并链接 Engine。
+
+## 产品边界
+
+`URSA_BUILD_PLAYER` 默认开启，单独登记 `UrsaScriptPlayer`。它链接 `Ursa::DotNetHost`，只需运行时框架。宿主构建 `UrsaManagedHostAssemblies`，开发工具另行构建 `UrsaManagedEditorAssembly`、脚本目录和分析工具。仓库根的 `global.json` 选择已安装的稳定版 .NET 10 SDK。
+
+`URSA_BUILD_DEVELOPER` 首次配置时跟随 `URSA_BUILD_EDITOR`，可显式开启并关闭 Editor。导入、迁移、脚本编译、项目打包和 Editor 共用开发层。现有模块相对头文件路径与 `Ursa::Editor` 命名空间保留，用户项目无需迁移资源。关闭 Developer 后 `UrsaPak` 仍提供底层打包功能。`UrsaSceneAuthor` 使用 Editor 的 `SceneDraft` 校验和保存逻辑，随 Editor 构建。
+
+`URSA_BUILD_EDITOR` 默认开启，要求 Developer 开启。测试注册由 `URSA_BUILD_TESTS` 和目标是否存在共同决定。开发工具可以独立构建，例如从 Engine 根执行以下命令。
+
+```powershell
+cmake -S . -B Build/Developer -G "Visual Studio 18 2026" -A x64 -T v145 -DURSA_BUILD_DEVELOPER=ON -DURSA_BUILD_EDITOR=OFF -DURSA_BUILD_PLAYER=OFF -DURSA_BUILD_TESTS=OFF
+cmake --build Build/Developer --config Debug --target UrsaAssetImport UrsaScriptCompile UrsaPak
+```
 
 ## Visual Studio 分类
 
 Windows 开发基线为 VS2026/v145 与 CMake 4.4.5+。统一 Engine 与 Demo 的开发请从工作区根运行 `GenerateEngineSolution.bat`，它在新的 `Engine/Build/VS2026` 中完成必要工具引导及项目配置，再打开 `UrsaEngine.slnx`。不要把 VS2022 缓存直接切换生成器。CMake 4.4.5 默认生成的 `.slnx` 与旧 `.sln` 均由结构检查识别。
 
-生成入口采用 bat + Python 3.11+，默认使用仓库自带 Python。`--build-dir`、`--project-dir` 和 `--tests` 可从 bat 直接传入；CMake 直接调用 Python 生成 SDK 工程。`UrsaProjectStructureCheck` 也使用 Python，旧 ps1 接口保留兼容转发。常规生成不要求 PowerShell；既有格式检查和可选自动化测试仍保留其脚本依赖。
+生成入口采用 bat + Python 3.11+，默认使用仓库自带 Python。`--build-dir`、`--project-dir`、`--runtime` 和 `--tests` 可从 bat 直接传入；CMake 直接调用 Python 生成 SDK 工程。`UrsaProjectStructureCheck` 也使用 Python，旧 ps1 接口保留兼容转发。常规生成不要求 PowerShell；既有格式检查和可选自动化测试仍保留其脚本依赖。
 
 引擎仓库和项目目录可以分别通过 `URSA_ENGINE_DIR`、`URSA_PROJECT_DIR` 环境变量，或 `--engine-dir`、`--project-dir` 参数传给生成入口。CMake 接收同名 PATH 缓存变量；引擎目录同时用于 `-S`，两者必须指向同一源码树。内部源码发现仍以实际 CMake 源码根为准。VS 的 Editor/Player/脚本编译工作目录使用 `URSA_ENGINE_DIR`，项目调试参数、脚本工程及打包使用 `URSA_PROJECT_DIR`。
 
 `Managed/Framework` 分类中的 SDK 工程从原始 csproj 元数据生成，文件通过 Link 指向原始 `Engine/Managed`；`Projects/Demo` 的 Game/EditorScripts 指向 Assets。正式引擎程序集位于 `<build>/Managed/<配置>`，IDE 框架检查产物在 `<build>/Ide/Managed/Build/<工程>/<配置>`，项目 IDE 产物在 `Demo/Library/ScriptIDE/Build`。单独构建 `UrsaEditor` 不要求编译 Demo IDE 工程；单独右键构建一个 C# 项目只检查对应项目与项目引用，不发布游戏脚本。完整流程见 [统一开发工作区](UnifiedDevelopment.md)。
 
+正式托管框架用 MSBuild `PathMap` 统一输出目录在编译器中的路径标识，避免同一源码、SDK 和配置在不同构建目录下产生不同的框架指纹。手写源码路径仍指向原文件。首次切换到本版本时，请用新工具重新准备旧工作区的松散内容和包，不需要修改项目源文件。
+
 正式框架直接编译原始 `Managed/*.csproj`，使用 `<build>/Managed/Artifacts` 隔离中间产物，停止复制 `Managed/Source`。正式 PDB 的手写源码路径和校验和对应原始文件；绑定生成代码继续位于 `<build>/Bindings/<配置>`。
 
 VS2026 工程通过 `DirectoryBuildPropsPath` 显式导入引擎根 `Directory.Build.props`，包括仓库外的 build root。VC CustomBuild/CustomBuildStep 的 stdout 和 stderr 使用 UTF-8 解码，保留 dotnet 的中文日志；只切换终端代码页不能更改 MSBuild 管道的默认 OEM 解码。启用 .NET 的原生宿主通过 `CMake/ManagedDebugger.props` 默认使用 CoreCLR 混合调试，保留用户的显式调试器选择。
 
-解决方案目标按 Runtime、Engine、Editor、Tools、Tests、Managed 和 ThirdParty 分类。项目内 filter 使用源码相对引擎仓库根的真实目录，例如 `Runtime/Core/Memory`、`Engine/Scripting/DotNet` 和 `Tests/Editor/Scene`，同目录头文件和源文件放在一起。
+`Programs` 放置 Editor、Player、导入、脚本编译和打包入口，默认启动 Editor，未构建 Editor 时优先启动 Player。库与辅助目标按 Runtime、Engine、Developer、Editor、Tools、Tests、Managed 和 ThirdParty 分类。项目内 filter 使用源码相对引擎仓库根的真实目录，例如 `Runtime/Core/Memory`、`Engine/Scripting/DotNet` 和 `Tests/Editor/Scene`，同目录头文件和源文件放在一起。
 
 源码登记与 filter 使用同一集合；只修改 `.filters` 不能补齐未登记的头文件。生成的 `.sln/.vcxproj/.filters` 由 CMake 管理，修改配置后重新生成。
 
 ```powershell
-cmake -S . -B Build -G "Visual Studio 18 2026" -A x64 -T v145 `
-
+cmake -S . -B Build -G "Visual Studio 18 2026" -A x64 -T v145
 cmake --build Build --config Debug --parallel --target UrsaEditor UrsaScriptPlayer
 cmake --build Build --config Debug --target UrsaProjectStructureCheck
 ```
 
 Editor 位于 `Build/Editor/Debug/UrsaEditor.exe`，Player 位于 `Build/Debug/UrsaScriptPlayer.exe`，导入工具位于 `Build/Editor/Debug/UrsaAssetImport.exe`。其他配置将 Debug 替换为相应配置名。MSVC 默认启用 `/MP`，构建入口同时使用 `--parallel` 调度多个目标。
 
-工作区根的 `GenerateEngineSolution.bat` 会显式开启 `/MP`，覆盖旧 Build 缓存中的并行关闭设置。默认保留 Editor、Player、导入和打包工具，使用 `URSA_BUILD_TESTS=OFF` 避免整解决方案构建连带编译全部测试；运行 `GenerateEngineSolution.bat --tests` 可在同一个解决方案中启用测试工程。直接运行 CMake 的测试默认值保持原样。
+工作区根的 `GenerateEngineSolution.bat` 会显式开启 `/MP`，覆盖旧 Build 缓存中的并行关闭设置。默认保留 Editor、Player、导入和打包工具，使用 `URSA_BUILD_TESTS=OFF` 避免整解决方案构建连带编译全部测试；`--tests` 在 `Build/VS2026-Tests` 中生成测试解决方案，`--runtime` 在 `Build/VS2026-Runtime` 中配置独立 Player，跳过 Demo IDE 引导。两个参数互斥。日常与测试工程仍共用项目的 `Library/ScriptIDE`，切换活动工作区时请从对应入口重新生成关联。直接运行 CMake 的测试默认值保持原样。
 
 在 VS 中右键所需的 Editor、Player 或工具目标并选择 **Build**，会构建该目标及其依赖；**Build Solution** 会构建当前配置勾选的全部目标。命令行可使用上面的 `--target` 选择一个或多个目标。Debug 和 Release 使用各自的编译产物，切换配置后的首次构建仍需要编译对应依赖。
 
@@ -60,11 +75,16 @@ Tracy 的版本和 Git 提交号只传给 `Runtime/Core/Profiler.cpp`。提交�
 测试通过 `LABELS` 标记实际目录，原有测试名称保持可用于 `-R` 过滤。编译测试不会执行资源导入；只有读取导入内容的测试依赖 `UrsaTestContent`，项目集成测试依赖 `UrsaTestSample` 及其所需脚本/打包准备步骤。纯 CPU 测试不附加资源 fixture。
 
 ```powershell
-cmake --build Build --config Debug --parallel
-ctest --test-dir Build -C Debug --output-on-failure -L "Tests/Runtime/Core"
-ctest --test-dir Build -C Debug --output-on-failure -L "Tests/Editor/Scene"
-ctest --test-dir Build -C Debug --output-on-failure -R "UrsaProject(Structure|Discovery)Tests"
+../GenerateEngineSolution.bat --tests
+cmake --build Build/VS2026-Tests --config Debug --parallel 4 --target ALL_BUILD -- /nodeReuse:false /restore
+ctest --test-dir Build/VS2026-Tests -C Debug -j 3 --no-tests=error --output-on-failure
+# 按模块复测
+ctest --test-dir Build/VS2026-Tests -C Debug --output-on-failure -L "Tests/Runtime/Core"
+ctest --test-dir Build/VS2026-Tests -C Debug --output-on-failure -L "Tests/Editor/Scene"
+ctest --test-dir Build/VS2026-Tests -C Debug --output-on-failure -R "UrsaProject(Structure|Discovery)Tests"
 ```
+
+完整解决方案构建时使用 `/restore` 还原 IDE 中的全部 SDK 工程，包括只在测试工作区出现的工程。
 
 托管测试直接编译 `Tests/Managed` 下的原始 csproj，引用原始框架和 Docs/Examples；中间产物位于 `<build>/Tests/Managed/Artifacts`，可运行测试位于 `<build>/Tests/Managed/<配置>`。生产程序集仍位于 `<build>/Managed/<配置>`，测试夹具通过独立 `UrsaManagedTestAssemblies` 目标复制 DLL/PDB 到该目录的 `TestScripts`。关闭 `URSA_BUILD_TESTS` 时不构建测试程序集、不添加 CTest 准备步骤。`UrsaManagedSourceSymbolsTests` 校验正式 DLL/PDB 身份、原始源码路径及校验和。
 

@@ -342,9 +342,25 @@ protected:
 					Next();
 					break;
 				case 16:
-					Expect(InspectorPreview()->State().DisplayedTarget().pipelineVersion > previewPipelineVersion &&
-					           !InspectorPreview()->State().IsStale(),
-					       "Actual script pipeline reload did not publish a new Preview pipeline version");
+				{
+					// Compilation can finish before the managed provider publishes its first new frame.
+					const auto& preview = InspectorPreview()->State();
+					if (!preview.HasImage() || preview.IsStale() ||
+					    preview.Target().pipelineVersion <= previewPipelineVersion ||
+					    preview.DisplayedTarget().pipelineVersion != preview.Target().pipelineVersion)
+					{
+						if (settledFrames < 60)
+						{
+							return {};
+						}
+						throw std::runtime_error(
+						    "Preview did not publish the reloaded pipeline: previous=" +
+						    std::to_string(previewPipelineVersion) +
+						    ", target=" + std::to_string(preview.Target().pipelineVersion) +
+						    ", displayed=" + std::to_string(preview.DisplayedTarget().pipelineVersion) + ", stale=" +
+						    std::to_string(preview.IsStale()) + ", diagnostic=" + ToStdString(preview.Diagnostic()));
+					}
+				}
 					Expect(Asset().Payload()["Fields"]["enabled"].get<bool>() &&
 					           Take(Rendering::ReadGraphicsSettings(files)).renderPipeline.guid == guid,
 					       "Reload lost the saved field or pipeline selection");

@@ -1,5 +1,7 @@
 """Workspace migration regressions, using isolated inputs and the public BAT API."""
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -7,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 ENGINE = Path(__file__).absolute().parents[2]
 sys.path.insert(0, str(ENGINE / 'Tools'))
 from GenerateManagedIde import generate
+import GenerateSolution
 from ReadVisualStudioSolution import read_projects
 from WindowsToolchain import get_toolchain
 
@@ -33,6 +37,36 @@ class WorkspaceToolsTests(unittest.TestCase):
     def bat(self, *args, env=None):
         return subprocess.run([str(ENGINE / 'Tools/GenerateSolution.bat'), *map(str, args)],
                               cwd=self.root, env=env, capture_output=True, text=True)
+
+    def invoke_generate_solution(self, *args, env=None):
+        calls = []
+        working_directories = []
+        toolchain = dict(CMake='C:/Fake/cmake.exe', Version='cmake version 4.4.5',
+                         VisualStudio='C:/Fake/Visual Studio', Generator='Visual Studio 18 2026', Toolset='v145')
+
+        def capture(command):
+            calls.append([str(arg) for arg in command])
+            working_directories.append(os.getcwd())
+
+        selected_env = dict(os.environ)
+        for name in ('URSA_ENGINE_DIR', 'URSA_PROJECT_DIR'):
+            selected_env.pop(name, None)
+        selected_env.update(env or {})
+        stdout = io.StringIO()
+        with patch.dict(os.environ, selected_env, clear=True), \
+                patch.object(GenerateSolution, 'get_toolchain', return_value=toolchain), \
+                patch.object(GenerateSolution, 'run', side_effect=capture), \
+                patch.object(sys, 'argv', ['GenerateSolution.py', *map(str, args)]), redirect_stdout(stdout):
+            GenerateSolution.main()
+        return calls, working_directories, stdout.getvalue()
+
+    def solution_fixture(self):
+        engine = self.root / 'Engine fixture'
+        self.write('Engine fixture/CMakeLists.txt', '# engine fixture')
+        self.write('Engine fixture/ThirdParty/tracy/CMakeLists.txt', '# dependency fixture')
+        project = self.root / 'Project fixture'
+        self.write('Project fixture/Assets/Probe.cs', 'class Probe {}')
+        return engine, project
 
     def test_metadata_original_sources_references_and_incremental_refresh(self):
         self.write('Source & space/Managed/Base/Base.csproj', '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>')
@@ -98,6 +132,8 @@ EndGlobalSection
         result = self.bat('--help')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('--project-dir', result.stdout)
+        self.assertIn('--tests', result.stdout)
+        self.assertIn('--runtime', result.stdout)
         self.assertNotEqual(self.bat('--unknown').returncode, 0)
         result = self.bat('--project-dir', self.root / 'Missing project')
         self.assertNotEqual(result.returncode, 0)
@@ -134,6 +170,78 @@ EndGlobalSection
         self.assertNotIn('Missing engine', args)
         self.assertNotIn('Missing project', args)
 
+    def test_solution_generation_modes_use_separate_defaults_and_explicit_switches(self):
+        engine, project = self.solution_fixture()
+        cases = (
+            ([], 'VS2026', {'-DURSA_BUILD_EDITOR=ON', '-DURSA_BUILD_DEVELOPER=ON', '-DURSA_BUILD_PLAYER=ON', '-DURSA_BUILD_TESTS=OFF'}),
+            (['--tests'], 'VS2026-Tests', {'-DURSA_BUILD_EDITOR=ON', '-DURSA_BUILD_DEVELOPER=ON', '-DURSA_BUILD_PLAYER=ON', '-DURSA_BUILD_TESTS=ON'}),
+            (['--runtime'], 'VS2026-Runtime', {'-DURSA_BUILD_EDITOR=OFF', '-DURSA_BUILD_DEVELOPER=OFF', '-DURSA_BUILD_PLAYER=ON', '-DURSA_BUILD_TESTS=OFF'}),
+        )
+        for options, build_name, expected_switches in cases:
+            with self.subTest(options=options):
+                calls, _, output = self.invoke_generate_solution('--engine-dir', engine, '--project-dir', project, *options)
+                build = engine / 'Build' / build_name
+                configure_calls = [call for call in calls if '-S' in call and '-B' in call]
+                self.assertTrue(configure_calls)
+                for command in configure_calls:
+                    self.assertEqual(Path(command[command.index('-B') + 1]), build)
+                    self.assertEqual({arg for arg in command if arg.startswith('-DURSA_BUILD_')}, expected_switches)
+                if options == ['--runtime']:
+                    self.assertIn('-DURSA_WORKSPACE_BOOTSTRAP=OFF', configure_calls[0])
+                    self.assertEqual(len(calls), 2)
+                    self.assertEqual(Path(calls[1][1]), engine / 'Tools/CheckProjectStructure.py')
+                    self.assertEqual(calls[1][2:], ['--build-dir', str(build)])
+                    self.assertFalse(any(call[0] == 'dotnet' for call in calls))
+                    self.assertNotIn('[1/5]', output)
+                else:
+                    self.assertEqual(len(configure_calls), 2)
+                    self.assertIn('[1/5]', output)
+
+    def test_dotnet_ide_builds_run_from_engine_root(self):
+        engine, project = self.solution_fixture()
+        calls, working_directories, _ = self.invoke_generate_solution('--engine-dir', engine, '--project-dir', project)
+        dotnet_calls = [(command, cwd) for command, cwd in zip(calls, working_directories) if command[:2] == ['dotnet', 'build']]
+        self.assertEqual(len(dotnet_calls), 6)
+        for command, cwd in dotnet_calls:
+            self.assertEqual(Path(cwd), engine)
+
+    def test_explicit_build_directory_overrides_each_mode_default(self):
+        engine, project = self.solution_fixture()
+        selected = self.root / 'Selected mode build'
+        for options in ([], ['--tests'], ['--runtime']):
+            with self.subTest(options=options):
+                calls, _, _ = self.invoke_generate_solution('--engine-dir', engine, '--project-dir', project,
+                                                            '--build-dir', selected, *options)
+                configure_calls = [call for call in calls if '-S' in call and '-B' in call]
+                self.assertTrue(configure_calls)
+                for command in configure_calls:
+                    self.assertEqual(Path(command[command.index('-B') + 1]), selected)
+                if options == ['--runtime']:
+                    self.assertEqual(calls[1][2:], ['--build-dir', str(selected)])
+
+    def test_runtime_project_debugging_argument_and_cache_clear(self):
+        engine, project = self.solution_fixture()
+        calls, _, _ = self.invoke_generate_solution('--runtime', '--engine-dir', engine)
+        self.assertEqual(len(calls), 2)
+        self.assertIn('-DURSA_PROJECT_DIR=', calls[0])
+        self.assertFalse(any(arg.startswith('-DURSA_PROJECT_DIR=') and arg != '-DURSA_PROJECT_DIR=' for arg in calls[0]))
+        calls, _, _ = self.invoke_generate_solution('--runtime', '--engine-dir', engine, '--project-dir', project)
+        self.assertIn('-DURSA_PROJECT_DIR=' + project.as_posix(), calls[0])
+        calls, _, _ = self.invoke_generate_solution('--runtime', '--engine-dir', engine, env={'URSA_PROJECT_DIR': str(project)})
+        self.assertIn('-DURSA_PROJECT_DIR=' + project.as_posix(), calls[0])
+
+    def test_runtime_and_tests_are_mutually_exclusive(self):
+        stderr = io.StringIO()
+        with patch.object(GenerateSolution, 'get_toolchain') as toolchain, \
+                patch.object(GenerateSolution, 'run') as run_command, \
+                patch.object(sys, 'argv', ['GenerateSolution.py', '--runtime', '--tests']), redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                GenerateSolution.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn('not allowed with argument', stderr.getvalue())
+        toolchain.assert_not_called()
+        run_command.assert_not_called()
+
     def test_missing_engine_is_reported(self):
         result = self.bat('--engine-dir', self.root / 'Missing engine')
         self.assertNotEqual(result.returncode, 0)
@@ -159,11 +267,15 @@ EndGlobalSection
             self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
             args = capture.read_text(encoding='utf-8-sig')
             self.assertIn('-DURSA_ENGINE_DIR=' + expected_engine.as_posix(), args)
-            self.assertIn('-DURSA_PROJECT_DIR=' + expected_project.as_posix(), args)
+            if expected_project is None:
+                self.assertIn('-DURSA_PROJECT_DIR= ', args)
+            else:
+                self.assertIn('-DURSA_PROJECT_DIR=' + expected_project.as_posix(), args)
             self.assertNotIn('Missing engine', args)
             self.assertNotIn('Missing project', args)
 
         invoke(env, [], ENGINE, ENGINE.parent / 'Demo')
+        invoke(env, ['--runtime'], ENGINE, None)
         invoke(dict(env, URSA_ENGINE_DIR=str(engine), URSA_PROJECT_DIR=str(project)), [], engine, project)
         invoke(dict(env, URSA_ENGINE_DIR=str(self.root / 'Missing engine'), URSA_PROJECT_DIR=str(self.root / 'Missing project')),
                ['--engine-dir', engine, '--project-dir', project], engine, project)

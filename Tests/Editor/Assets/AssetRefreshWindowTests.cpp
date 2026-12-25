@@ -20,7 +20,7 @@ public:
 protected:
 	Result<void> OnStart() override
 	{
-		started = std::chrono::steady_clock::now();
+		stageStarted = std::chrono::steady_clock::now();
 		return {};
 	}
 
@@ -31,7 +31,7 @@ protected:
 		{
 			return drawn;
 		}
-		if (std::chrono::steady_clock::now() - started > std::chrono::seconds(180))
+		if (std::chrono::steady_clock::now() - stageStarted > std::chrono::seconds(180))
 		{
 			return Result<void>::Failure("Editor asset refresh test timed out at stage " +
 			                             ToUrsaString(std::to_string(stage)) + ": " + AssetStatus());
@@ -49,7 +49,7 @@ protected:
 			{
 				return written;
 			}
-			stage = 1;
+			AdvanceTo(1);
 		}
 		else if (stage == 1)
 		{
@@ -68,7 +68,7 @@ protected:
 				return written;
 			}
 			RefreshAssets();
-			stage = 2;
+			AdvanceTo(2);
 		}
 		else if (stage == 2)
 		{
@@ -87,7 +87,7 @@ protected:
 				return removed;
 			}
 			RefreshAssets();
-			stage = 3;
+			AdvanceTo(3);
 		}
 		else if (stage == 3)
 		{
@@ -102,8 +102,15 @@ protected:
 	}
 
 private:
+	void AdvanceTo(int nextStage)
+	{
+		std::cout << "Asset refresh stage " << nextStage << '\n' << std::flush;
+		stage = nextStage;
+		stageStarted = std::chrono::steady_clock::now();
+	}
+
 	int stage = 0;
-	std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+	std::chrono::steady_clock::time_point stageStarted = std::chrono::steady_clock::now();
 };
 } // namespace
 

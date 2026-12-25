@@ -3,6 +3,7 @@ target_link_libraries(UrsaResourceVfsTests PRIVATE Ursa::Engine)
 target_compile_definitions(UrsaResourceVfsTests PRIVATE URSA_TEST_ENGINE_ASSET_ROOT="${URSA_SOURCE_ROOT}/Assets")
 
 add_test(NAME UrsaResourceVfsTests COMMAND UrsaResourceVfsTests)
+ursa_require_test_content(UrsaResourceVfsTests UrsaResourceVfsTests)
 
 ursa_add_test_executable(UrsaAnimationResourceTests AnimationResourceTests.cpp)
 target_link_libraries(UrsaAnimationResourceTests PRIVATE Ursa::Engine)
@@ -23,6 +24,7 @@ ursa_add_test_executable(UrsaAssetPersistenceTests AssetPersistenceTests.cpp)
 target_link_libraries(UrsaAssetPersistenceTests PRIVATE Ursa::Engine)
 
 add_test(NAME UrsaAssetPersistenceTests COMMAND UrsaAssetPersistenceTests)
+ursa_require_test_content(UrsaAssetPersistenceTests UrsaAssetPersistenceTests)
 
 ursa_add_test_executable(UrsaScenePersistenceTests ScenePersistenceTests.cpp)
 target_link_libraries(UrsaScenePersistenceTests PRIVATE Ursa::Engine)

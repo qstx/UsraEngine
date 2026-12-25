@@ -39,7 +39,7 @@ if(WIN32 AND CMAKE_GENERATOR MATCHES "^Visual Studio")
   add_test(NAME UrsaManagedWorkspaceGenerationTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
     "${CMAKE_CURRENT_SOURCE_DIR}/ManagedWorkspaceGenerationTests.py"
     --engine-root "${URSA_SOURCE_ROOT}" --scratch "${URSA_BINARY_ROOT}/Temp/ManagedWorkspaceGeneration/$<CONFIG>")
-  if(TARGET UrsaScriptCompile AND NOT URSA_PROJECT_DIR STREQUAL "")
+  if(TARGET UrsaEditor AND TARGET UrsaScriptCompile AND NOT URSA_PROJECT_DIR STREQUAL "")
     add_test(NAME UrsaUnifiedIdeFixtureTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat"
       "${CMAKE_CURRENT_SOURCE_DIR}/UnifiedIdeFixtureTests.py"
       --build-directory "${URSA_BINARY_ROOT}" --compiler "$<TARGET_FILE:UrsaScriptCompile>")

@@ -10,7 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demo-directory', type=Path)
     args = parser.parse_args()
-    roots = [ENGINE / name for name in ('Runtime', 'Engine', 'Editor')]
+    roots = [ENGINE / name for name in ('Runtime', 'Engine', 'Developer', 'Editor')]
     if args.demo_directory:
         roots += [args.demo_directory / name for name in ('Snake', 'Editor', 'Material', 'Tools')]
     pattern = re.compile(r'std::(i|o|f)fstream|\b(fopen|fread|fwrite|ReadFile|WriteFile|WriteResourceAtomically)\s*\(|std::filesystem::(remove|rename|copy|create_)|\b(Locate|WritablePath|ResolveToDisk|ResolveForWrite)\s*\(')

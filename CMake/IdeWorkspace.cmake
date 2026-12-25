@@ -19,13 +19,15 @@ function(ursa_configure_ide_workspace)
   if(URSA_BUILD_TESTS)
     file(GLOB_RECURSE testIdeInputs CONFIGURE_DEPENDS "${URSA_SOURCE_ROOT}/Tests/Managed/*.cs" "${URSA_SOURCE_ROOT}/Tests/Managed/*.csproj")
     list(APPEND ideInputs ${testIdeInputs})
-    set(testFlag --include-tests)
+    set(managedFlags --include-tests)
+  elseif(NOT URSA_BUILD_DEVELOPER)
+    set(managedFlags --runtime-only)
   endif()
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${URSA_SOURCE_ROOT}/Tools/GenerateManagedIde.py" "${URSA_SOURCE_ROOT}/Tools/WorkspaceCommon.py" ${ideInputs})
   execute_process(COMMAND "${URSA_WORKSPACE_PYTHON}" "${URSA_SOURCE_ROOT}/Tools/GenerateManagedIde.py"
     --engine-root "${URSA_SOURCE_ROOT}" --build-root "${URSA_BINARY_ROOT}"
-    --roslyn-directory "${URSA_ROSLYN_DIRECTORY}" --project-directory "${URSA_PROJECT_DIR}" ${testFlag}
+    --roslyn-directory "${URSA_ROSLYN_DIRECTORY}" --project-directory "${URSA_PROJECT_DIR}" ${managedFlags}
     COMMAND_ERROR_IS_FATAL ANY)
   file(READ "${URSA_BINARY_ROOT}/Ide/Managed/Projects.json" projects)
   string(JSON count LENGTH "${projects}")

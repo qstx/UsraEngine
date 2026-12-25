@@ -38,7 +38,7 @@ add_custom_command(OUTPUT "${URSA_BINARY_ROOT}/Tests/Managed/$<CONFIG>/Built.sta
   "${URSA_MANAGED_OUTPUT_DIR}/TestScripts/"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${URSA_BINARY_ROOT}/Tests/Managed/$<CONFIG>"
   COMMAND "${CMAKE_COMMAND}" -E touch "${URSA_BINARY_ROOT}/Tests/Managed/$<CONFIG>/Built.stamp"
-  DEPENDS UrsaManagedHostAssemblies UrsaManagedDeepProfiler ${testSources} ${frameworkSources} ${exampleSources} "${testSourceList}"
+  DEPENDS UrsaManagedEditorAssembly UrsaManagedDeepProfiler ${testSources} ${frameworkSources} ${exampleSources} "${testSourceList}"
   VERBATIM)
 add_custom_target(UrsaManagedTestAssemblies DEPENDS "${URSA_BINARY_ROOT}/Tests/Managed/$<CONFIG>/Built.stamp" ${testOutputs}
   SOURCES ${testSources})

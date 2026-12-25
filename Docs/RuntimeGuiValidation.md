@@ -74,7 +74,7 @@ Player 传入 `--hidden --replay Replay.json`，省略 `--frames` 时运行至�
 在工作区根目录执行。避免并行启动多个 CTest 进程读写同一测试项目。首次生成工程使用 `.\GenerateEngineSolution.bat --tests`。
 
 ```powershell
-$b = 'Engine/Build/VS2026'
+$b = 'Engine/Build/VS2026-Tests'
 cmake --build $b --config Debug --target UrsaScriptPlayer UrsaDemoSuiteEditorTests UrsaAssetImport UrsaPak UrsaFrameSchedulerTests UrsaGuiFrameTests
 ctest --test-dir $b -C Debug -R '^Ursa(VisualDiff|FrameScheduler|GuiFrame|DemoSuite(Player|Editor|Range|RangeEditor))Tests$' --output-on-failure
 ```

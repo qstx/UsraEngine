@@ -1,4 +1,4 @@
-if(URSA_BUILD_EDITOR)
+if(URSA_BUILD_EDITOR AND URSA_BUILD_PLAYER)
   ursa_add_test_executable(UrsaManagedAssetImportWorkflowTests ManagedAssetImportWorkflowTests.cpp)
   target_link_libraries(UrsaManagedAssetImportWorkflowTests PRIVATE Ursa::Editor)
   target_compile_definitions(UrsaManagedAssetImportWorkflowTests PRIVATE
@@ -24,6 +24,9 @@ if(URSA_BUILD_EDITOR)
   add_test(NAME UrsaScriptedImporterInspectorWorkflowTests COMMAND UrsaManagedAssetImportWorkflowTests --inspector)
   set_tests_properties(UrsaScriptedImporterInspectorWorkflowTests PROPERTIES TIMEOUT 300
     ENVIRONMENT "URSA_USER_DATA_ROOT=${URSA_BINARY_ROOT}/Temp/ScriptedInspectorUser")
+endif()
+
+if(URSA_BUILD_EDITOR)
   if(EXISTS "${URSA_SOURCE_ROOT}/Tests/Fixtures/SampleAssets/Snake/Snake.ursascene")
     ursa_add_test_executable(UrsaEditorSrpAcceptanceTests EditorSrpAcceptanceTests.cpp)
     target_sources(UrsaEditorSrpAcceptanceTests PRIVATE CaptureCliAcceptance.cpp)
@@ -112,7 +115,7 @@ add_test(NAME UrsaManagedSourceSymbolsTests COMMAND "${URSA_DOTNET_EXECUTABLE}"
   "${URSA_MANAGED_TEST_OUTPUT_DIR}/Ursa.ManagedHost.ProtocolTests.dll" --debug-symbols-only)
 set_tests_properties(UrsaManagedProtocolTests UrsaManagedSourceSymbolsTests PROPERTIES ENVIRONMENT
   "URSA_FORMAL_MANAGED_DIR=${URSA_MANAGED_OUTPUT_DIR};URSA_SOURCE_ROOT=${URSA_SOURCE_ROOT}")
-if(EXISTS "${URSA_SOURCE_ROOT}/Tests/Fixtures/SampleAssets/Snake/Snake.ursascene")
+if(TARGET UrsaEditor AND TARGET UrsaScriptPlayer AND EXISTS "${URSA_SOURCE_ROOT}/Tests/Fixtures/SampleAssets/Snake/Snake.ursascene")
 
   add_test(NAME UrsaSnakeManagedLogicTests COMMAND "${URSA_DOTNET_EXECUTABLE}" run
     --project "${URSA_SOURCE_ROOT}/Tests/Managed/Ursa.SnakeLogicTests/Ursa.SnakeLogicTests.csproj"
@@ -189,7 +192,7 @@ if(EXISTS "${URSA_SOURCE_ROOT}/Tests/Fixtures/SampleAssets/Snake/Snake.ursascene
   target_link_libraries(UrsaProjectLibraryRecoveryTests PRIVATE Ursa::Editor)
   target_compile_definitions(UrsaProjectLibraryRecoveryTests PRIVATE
     URSA_PROJECT_DIR="${URSA_TEST_SAMPLE_PROJECT}"
-    URSA_TEST_SCRATCH_ROOT="${URSA_BINARY_ROOT}/Temp/ProjectLibraryRecovery/$<CONFIG>")
+    URSA_TEST_SCRATCH_ROOT="${URSA_BINARY_ROOT}/Temp/Lib/$<CONFIG>")
   ursa_attach_dotnet_host_runtime(UrsaProjectLibraryRecoveryTests)
 
   add_test(NAME UrsaProjectLibraryRecoveryTests COMMAND UrsaProjectLibraryRecoveryTests)
@@ -247,7 +250,8 @@ if(TARGET UrsaAssetImport AND TARGET UrsaScriptPlayer AND EXISTS "${URSA_SOURCE_
       --capture "$<TARGET_FILE:UrsaCapture>"
       --editor "$<TARGET_FILE:UrsaEditor>" --source "${URSA_TEST_SAMPLE_PROJECT}"
       --configuration "$<CONFIG>" --output-root "${URSA_BINARY_ROOT}/TestProjects/PipelineSamples/$<CONFIG>")
-    set_tests_properties(UrsaProjectPipelineSamplesTests PROPERTIES TIMEOUT 600)
+    # Multiple full imports and two packages precede the per-request capture checks in Debug.
+    set_tests_properties(UrsaProjectPipelineSamplesTests PROPERTIES TIMEOUT 1200)
   endif()
 
   add_test(NAME UrsaAssetImportCliTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat" "${CMAKE_CURRENT_SOURCE_DIR}/AssetImportCliTests.py"

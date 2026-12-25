@@ -83,7 +83,7 @@ target_include_directories(EABase INTERFACE "${FETCHCONTENT_SOURCE_DIR_EABASE}/i
 add_subdirectory(ThirdParty/eastl)
 target_compile_definitions(EASTL PUBLIC EASTL_USER_DEFINED_ALLOCATOR=1)
 
-if(URSA_BUILD_EDITOR)
+if(URSA_BUILD_DEVELOPER)
   if(NOT EXISTS "${URSA_SOURCE_ROOT}/ThirdParty/assimp/CMakeLists.txt" OR
      NOT EXISTS "${URSA_SOURCE_ROOT}/ThirdParty/stb/stb_image.h")
     message(FATAL_ERROR "Asset importer submodules are missing. Run: git submodule update --init ThirdParty/assimp ThirdParty/stb")

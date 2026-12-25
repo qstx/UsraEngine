@@ -22,18 +22,14 @@ configure_file(Resources/EditorIcon.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/Generate
 target_include_directories(UrsaEditorCore PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/Generated")
 target_compile_definitions(UrsaEditorCore PRIVATE URSA_EDITOR_VERSION="${PROJECT_VERSION}")
 target_include_directories(UrsaEditorCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(UrsaEditorCore PUBLIC Ursa::Engine UrsaImGuizmo PRIVATE assimp::assimp Ursa::StbImage)
+target_link_libraries(UrsaEditorCore PUBLIC Ursa::Developer UrsaImGuizmo PRIVATE Ursa::DotNetHost Ursa::StbImage)
 if(WIN32)
   target_link_libraries(UrsaEditorCore PRIVATE advapi32)
 endif()
-target_compile_definitions(UrsaEditorCore PRIVATE
-  URSA_DXC_EXECUTABLE="${URSA_DXC_EXECUTABLE}"
-  URSA_SPIRV_VAL_EXECUTABLE="${URSA_SPIRV_VAL_EXECUTABLE}"
-  URSA_SPIRV_CROSS_EXECUTABLE="${URSA_SPIRV_CROSS_EXECUTABLE}")
 
 ursa_collect_sources(editorLauncherSources "${CMAKE_CURRENT_SOURCE_DIR}/Launcher")
 add_executable(UrsaEditor ${editorLauncherSources})
-ursa_source_groups(UrsaEditor "Editor/Launcher")
+ursa_source_groups(UrsaEditor "Programs")
 
 if(WIN32)
   enable_language(RC)
@@ -53,12 +49,3 @@ if(MSVC)
 else()
   target_compile_options(UrsaEditorCore PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-
-  target_link_libraries(UrsaEditorCore PRIVATE Ursa::DotNetHost)
-  add_dependencies(UrsaEditorCore UrsaManagedScriptCatalog UrsaManagedDeepProfiler)
-  target_compile_definitions(UrsaEditorCore PUBLIC
-    URSA_DOTNET_EXECUTABLE_PATH="${URSA_DOTNET_EXECUTABLE}"
-    URSA_DOTNET_RUNTIME_ASSEMBLY_PATH="${URSA_MANAGED_OUTPUT_DIR}/Ursa.Runtime.dll"
-    URSA_DOTNET_EDITOR_ASSEMBLY_PATH="${URSA_MANAGED_OUTPUT_DIR}/Ursa.Editor.dll"
-    URSA_DOTNET_CATALOG_GENERATOR_PATH="${URSA_BINARY_ROOT}/Managed/Tools/$<CONFIG>/Ursa.ScriptCatalogGenerator.dll"
-    URSA_DOTNET_REFERENCE_PACK_PATH="${URSA_DOTNET_REFERENCE_PACK}")

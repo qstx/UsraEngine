@@ -379,11 +379,27 @@ protected:
 		if (frames == 2)
 		{
 			if (!project->DockNode || !hierarchy->DockNode || !scene->DockNode || !game->DockNode ||
-			    !console->DockNode || !inspector->DockNode ||
-			    !(hierarchy->Pos.x < scene->Pos.x && scene->Pos.x < inspector->Pos.x && project->Pos.y > scene->Pos.y &&
-			      console->DockNode == project->DockNode && game->DockNode == scene->DockNode))
+			    !console->DockNode || !inspector->DockNode)
 			{
-				return Ursa::Result<void>::Failure("Editor workspace panel arrangement is incorrect");
+				return Ursa::Result<void>::Failure("Editor workspace is missing a panel dock node");
+			}
+			const bool columnsAligned = hierarchy->Pos.x > scene->Pos.x && project->Pos.x > scene->Pos.x &&
+			                            console->Pos.x < hierarchy->Pos.x && console->Pos.x < project->Pos.x &&
+			                            inspector->Pos.x > hierarchy->Pos.x && inspector->Pos.x > project->Pos.x;
+			const bool rowsAligned =
+			    project->Pos.y > hierarchy->Pos.y && project->Pos.y > scene->Pos.y && console->Pos.y > scene->Pos.y;
+			const bool dockGroups =
+			    game->DockNode == scene->DockNode && hierarchy->DockNode != project->DockNode &&
+			    hierarchy->DockNode != scene->DockNode && project->DockNode != scene->DockNode &&
+			    console->DockNode != scene->DockNode && console->DockNode != project->DockNode &&
+			    console->DockNode != hierarchy->DockNode && inspector->DockNode != scene->DockNode &&
+			    inspector->DockNode != hierarchy->DockNode && inspector->DockNode != project->DockNode &&
+			    inspector->DockNode != console->DockNode;
+			if (!columnsAligned || !rowsAligned || !dockGroups)
+			{
+				return Ursa::Result<void>::Failure(
+				    "Editor workspace panel arrangement is incorrect (expected Scene/Console on the left, "
+				    "Hierarchy/Project middle-right, Inspector far right, and Game tabbed with Scene)");
 			}
 			ImGui::DockBuilderDockWindow("Inspector", project->DockNode->ID);
 			dockDragPhase = DockDragPhase::Prepare;
@@ -883,8 +899,7 @@ int main(int argc, char** argv)
 {
 	const bool crossViewportDragOnly = argc > 1 && std::string(argv[1]) == "--cross-viewport-drag-only";
 	const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
-	const auto root =
-	    std::filesystem::temp_directory_path() / ("UrsaEditorWorkspaceWindowTests-" + std::to_string(unique));
+	const auto root = std::filesystem::temp_directory_path() / ("WS-" + std::to_string(unique));
 	const auto userDataRoot = std::filesystem::absolute(root / "UserData").string();
 #if defined(_WIN32)
 	if (_putenv_s("URSA_USER_DATA_ROOT", userDataRoot.c_str()) != 0)
@@ -904,7 +919,7 @@ int main(int argc, char** argv)
 	}
 	Ursa::Result<void> ran;
 	bool checked = false;
-	const auto crossViewportDragRoot = root / "CrossViewportDragProject";
+	const auto crossViewportDragRoot = root / "Drag";
 	if (crossViewportDragOnly)
 	{
 		ran = Ursa::Result<void>{};
@@ -965,7 +980,7 @@ int main(int argc, char** argv)
 	}
 	if (!crossViewportDragOnly && ran && checked)
 	{
-		const auto closeCancelRoot = root / "CloseCancelProject";
+		const auto closeCancelRoot = root / "Cancel";
 		std::filesystem::create_directories(closeCancelRoot / "Assets", error);
 		WorkspaceEditor editor(false, true);
 		auto opened = error ? Ursa::Result<void>::Failure(Ursa::ToUrsaString(error.message()))
@@ -980,7 +995,7 @@ int main(int argc, char** argv)
 	}
 	if (!crossViewportDragOnly && ran && checked)
 	{
-		const auto detachedCloseRoot = root / "DetachedCloseProject";
+		const auto detachedCloseRoot = root / "Detach";
 		std::filesystem::create_directories(detachedCloseRoot / "Assets", error);
 		WorkspaceEditor editor(false, false, true);
 		auto opened = error ? Ursa::Result<void>::Failure(Ursa::ToUrsaString(error.message()))

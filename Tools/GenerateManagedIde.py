@@ -15,10 +15,12 @@ def source_files(directory, pattern):
                   if not {'bin', 'obj'}.intersection(path.relative_to(directory).parts))
 
 
-def generate(engine_root, build_root, include_tests=False, roslyn_directory='', project_directory=''):
+def generate(engine_root, build_root, include_tests=False, roslyn_directory='', project_directory='', runtime_only=False):
     engine_root, build_root = full_path(engine_root), full_path(build_root)
     ide_root = build_root / 'Ide/Managed'
     inputs = source_files(engine_root / 'Managed', '*.csproj')
+    if runtime_only:
+        inputs = [path for path in inputs if path.stem not in ('Ursa.Editor', 'Ursa.ScriptCatalogGenerator', 'Ursa.DeepProfiler')]
     if include_tests:
         inputs += source_files(engine_root / 'Tests/Managed', '*.csproj')
     projects = {}
@@ -80,7 +82,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--engine-root', required=True)
     parser.add_argument('--build-root', required=True)
-    parser.add_argument('--include-tests', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--include-tests', action='store_true')
+    mode.add_argument('--runtime-only', action='store_true')
     parser.add_argument('--roslyn-directory', default='')
     parser.add_argument('--project-directory', default='')
     args = parser.parse_args()

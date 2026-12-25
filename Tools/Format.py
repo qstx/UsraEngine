@@ -35,7 +35,7 @@ def main():
     parser.add_argument('--project-dir', type=Path)
     args = parser.parse_args()
     formatter = find_formatter(args.clang_format_path)
-    files = sorted(p for module in ('Runtime', 'Engine', 'Editor', 'Tests') for p in (ENGINE / module).rglob('*')
+    files = sorted(p for module in ('Runtime', 'Engine', 'Developer', 'Editor', 'Tests') for p in (ENGINE / module).rglob('*')
                    if p.suffix in ('.cpp', '.hpp', '.h', '.c') and p.is_file()
                    and 'Scripting/Bindings/Generated/' not in p.as_posix())
     failed = []

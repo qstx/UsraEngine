@@ -8,7 +8,7 @@
 
 `MaterialShowcase` 的方块在 Play 后由 Behaviour 创建；Stop 状态只渲染源场景。材质单击后可打开独立 Material Preview。Shader 的 Unlit 与 PBR 阶段分别使用 `SRPDefaultUnlit`、`UniversalForward`，旧 GUID 和材质引用保持有效。
 
-Universal `ScreenTintFeature` 在 `MaterialShowcase` Play 模式下可按 **C** 运行时切换；样例集成测试在 20 轮缩放/最小化恢复后交替按键并检查画面像素，验证效果开关和资源回收。
+Universal `ScreenTintFeature` 在 `MaterialShowcase` Play 模式下可按 **C** 运行时切换；样例集成测试以 60 Hz 回放 20 轮失焦、恢复焦点和 C 键切换，逐帧截图验证两种颜色交替。另用实际窗口验证缩放、20 轮最小化恢复、进程与截图隔离及内存增长。
 
 `ComputeShowcasePipeline.ursaasset` 使用同一管线实现。它用 Ceramic 替换不透明 RendererList 的材质，并调用 `Pattern.compute` 的 `GeneratePattern` 内核生成 64×64 纹理，再在全屏阶段按 `patternStrength` 混入图案。内核线程组从导入反射读取，C# 按该尺寸计算 Dispatch 数量。计算纹理、替换材质、合成 Shader 及管线资产都随松散内容和 Pak 发布。
 

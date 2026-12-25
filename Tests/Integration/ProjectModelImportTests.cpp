@@ -1172,8 +1172,8 @@ int main()
 {
 	try
 	{
-		const auto root = std::filesystem::current_path() / "temp" /
-		                  ("UrsaDemoModelImportTests-" + ToStdString(ResourceId::Generate().ToString()));
+		const auto root =
+		    std::filesystem::current_path() / "temp" / ("M-" + ToStdString(ResourceId::Generate().ToString()));
 		std::filesystem::create_directories(root);
 		TestProvidedFbx(root);
 		TestObjMaterialDependencies(root);

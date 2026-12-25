@@ -19,6 +19,7 @@ if(URSA_BUILD_EDITOR)
   ursa_add_test_executable(UrsaImportInvocationTests ImportInvocationTests.cpp)
   target_link_libraries(UrsaImportInvocationTests PRIVATE Ursa::Editor)
   add_test(NAME UrsaImportInvocationTests COMMAND UrsaImportInvocationTests)
+  ursa_require_test_content(UrsaImportInvocationTests UrsaImportInvocationTests)
 
   ursa_add_test_executable(UrsaAssetImportRulesTests AssetImportRulesTests.cpp)
   target_link_libraries(UrsaAssetImportRulesTests PRIVATE Ursa::Editor)
@@ -84,6 +85,7 @@ if(URSA_BUILD_EDITOR)
   target_link_libraries(UrsaMeshMigrationTests PRIVATE Ursa::Editor)
   target_compile_definitions(UrsaMeshMigrationTests PRIVATE URSA_TEST_BUILTIN_SOURCE="${URSA_SOURCE_ROOT}/Assets")
   add_test(NAME UrsaMeshMigrationTests COMMAND UrsaMeshMigrationTests)
+  ursa_require_test_content(UrsaMeshMigrationTests UrsaMeshMigrationTests)
 
   ursa_add_test_executable(UrsaMeshAssetEditorTests MeshAssetEditorTests.cpp)
   target_link_libraries(UrsaMeshAssetEditorTests PRIVATE Ursa::Editor)
@@ -100,6 +102,8 @@ if(URSA_BUILD_EDITOR)
   ursa_attach_dotnet_host_runtime(UrsaAssetRefreshWindowTests)
 
   add_test(NAME UrsaAssetRefreshWindowTests COMMAND UrsaAssetRefreshWindowTests)
+  # The live refresh deadline measures the Editor workflow without competing shader imports.
+  set_tests_properties(UrsaAssetRefreshWindowTests PROPERTIES RUN_SERIAL TRUE TIMEOUT 900)
 
   ursa_add_test_executable(UrsaAssetImportPipelineTests AssetImportPipelineTests.cpp)
   target_link_libraries(UrsaAssetImportPipelineTests PRIVATE Ursa::Editor)

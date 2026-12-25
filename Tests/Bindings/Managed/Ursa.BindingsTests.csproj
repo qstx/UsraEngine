@@ -11,6 +11,9 @@
     <ProjectReference Include="../../../Managed/Ursa.Bindings/Ursa.Bindings.csproj" />
     <Compile Include="../Contracts/*.cs" Link="Contracts/%(Filename)%(Extension)" />
     <Compile Include="../../../Managed/Ursa.Runtime/MathValues.cs" Link="MathValues.cs" />
+    <Compile Include="../../../Managed/Ursa.Runtime/Mathf.cs" Link="Mathf.cs" />
+    <Compile Include="../../../Managed/Ursa.Runtime/Quaternion.cs" Link="Quaternion.cs" />
+    <Compile Include="../../../Managed/Ursa.Runtime/Matrix4x4.cs" Link="Matrix4x4.cs" />
     <Compile Include="$(BindingsGeneratedDir)/*.cs" Link="Generated/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

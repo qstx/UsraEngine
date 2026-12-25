@@ -159,8 +159,8 @@ void TestMoveDropPlanning(const std::filesystem::path& root)
 
 int main()
 {
-	const auto root = std::filesystem::temp_directory_path() /
-	                  ("UrsaProjectBrowserModelTests-" + ToStdString(ResourceId::Generate().ToString()));
+	const auto root =
+	    std::filesystem::temp_directory_path() / ("Browser-" + ToStdString(ResourceId::Generate().ToString()));
 	try
 	{
 		TestMoveDropPlanning(root / "MoveDrop");
@@ -221,8 +221,12 @@ int main()
 		                                 {meshB, "Mesh", {3}, "mesh-b", "Body"},
 		                                 {nodeId, "ModelNode", {4}, "node", "Private joint", false}};
 		auto* database = workspace.value->Database();
-		Expect(bool(database->PublishImport(source, "test", 1, "cpu", nlohmann::json::object(), {}, outputs, mainId)),
-		       "Cannot publish browser presentation fixture");
+		auto published =
+		    database->PublishImport(source, "test", 1, "cpu", nlohmann::json::object(), {}, outputs, mainId);
+		if (!published)
+		{
+			throw std::runtime_error("Cannot publish browser presentation fixture: " + ToStdString(published.error));
+		}
 		Expect(bool(model.Refresh(*workspace.value)), "Cannot refresh presentation fixture");
 		const auto* entry = model.Find(textureGuid);
 		Expect(entry && entry->VisibleChildren().size() == 2 && entry->importedObjects.size() == 4,

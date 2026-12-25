@@ -32,6 +32,9 @@ add_custom_command(OUTPUT "${bindingsManaged}/Ursa.BindingsTests.dll"
     "-p:BindingsGeneratedDir=${bindingsGenerated}/Managed"
   DEPENDS UrsaBindingsFixtureGenerated "${bindingsGenerated}/Built.stamp"
     ${bindingsContracts} ${bindingsTestSources} ${bindingGeneratorSources}
+    "${URSA_SOURCE_ROOT}/Managed/Ursa.Runtime/Mathf.cs"
+    "${URSA_SOURCE_ROOT}/Managed/Ursa.Runtime/Quaternion.cs"
+    "${URSA_SOURCE_ROOT}/Managed/Ursa.Runtime/Matrix4x4.cs"
     "${URSA_SOURCE_ROOT}/Managed/Ursa.Runtime/MathValues.cs"
   VERBATIM)
 add_custom_target(UrsaBindingsManagedTests DEPENDS "${bindingsManaged}/Ursa.BindingsTests.dll")

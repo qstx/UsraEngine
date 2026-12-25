@@ -73,19 +73,13 @@ set(managedOutputs
   "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Runtime.dll"
   "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Runtime.pdb"
   "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Rendering.dll"
-  "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Rendering.pdb"
-  "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Editor.dll"
-  "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Editor.pdb")
+  "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Rendering.pdb")
 add_custom_command(OUTPUT "${URSA_MANAGED_OUTPUT_DIR}/Built.stamp" ${managedOutputs}
   COMMAND "${URSA_DOTNET_EXECUTABLE}" build "${CMAKE_CURRENT_SOURCE_DIR}/Ursa.ManagedHost/Ursa.ManagedHost.csproj"
     --artifacts-path "${URSA_MANAGED_ARTIFACTS_ROOT}"
     --configuration "$<CONFIG>" --output "${URSA_MANAGED_OUTPUT_DIR}" --nologo -m:1 ${URSA_MANAGED_WARNING_FLAGS} ${URSA_MANAGED_PROFILE_FLAGS}
     "-p:UrsaBindingsGenerator=${URSA_BINDINGS_GENERATOR}"
-    "-p:UrsaBindingsGeneratedDir=${URSA_BINARY_ROOT}/Bindings/$<CONFIG>"
-  COMMAND "${URSA_DOTNET_EXECUTABLE}" build "${CMAKE_CURRENT_SOURCE_DIR}/Ursa.Editor/Ursa.Editor.csproj"
-    --artifacts-path "${URSA_MANAGED_ARTIFACTS_ROOT}"
-    --configuration "$<CONFIG>" --output "${URSA_MANAGED_OUTPUT_DIR}" --nologo -m:1 ${URSA_MANAGED_WARNING_FLAGS} ${URSA_MANAGED_PROFILE_FLAGS}
-    "-p:UrsaBindingsGenerator=${URSA_BINDINGS_GENERATOR}"
+    "-p:UrsaFormalBuildRoot=${URSA_BINARY_ROOT}"
     "-p:UrsaBindingsGeneratedDir=${URSA_BINARY_ROOT}/Bindings/$<CONFIG>"
   COMMAND "${CMAKE_COMMAND}" -E touch "${URSA_MANAGED_OUTPUT_DIR}/Built.stamp"
   DEPENDS UrsaBindingsGenerated UrsaCheckBindingsSnapshot ${managedSources} "${managedSourceList}"
@@ -93,6 +87,26 @@ add_custom_command(OUTPUT "${URSA_MANAGED_OUTPUT_DIR}/Built.stamp" ${managedOutp
 add_custom_target(UrsaManagedHostAssemblies DEPENDS "${URSA_MANAGED_OUTPUT_DIR}/Built.stamp" ${managedOutputs}
   SOURCES ${managedSources})
 ursa_source_groups(UrsaManagedHostAssemblies "Managed")
+
+# The standalone player needs only the managed host and runtime assemblies.
+if(NOT URSA_BUILD_DEVELOPER AND NOT URSA_BUILD_TESTS)
+  return()
+endif()
+
+set(editorOutputs
+  "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Editor.dll"
+  "${URSA_MANAGED_OUTPUT_DIR}/Ursa.Editor.pdb")
+add_custom_command(OUTPUT ${editorOutputs}
+  COMMAND "${URSA_DOTNET_EXECUTABLE}" build "${CMAKE_CURRENT_SOURCE_DIR}/Ursa.Editor/Ursa.Editor.csproj"
+    --artifacts-path "${URSA_MANAGED_ARTIFACTS_ROOT}"
+    --configuration "$<CONFIG>" --output "${URSA_MANAGED_OUTPUT_DIR}" --nologo -m:1 ${URSA_MANAGED_WARNING_FLAGS} ${URSA_MANAGED_PROFILE_FLAGS}
+    "-p:UrsaBindingsGenerator=${URSA_BINDINGS_GENERATOR}"
+    "-p:UrsaFormalBuildRoot=${URSA_BINARY_ROOT}"
+    "-p:UrsaBindingsGeneratedDir=${URSA_BINARY_ROOT}/Bindings/$<CONFIG>"
+  DEPENDS UrsaManagedHostAssemblies ${managedSources} "${managedSourceList}"
+  VERBATIM)
+add_custom_target(UrsaManagedEditorAssembly DEPENDS ${editorOutputs})
+set_target_properties(UrsaManagedEditorAssembly PROPERTIES FOLDER "Managed")
 
 set(frameworkCatalogInput "${URSA_BINARY_ROOT}/Managed/Tools/$<CONFIG>/FrameworkCatalogInput.json")
 file(GENERATE OUTPUT "${frameworkCatalogInput}" CONTENT "{
@@ -116,7 +130,7 @@ add_custom_command(OUTPUT "${URSA_BINARY_ROOT}/Managed/Tools/$<CONFIG>/Built.sta
   COMMAND "${URSA_DOTNET_EXECUTABLE}" "${URSA_BINARY_ROOT}/Managed/Tools/$<CONFIG>/Ursa.ScriptCatalogGenerator.dll"
     "${frameworkCatalogInput}"
   COMMAND "${CMAKE_COMMAND}" -E touch "${URSA_BINARY_ROOT}/Managed/Tools/$<CONFIG>/Built.stamp"
-  DEPENDS UrsaManagedHostAssemblies ${managedSources} "${managedSourceList}" "${frameworkCatalogInput}"
+  DEPENDS UrsaManagedEditorAssembly ${managedSources} "${managedSourceList}" "${frameworkCatalogInput}"
   VERBATIM)
 add_custom_target(UrsaManagedScriptCatalog DEPENDS "${URSA_BINARY_ROOT}/Managed/Tools/$<CONFIG>/Built.stamp"
   "${URSA_MANAGED_OUTPUT_DIR}/FrameworkTypeCatalog.json")
