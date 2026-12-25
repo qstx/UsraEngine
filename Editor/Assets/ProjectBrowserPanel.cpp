@@ -1,37 +1,21 @@
 #include <Ui/EditorIcons.hpp>
-#include <Serialization/AssetReference.hpp>
 #include <Assets/ProjectBrowserPanel.hpp>
-#include <Assets/TextureImporter.hpp>
+#include <Assets/ProjectBrowserSearch.hpp>
 #include <Workspace/EditorDragSession.hpp>
 
 #include <Core/StringInterop.hpp>
-#include <Core/Log.hpp>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <algorithm>
 #include <cfloat>
-#include <cctype>
+#include <cstring>
 #include <functional>
 #include <tuple>
-#include <nlohmann/json.hpp>
 
 namespace Ursa::Editor
 {
 namespace
 {
-EditorSelectionEntry AssetSelection(const ProjectBrowserEntry& asset, UInt64 localFileId = 0,
-                                    const String& resourceKind = {})
-{
-	EditorSelectionEntry entry;
-	entry.kind = EditorSelectionKind::Asset;
-	entry.assetPath = asset.path;
-	entry.assetGuid = asset.guid;
-	entry.assetLocalFileId = localFileId;
-	entry.assetKind = resourceKind;
-	entry.assetRole = localFileId ? EditorAssetSelectionRole::ImportedObject : EditorAssetSelectionRole::Source;
-	return entry;
-}
-
 bool IsProjectRenameShortcutPressed()
 {
 	const ImGuiIO& io = ImGui::GetIO();
@@ -293,95 +277,14 @@ void DrawScenePrefabDropTarget(const ImRect& rect, const String& destinationFold
 }
 } // namespace
 
-ProjectBrowserPanel::~ProjectBrowserPanel()
-{
-	ClearTextureThumbnails();
-}
-
-void ProjectBrowserPanel::ClearTextureThumbnails()
-{
-	if (thumbnailBridge)
-	{
-		for (const auto& [key, thumbnail] : textureThumbnails)
-		{
-			(void)key;
-			if (thumbnail.id != ImTextureID_Invalid)
-			{
-				thumbnailBridge->RetireTexture(thumbnail.id);
-			}
-		}
-	}
-	textureThumbnails.clear();
-	thumbnailBridge = nullptr;
-	thumbnailProjectRoot.clear();
-	thumbnailDatabaseRevision = 0;
-}
-
-ImTextureID ProjectBrowserPanel::ResolveTextureThumbnail(ProjectWorkspace& workspace, const ProjectBrowserEntry& asset,
-                                                         UInt32& width, UInt32& height)
-{
-	width = 0;
-	height = 0;
-	if (asset.folder || asset.kind != ResourceKind::Texture || !workspace.Database())
-	{
-		return ImTextureID_Invalid;
-	}
-	ImGuiBridge* currentBridge = ImGuiBridge::Current();
-	if (!currentBridge)
-	{
-		return ImTextureID_Invalid;
-	}
-	const String projectRoot = PathToUrsaString(workspace.ProjectRoot().lexically_normal());
-	const UInt64 databaseRevision = workspace.Database()->Revision();
-	if ((thumbnailBridge && thumbnailBridge != currentBridge) || thumbnailProjectRoot != projectRoot ||
-	    thumbnailDatabaseRevision != databaseRevision)
-	{
-		ClearTextureThumbnails();
-	}
-	thumbnailBridge = currentBridge;
-	thumbnailProjectRoot = projectRoot;
-	thumbnailDatabaseRevision = databaseRevision;
-	const String key = asset.guid.ToString();
-	TextureThumbnail& thumbnail = textureThumbnails[key];
-	if (!thumbnail.attempted)
-	{
-		thumbnail.attempted = true;
-		TextureImportSettings settings;
-		settings.generateMipmaps = false;
-		settings.maxDimension = 256;
-		auto decoded = TextureImporter::DecodeCandidate(workspace.Database()->Filesystem(), asset.path, settings);
-		if (decoded)
-		{
-			auto uploaded = UploadTexturePreview(currentBridge->Device(), *currentBridge, decoded.value, thumbnail.id,
-			                                     thumbnail.texture, thumbnail.sampler);
-			if (uploaded)
-			{
-				thumbnail.width = decoded.value->GetWidth();
-				thumbnail.height = decoded.value->GetHeight();
-			}
-			else
-			{
-				thumbnail.id = ImTextureID_Invalid;
-			}
-		}
-	}
-	width = thumbnail.width;
-	height = thumbnail.height;
-	return thumbnail.id;
-}
+ProjectBrowserPanel::~ProjectBrowserPanel() = default;
 
 void ProjectBrowserPanel::Reset()
 {
-	ClearTextureThumbnails();
+	thumbnails.Reset();
 	expandedAssets.clear();
-	favoriteSearches.clear();
-	favoriteAssetPaths.clear();
-	assetClipboard.clear();
-	assetClipboardProject.clear();
-	assetClipboardCut = false;
-	settingsFiles = nullptr;
-	favoritesSettingsPath = {};
-	favoritesSettingsProject.clear();
+	settings.Reset();
+	clipboard.Reset();
 	searchText.fill(0);
 	columnFocusRequest = ColumnFocusRequest::None;
 	contentRowKeyboardFocused = false;
@@ -484,116 +387,9 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			diagnostic = refreshed.error;
 		}
 	}
-	settingsFiles = &workspace.Index().Filesystem();
-	UInt64 projectHash = 14695981039346656037ull;
-	const String projectRoot = PathToUrsaString(workspace.ProjectRoot().lexically_normal());
-	for (const unsigned char character : projectRoot)
-	{
-		projectHash ^= character;
-		projectHash *= 1099511628211ull;
-	}
-	const String projectKey = ToUrsaString(std::to_string(projectHash));
-	if (favoritesSettingsProject != projectKey)
-	{
-		favoritesSettingsProject = projectKey;
-		assetClipboard.clear();
-		assetClipboardProject = projectKey;
-		assetClipboardCut = false;
-		favoriteSearches.clear();
-		favoriteAssetPaths.clear();
-		twoColumnLayout = true;
-		favoritesSettingsPath =
-		    VirtualPath::Parse("user:Settings/ProjectBrowserFavorites/" + projectKey + ".json").value;
-		if (settingsFiles->IsMounted("user"))
-		{
-			auto exists = settingsFiles->Exists(favoritesSettingsPath);
-			if (exists && exists.value)
-			{
-				auto contents = settingsFiles->ReadText(favoritesSettingsPath);
-				try
-				{
-					if (!contents)
-					{
-						throw std::runtime_error(contents.error.c_str());
-					}
-					const auto document = nlohmann::json::parse(ToStdString(contents.value));
-					if (document.contains("twoColumnLayout"))
-					{
-						twoColumnLayout = document.at("twoColumnLayout").get<bool>();
-					}
-					for (const auto& query : document.at("searches"))
-					{
-						const String value = ToUrsaString(query.get<std::string>());
-						if (!value.empty() && std::find(favoriteSearches.begin(), favoriteSearches.end(), value) ==
-						                          favoriteSearches.end())
-						{
-							favoriteSearches.push_back(value);
-						}
-					}
-					if (document.contains("assets"))
-					{
-						for (const auto& asset : document.at("assets"))
-						{
-							const String path = ToUrsaString(asset.get<std::string>());
-							if (!path.empty() && std::find(favoriteAssetPaths.begin(), favoriteAssetPaths.end(),
-							                               path) == favoriteAssetPaths.end())
-							{
-								favoriteAssetPaths.push_back(path);
-							}
-						}
-					}
-				}
-				catch (const std::exception& error)
-				{
-					diagnostic = "Could not load Project favorites: " + ToUrsaString(error.what());
-				}
-			}
-		}
-	}
-	auto saveProjectBrowserSettings = [&]()
-	{
-		if (!settingsFiles || !settingsFiles->IsMounted("user"))
-		{
-			diagnostic = "Project browser settings require the user settings mount.";
-			return;
-		}
-		std::vector<std::string> searches;
-		std::vector<std::string> assets;
-		searches.reserve(favoriteSearches.size());
-		assets.reserve(favoriteAssetPaths.size());
-		for (const String& favorite : favoriteSearches)
-		{
-			searches.push_back(ToStdString(favorite));
-		}
-		for (const String& favorite : favoriteAssetPaths)
-		{
-			assets.push_back(ToStdString(favorite));
-		}
-		const std::string serialized = nlohmann::json{
-		    {"searches", std::move(searches)},
-		    {"assets", std::move(assets)},
-		    {"twoColumnLayout",
-		     twoColumnLayout}}.dump(2);
-		const auto* begin = reinterpret_cast<const UInt8*>(serialized.data());
-		Vector<UInt8> bytes(begin, begin + serialized.size());
-		auto saved = settingsFiles->WriteAtomic(favoritesSettingsPath, bytes);
-		diagnostic = saved ? String{} : "Could not save Project browser settings: " + saved.error;
-	};
-	auto isFavoriteAsset = [&](const String& path)
-	{ return std::find(favoriteAssetPaths.begin(), favoriteAssetPaths.end(), path) != favoriteAssetPaths.end(); };
-	auto toggleFavoriteAsset = [&](const String& path)
-	{
-		const auto favorite = std::find(favoriteAssetPaths.begin(), favoriteAssetPaths.end(), path);
-		if (favorite == favoriteAssetPaths.end())
-		{
-			favoriteAssetPaths.push_back(path);
-		}
-		else
-		{
-			favoriteAssetPaths.erase(favorite);
-		}
-		saveProjectBrowserSettings();
-	};
+	settings.Synchronize(workspace, diagnostic);
+	const String projectKey = settings.ProjectKey();
+	clipboard.BindProject(projectKey);
 	model.ReconcileSelection(selection);
 	Vector<const ScriptTypeDescriptor*> scriptableAssetTypes;
 	if (actions.scriptableAssetTypes)
@@ -624,169 +420,15 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	auto queueDelete = [&] { RequestDeleteSelected(selection); };
 	auto duplicateEntries = [&](const Vector<EditorSelectionEntry>& entries) -> Result<void>
-	{
-		if (readOnly || !workspace.Database() || !actions.duplicateAssets || entries.empty())
-		{
-			return Result<void>::Failure("Duplicate requires writable Project source assets");
-		}
-		Vector<VirtualPath> sources;
-		Set<String> seen;
-		for (const EditorSelectionEntry& entry : entries)
-		{
-			if (entry.kind != EditorSelectionKind::Asset || entry.assetRole != EditorAssetSelectionRole::Source ||
-			    entry.assetLocalFileId || !entry.assetGuid || entry.IsMissing())
-			{
-				return Result<void>::Failure("Duplicate accepts only project source assets and folders");
-			}
-			auto source = workspace.Database()->SourcePath(entry.assetGuid);
-			if (!source || source.value != entry.assetPath ||
-			    source.value.scheme != workspace.Database()->SourceScheme())
-			{
-				return Result<void>::Failure("A selected source changed or disappeared before duplication");
-			}
-			if (seen.insert(source.value.ToString()).second)
-			{
-				sources.push_back(source.value);
-			}
-		}
-		auto duplicated = actions.duplicateAssets(sources);
-		if (!duplicated)
-		{
-			return Result<void>::Failure(duplicated.error);
-		}
-		auto rebuilt = model.Refresh(workspace);
-		if (!rebuilt)
-		{
-			return rebuilt;
-		}
-		Vector<EditorSelectionEntry> copies;
-		for (const VirtualPath& path : duplicated.value)
-		{
-			const auto* asset = model.Find(path);
-			if (asset)
-			{
-				copies.push_back(AssetSelection(*asset));
-			}
-		}
-		if (!copies.empty())
-		{
-			model.SelectAsset(copies.front().assetPath);
-			selection.SelectEntries(std::move(copies), 0);
-		}
-		model.ReconcileSelection(selection);
-		return Result<void>{};
-	};
+	{ return DuplicateProjectBrowserAssets(workspace, model, selection, actions, readOnly, entries); };
 	auto setAssetClipboard = [&](const Vector<EditorSelectionEntry>& entries, bool cut) -> Result<void>
-	{
-		Vector<VirtualPath> sources;
-		if (entries.empty() || !workspace.Database())
-		{
-			return Result<void>::Failure("Project Copy and Cut require selected source assets");
-		}
-		Set<String> seen;
-		for (const EditorSelectionEntry& entry : entries)
-		{
-			if (entry.kind != EditorSelectionKind::Asset || entry.assetRole != EditorAssetSelectionRole::Source ||
-			    entry.assetLocalFileId || !entry.assetGuid || entry.IsMissing())
-			{
-				return Result<void>::Failure("Project Copy and Cut accept only source assets and folders");
-			}
-			auto source = workspace.Database()->SourcePath(entry.assetGuid);
-			if (!source || source.value != entry.assetPath ||
-			    source.value.scheme != workspace.Database()->SourceScheme())
-			{
-				return Result<void>::Failure("A selected source changed or disappeared before copying");
-			}
-			if (seen.insert(source.value.ToString()).second)
-			{
-				sources.push_back(source.value);
-			}
-		}
-		for (Size index = 0; index < sources.size();)
-		{
-			bool nested = false;
-			for (const VirtualPath& candidate : sources)
-			{
-				if (candidate == sources[index])
-				{
-					continue;
-				}
-				auto metadata = workspace.Database()->Metadata(candidate);
-				if (metadata && metadata.value.folder && sources[index].relative.size() > candidate.relative.size() &&
-				    sources[index].relative.compare(0, candidate.relative.size(), candidate.relative) == 0 &&
-				    sources[index].relative[candidate.relative.size()] == '/')
-				{
-					nested = true;
-					break;
-				}
-			}
-			if (nested)
-			{
-				sources.erase(sources.begin() + index);
-			}
-			else
-			{
-				++index;
-			}
-		}
-		assetClipboard = std::move(sources);
-		assetClipboardProject = projectKey;
-		assetClipboardCut = cut;
-		return {};
-	};
+	{ return clipboard.Set(workspace, entries, cut); };
 	auto pasteAssetClipboard = [&](const String& destinationFolder) -> Result<void>
 	{
-		if (assetClipboard.empty() || assetClipboardProject != projectKey)
-		{
-			return Result<void>::Failure("The Project clipboard is empty");
-		}
-		if (readOnly || !actions.pasteAssets)
-		{
-			return Result<void>::Failure("Project Paste is unavailable while the project is read-only");
-		}
-		auto pasted = actions.pasteAssets(assetClipboard, destinationFolder, assetClipboardCut);
-		if (!pasted)
-		{
-			return Result<void>::Failure(pasted.error);
-		}
-		auto refreshed = model.Refresh(workspace);
-		if (!refreshed)
-		{
-			return refreshed;
-		}
-		Vector<EditorSelectionEntry> pastedEntries;
-		for (const VirtualPath& path : pasted.value)
-		{
-			if (const auto* asset = model.Find(path))
-			{
-				pastedEntries.push_back(AssetSelection(*asset));
-			}
-		}
-		if (!pastedEntries.empty())
-		{
-			model.SelectAsset(pastedEntries.front().assetPath);
-			selection.SelectEntries(std::move(pastedEntries), 0);
-			hierarchy.ClearSelection();
-		}
-		model.ReconcileSelection(selection);
-		if (assetClipboardCut)
-		{
-			assetClipboard.clear();
-			assetClipboardCut = false;
-		}
-		return {};
+		return clipboard.Paste(workspace, model, selection, hierarchy, actions, projectKey, destinationFolder,
+		                       readOnly);
 	};
-	auto canCopyCutSelection = [&]()
-	{
-		return !selection.entries.empty() &&
-		       std::all_of(selection.entries.begin(), selection.entries.end(),
-		                   [](const EditorSelectionEntry& entry)
-		                   {
-			                   return entry.kind == EditorSelectionKind::Asset &&
-			                          entry.assetRole == EditorAssetSelectionRole::Source && !entry.assetLocalFileId &&
-			                          entry.assetGuid && !entry.IsMissing();
-		                   });
-	};
+	auto canCopyCutSelection = [&]() { return CanProjectBrowserCopyOrCut(selection); };
 	bool pasteRequestedFromMenu = false;
 	String pasteMenuDestination;
 	auto navigateHistory = [&](bool backward)
@@ -830,7 +472,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		{
 			state |= 1u << 3;
 		}
-		if (assetClipboardCut)
+		if (clipboard.Cut())
 		{
 			state |= 1u << 4;
 		}
@@ -865,7 +507,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			{
 				projectInputCommand = 3;
 			}
-			else if (assetClipboardCut && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+			else if (clipboard.Cut() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 			{
 				projectInputCommand = 4;
 			}
@@ -885,8 +527,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	else if (projectInputCommand == 4)
 	{
-		assetClipboard.clear();
-		assetClipboardCut = false;
+		clipboard.Clear();
 	}
 	ImGui::BeginDisabled(!model.CanNavigateBack());
 	if (ImGui::ArrowButton("ProjectNavigateBack", ImGuiDir_Left))
@@ -916,19 +557,17 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	if (ImGui::BeginPopup("ProjectLayoutMenu"))
 	{
-		if (ImGui::MenuItem("One Column Layout", nullptr, !twoColumnLayout))
+		if (ImGui::MenuItem("One Column Layout", nullptr, !settings.TwoColumnLayout()))
 		{
-			twoColumnLayout = false;
-			saveProjectBrowserSettings();
+			settings.SetTwoColumnLayout(false, diagnostic);
 		}
-		if (ImGui::MenuItem("Two Column Layout", nullptr, twoColumnLayout))
+		if (ImGui::MenuItem("Two Column Layout", nullptr, settings.TwoColumnLayout()))
 		{
-			twoColumnLayout = true;
-			saveProjectBrowserSettings();
+			settings.SetTwoColumnLayout(true, diagnostic);
 		}
 		ImGui::EndPopup();
 	}
-	if (!twoColumnLayout && (!favoriteSearches.empty() || !favoriteAssetPaths.empty()))
+	if (!settings.TwoColumnLayout() && (!settings.FavoriteSearches().empty() || !settings.FavoriteAssetPaths().empty()))
 	{
 		Icons::SameLine();
 		if (ImGui::SmallButton("Favorites"))
@@ -937,7 +576,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		}
 		if (ImGui::BeginPopup("ProjectFavoritesMenu"))
 		{
-			for (const String& query : favoriteSearches)
+			for (const String& query : settings.FavoriteSearches())
 			{
 				if (ImGui::MenuItem(query.c_str()))
 				{
@@ -949,11 +588,11 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 					hierarchy.ClearSelection();
 				}
 			}
-			if (!favoriteSearches.empty() && !favoriteAssetPaths.empty())
+			if (!settings.FavoriteSearches().empty() && !settings.FavoriteAssetPaths().empty())
 			{
 				ImGui::Separator();
 			}
-			for (const String& path : favoriteAssetPaths)
+			for (const String& path : settings.FavoriteAssetPaths())
 			{
 				const ProjectBrowserEntry* asset = model.Find(path);
 				const Size separator = path.rfind('/');
@@ -978,7 +617,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 						selection.Clear();
 						if (!asset->folder)
 						{
-							const auto entry = AssetSelection(*asset);
+							const auto entry = ProjectBrowserAssetSelection(*asset);
 							selection.SelectEntries({entry}, 0, entry);
 							model.SelectAsset(asset->path);
 						}
@@ -1138,8 +777,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		auto copied = setAssetClipboard(selection.entries, ImGui::IsKeyPressed(ImGuiKey_X, false));
 		diagnostic = copied ? String{} : copied.error;
 	}
-	if (projectClipboardFocused && ImGui::IsKeyPressed(ImGuiKey_V, false) && !assetClipboard.empty() &&
-	    assetClipboardProject == projectKey)
+	if (projectClipboardFocused && ImGui::IsKeyPressed(ImGuiKey_V, false) && clipboard.AvailableFor(projectKey))
 	{
 		auto pasted = pasteAssetClipboard(model.CurrentFolder());
 		diagnostic = pasted ? String{} : pasted.error;
@@ -1155,32 +793,9 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	{
 		if (ImGui::GetIO().KeyShift)
 		{
-			auto plan = workspace.Database()
-			                ? PlanProjectSourceDelete(*workspace.Database(), selection.entries, readOnly)
-			                : Result<Vector<VirtualPath>>::Failure("Project AssetDatabase is unavailable");
-			if (!plan)
-			{
-				diagnostic = plan.error;
-			}
-			else if (!actions.deleteAssets)
-			{
-				diagnostic = "Project Delete is unavailable";
-			}
-			else
-			{
-				auto deleted = actions.deleteAssets(plan.value);
-				diagnostic = deleted ? String{} : deleted.error;
-				if (deleted)
-				{
-					auto refreshed = model.Refresh(workspace);
-					diagnostic = refreshed ? String{} : refreshed.error;
-					if (refreshed)
-					{
-						selection.Clear();
-						hierarchy.ClearSelection();
-					}
-				}
-			}
+			auto deleted = ExecuteProjectBrowserDelete(workspace, model, selection, hierarchy, actions,
+			                                           selection.entries, readOnly);
+			diagnostic = deleted ? String{} : deleted.error;
 		}
 		else
 		{
@@ -1190,26 +805,11 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	if (renameRequested)
 	{
 		renameRequested = false;
-		const auto* primary = selection.PrimaryEntry();
-		const ProjectBrowserEntry* asset =
-		    primary && primary->kind == EditorSelectionKind::Asset && !primary->IsMissing() &&
-		            primary->assetRole == EditorAssetSelectionRole::Source && !primary->assetLocalFileId
-		        ? model.Find(primary->assetPath)
-		        : nullptr;
-		if (asset && actions.renameAsset && !readOnly)
+		String initialName;
+		if (BeginProjectBrowserRename(model, selection, readOnly, actions, renameSourcePath, initialName))
 		{
-			renameSourcePath = asset->path.relative;
-			String name = asset->name;
-			if (!asset->folder)
-			{
-				const Size extension = name.rfind('.');
-				if (extension != String::npos && extension > 0)
-				{
-					name.resize(extension);
-				}
-			}
 			renameName.fill(0);
-			std::copy_n(name.data(), std::min(name.size(), renameName.size() - 1), renameName.data());
+			std::copy_n(initialName.data(), std::min(initialName.size(), renameName.size() - 1), renameName.data());
 			renameEditing = true;
 			renameFocusRequested = true;
 		}
@@ -1290,18 +890,19 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		diagnostic = navigated ? String{} : navigated.error;
 		if (navigated)
 		{
-			const auto entry = AssetSelection(*asset);
+			const auto entry = ProjectBrowserAssetSelection(*asset);
 			selection.SelectEntries({entry}, 0, entry);
 			model.SelectAsset(asset->path);
 			hierarchy.ClearSelection();
 		}
 	};
 	bool columnFocusMoved = false;
-	if (!twoColumnLayout)
+	const bool twoColumn = settings.TwoColumnLayout();
+	if (!twoColumn)
 	{
 		columnFocusRequest = ColumnFocusRequest::None;
 	}
-	if (twoColumnLayout)
+	if (twoColumn)
 	{
 		if (columnFocusRequest == ColumnFocusRequest::FolderTree)
 		{
@@ -1360,21 +961,13 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 						                                          ImGui::GetColorU32(ImGuiCol_DragDropTarget, 0.3f));
 						if (payload->IsDelivery() && ClaimEditorDragDropDelivery(payload))
 						{
-							bool changedFavorites = false;
+							Vector<String> favoritePaths;
+							favoritePaths.reserve(decoded.value.sources.size());
 							for (const EditorDragSource& source : decoded.value.sources)
 							{
-								const String& path = source.identity.assetPath.relative;
-								if (std::find(favoriteAssetPaths.begin(), favoriteAssetPaths.end(), path) ==
-								    favoriteAssetPaths.end())
-								{
-									favoriteAssetPaths.push_back(path);
-									changedFavorites = true;
-								}
+								favoritePaths.push_back(source.identity.assetPath.relative);
 							}
-							if (changedFavorites)
-							{
-								saveProjectBrowserSettings();
-							}
+							settings.AddFavoriteAssets(favoritePaths, diagnostic);
 						}
 					}
 				}
@@ -1383,13 +976,13 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		}
 		if (favoritesOpen)
 		{
-			if (favoriteSearches.empty() && favoriteAssetPaths.empty())
+			if (settings.FavoriteSearches().empty() && settings.FavoriteAssetPaths().empty())
 			{
 				ImGui::TextDisabled("Drag Project folders here or save a search.");
 			}
-			for (Size index = 0; index < favoriteSearches.size();)
+			for (Size index = 0; index < settings.FavoriteSearches().size();)
 			{
-				const String query = favoriteSearches[index];
+				const String query = settings.FavoriteSearches()[index];
 				ImGui::PushID(static_cast<Int32>(index));
 				const bool active = !std::strcmp(searchText.data(), query.c_str()) && currentFolder.empty();
 				if (Icons::Selectable(Icons::Icon::Search, query.c_str(), active,
@@ -1403,8 +996,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				{
 					if (ImGui::MenuItem("Remove Favorite"))
 					{
-						favoriteSearches.erase(favoriteSearches.begin() + index);
-						saveProjectBrowserSettings();
+						settings.RemoveFavoriteSearchAt(index, diagnostic);
 						ImGui::EndPopup();
 						ImGui::PopID();
 						continue;
@@ -1414,9 +1006,9 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				ImGui::PopID();
 				++index;
 			}
-			for (Size index = 0; index < favoriteAssetPaths.size();)
+			for (Size index = 0; index < settings.FavoriteAssetPaths().size();)
 			{
-				const String path = favoriteAssetPaths[index];
+				const String path = settings.FavoriteAssetPaths()[index];
 				const ProjectBrowserEntry* asset = model.Find(path);
 				const Size separator = path.rfind('/');
 				const String label = asset                       ? asset->name
@@ -1425,10 +1017,10 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				const Icons::Icon icon =
 				    asset ? Icons::ForAsset(asset->folder, asset->kind, asset->importer, asset->path.relative)
 				          : Icons::Icon::Folder;
-				ImGui::PushID(static_cast<Int32>(favoriteSearches.size() + index));
+				ImGui::PushID(static_cast<Int32>(settings.FavoriteSearches().size() + index));
 				ImGui::BeginDisabled(!asset);
-				const bool clicked =
-				    Icons::Selectable(icon, label.c_str(), asset && selection.Contains(AssetSelection(*asset)));
+				const bool clicked = Icons::Selectable(
+				    icon, label.c_str(), asset && selection.Contains(ProjectBrowserAssetSelection(*asset)));
 				ImGui::EndDisabled();
 				if (clicked)
 				{
@@ -1438,8 +1030,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				{
 					if (ImGui::MenuItem("Remove Favorite"))
 					{
-						favoriteAssetPaths.erase(favoriteAssetPaths.begin() + index);
-						saveProjectBrowserSettings();
+						settings.RemoveFavoriteAssetAt(index, diagnostic);
 						ImGui::EndPopup();
 						ImGui::PopID();
 						continue;
@@ -1496,7 +1087,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				}
 				const ImRect folderRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 				recordExternalDropFolder(folderRect, folder.path.relative);
-				DrawProjectAssetDragSource(selection, AssetSelection(folder), folder.name, inputAction);
+				DrawProjectAssetDragSource(selection, ProjectBrowserAssetSelection(folder), folder.name, inputAction);
 				DrawProjectMoveDropTarget(folderRect, workspace, model, selection, folder.path.relative, readOnly,
 				                          diagnostic, actions);
 				if (folderOpen)
@@ -1534,7 +1125,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		ImGui::EndChild();
 		Icons::SameLine();
 	}
-	if (twoColumnLayout && columnFocusRequest == ColumnFocusRequest::Contents)
+	if (twoColumn && columnFocusRequest == ColumnFocusRequest::Contents)
 	{
 		ImGui::SetNextWindowFocus();
 		columnFocusRequest = ColumnFocusRequest::None;
@@ -1542,7 +1133,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	ImGui::BeginChild("ProjectFolderContents", ImVec2(0.0f, -projectFooterHeight), ImGuiChildFlags_Borders);
 	const ImGuiIO& projectContentsInput = ImGui::GetIO();
-	if (twoColumnLayout && !columnFocusMoved && ImGui::IsWindowFocused() && !projectContentsInput.WantTextInput &&
+	if (twoColumn && !columnFocusMoved && ImGui::IsWindowFocused() && !projectContentsInput.WantTextInput &&
 	    !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Tab, false))
 	{
 		columnFocusRequest = ColumnFocusRequest::FolderTree;
@@ -1597,76 +1188,11 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	                         searchText.size());
 	const bool projectSearchActive = ImGui::IsItemActive();
 	ImGui::SameLine();
-	auto foldSearchToken = [](String value)
-	{
-		std::transform(value.begin(), value.end(), value.begin(),
-		               [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
-		return value;
-	};
 	auto hasSearchFilter = [&](const String& filter)
-	{
-		const String query(searchText.data());
-		Size begin = 0;
-		while (begin < query.size())
-		{
-			while (begin < query.size() && std::isspace(static_cast<unsigned char>(query[begin])))
-			{
-				++begin;
-			}
-			Size end = begin;
-			while (end < query.size() && !std::isspace(static_cast<unsigned char>(query[end])))
-			{
-				++end;
-			}
-			if (foldSearchToken(query.substr(begin, end - begin)) == foldSearchToken(filter))
-			{
-				return true;
-			}
-			begin = end;
-		}
-		return false;
-	};
+	{ return ProjectBrowserSearchHasFilter(String(searchText.data()), filter); };
 	auto toggleSearchFilter = [&](const String& filter)
 	{
-		const String query(searchText.data());
-		Vector<String> terms;
-		bool removeFilter = false;
-		Size begin = 0;
-		while (begin < query.size())
-		{
-			while (begin < query.size() && std::isspace(static_cast<unsigned char>(query[begin])))
-			{
-				++begin;
-			}
-			Size end = begin;
-			while (end < query.size() && !std::isspace(static_cast<unsigned char>(query[end])))
-			{
-				++end;
-			}
-			String term = query.substr(begin, end - begin);
-			if (!term.empty() && foldSearchToken(term) == foldSearchToken(filter))
-			{
-				removeFilter = true;
-			}
-			else if (!term.empty())
-			{
-				terms.push_back(std::move(term));
-			}
-			begin = end;
-		}
-		if (!removeFilter)
-		{
-			terms.push_back(filter);
-		}
-		String updated;
-		for (const String& term : terms)
-		{
-			if (!updated.empty())
-			{
-				updated.push_back(' ');
-			}
-			updated += term;
-		}
+		const String updated = ToggleProjectBrowserSearchFilter(String(searchText.data()), filter);
 		std::memset(searchText.data(), 0, searchText.size());
 		std::memcpy(searchText.data(), updated.data(), std::min(updated.size(), searchText.size() - 1));
 	};
@@ -1676,28 +1202,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	if (ImGui::BeginPopup("ProjectSearchTypeFilter"))
 	{
-		Vector<std::pair<String, String>> types{
-		    {"Folder", "folder"},     {"Scene", "scene"},          {"Prefab", "prefab"},
-		    {"Material", "material"}, {"Shader", "shader"},        {"Mesh", "mesh"},
-		    {"Texture", "texture"},   {"Texture 2D", "texture2d"}, {"Script", "script"}};
-		if (const auto* database = workspace.Database())
-		{
-			for (const ImportedArtifactRecord& object : database->VisibleImportedObjects())
-			{
-				if (!object.visibleInProject || object.kind.empty())
-				{
-					continue;
-				}
-				const String filter = foldSearchToken(object.kind);
-				if (std::none_of(types.begin(), types.end(), [&](const auto& type) { return type.second == filter; }))
-				{
-					types.emplace_back(object.kind, filter);
-				}
-			}
-		}
-		std::sort(types.begin() + 9, types.end(),
-		          [](const auto& left, const auto& right) { return left.first < right.first; });
-		for (const auto& type : types)
+		for (const auto& type : ProjectBrowserSearchTypeFilters(workspace.Database()))
 		{
 			const String filter = String("t:") + type.second;
 			if (ImGui::MenuItem(type.first.c_str(), nullptr, hasSearchFilter(filter)))
@@ -1714,26 +1219,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	if (ImGui::BeginPopup("ProjectSearchLabelFilter"))
 	{
-		Vector<String> labels;
-		std::function<void(const String&)> collectLabels = [&](const String& folder)
-		{
-			for (const ProjectBrowserEntry& asset : model.ChildAssets(folder))
-			{
-				for (const String& label : asset.labels)
-				{
-					if (std::find(labels.begin(), labels.end(), label) == labels.end())
-					{
-						labels.push_back(label);
-					}
-				}
-			}
-			for (const ProjectBrowserEntry& child : model.ChildFolders(folder))
-			{
-				collectLabels(child.path.relative);
-			}
-		};
-		collectLabels({});
-		std::sort(labels.begin(), labels.end());
+		const Vector<String> labels = CollectProjectBrowserLabels(model);
 		if (labels.empty())
 		{
 			ImGui::TextDisabled("No asset labels in this project");
@@ -1750,41 +1236,19 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	ImGui::SameLine();
 	const String currentSearch(searchText.data());
-	const bool isFavorite = !currentSearch.empty() && std::find(favoriteSearches.begin(), favoriteSearches.end(),
-	                                                            currentSearch) != favoriteSearches.end();
+	const bool isFavorite = !currentSearch.empty() && settings.IsFavoriteSearch(currentSearch);
 	if (ImGui::SmallButton(isFavorite ? "★" : "☆") && !currentSearch.empty() && !isFavorite)
 	{
-		favoriteSearches.push_back(currentSearch);
-		saveProjectBrowserSettings();
+		settings.AddFavoriteSearch(currentSearch, diagnostic);
 	}
 	if (ImGui::IsItemHovered())
 	{
 		ImGui::SetTooltip(isFavorite ? "Search is in Favorites" : "Add current search to Favorites");
 	}
 	const String search(searchText.data());
-	Vector<EditorSelectionEntry> visibleRows;
-	if (search.empty())
-	{
-		for (const auto& folder : model.ChildFolders(currentFolder))
-		{
-			visibleRows.push_back(AssetSelection(folder));
-		}
-	}
+	Vector<EditorSelectionEntry> visibleRows =
+	    BuildProjectBrowserVisibleRows(model, currentFolder, search, expandedAssets);
 	const auto visibleAssets = model.ChildAssets(currentFolder, search);
-	for (const auto& asset : visibleAssets)
-	{
-		visibleRows.push_back(AssetSelection(asset));
-		if (expandedAssets[asset.guid.ToString()] || !search.empty())
-		{
-			for (const auto& object : asset.VisibleChildren(search))
-			{
-				if (!object.isMainObject && object.visibleInProject)
-				{
-					visibleRows.push_back(AssetSelection(asset, object.localFileId, object.kind));
-				}
-			}
-		}
-	}
 	auto selectAsset = [&](const EditorSelectionEntry& entry)
 	{
 		const bool accepted =
@@ -1849,38 +1313,11 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	};
 	auto commitInlineRename = [&]
 	{
-		const ProjectBrowserEntry* asset = model.Find(renameSourcePath);
-		const String newName(renameName.data());
-		if (!asset || newName.empty() || newName.find_first_of("/\\") != String::npos || !actions.renameAsset)
-		{
-			diagnostic = "Enter a valid asset name";
-			return;
-		}
-		String name = newName;
-		if (!asset->folder && name.find('.') == String::npos)
-		{
-			const Size extension = asset->name.rfind('.');
-			if (extension != String::npos && extension > 0)
-			{
-				name += asset->name.substr(extension);
-			}
-		}
-		String relativePath = asset->path.relative;
-		const Size separator = relativePath.rfind('/');
-		relativePath = separator == String::npos ? name : relativePath.substr(0, separator + 1) + name;
-		auto destination = VirtualPath::Parse(asset->path.scheme + ":" + relativePath);
-		if (!destination)
-		{
-			diagnostic = destination.error;
-			return;
-		}
-		auto renamed = actions.renameAsset(asset->path, destination.value);
+		auto renamed = CommitProjectBrowserRename(model, selection, hierarchy, actions, renameSourcePath,
+		                                          String(renameName.data()));
 		diagnostic = renamed ? String{} : renamed.error;
 		if (renamed)
 		{
-			model.SelectAsset(destination.value);
-			selection.SelectAsset(destination.value);
-			hierarchy.ClearSelection();
 			renameEditing = false;
 			renameFocusRequested = false;
 			renameSourcePath.clear();
@@ -2116,9 +1553,9 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			}
 			UInt32 thumbnailWidth = 0;
 			UInt32 thumbnailHeight = 0;
-			const ImTextureID thumbnailId =
-			    !entry.assetLocalFileId ? ResolveTextureThumbnail(workspace, *asset, thumbnailWidth, thumbnailHeight)
-			                            : ImTextureID_Invalid;
+			const ImTextureID thumbnailId = !entry.assetLocalFileId
+			                                    ? thumbnails.Resolve(workspace, *asset, thumbnailWidth, thumbnailHeight)
+			                                    : ImTextureID_Invalid;
 			if (thumbnailId != ImTextureID_Invalid && thumbnailWidth > 0 && thumbnailHeight > 0)
 			{
 				const Float32 thumbnailScale = std::min(iconSize / static_cast<Float32>(thumbnailWidth),
@@ -2184,7 +1621,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				{
 					if (Icons::MenuItem("Select Source"))
 					{
-						const auto source = AssetSelection(*asset);
+						const auto source = ProjectBrowserAssetSelection(*asset);
 						selection.SelectEntries({source}, 0, source);
 						model.SelectAsset(asset->path);
 						hierarchy.ClearSelection();
@@ -2192,10 +1629,10 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				}
 				else
 				{
-					if (Icons::MenuItem(isFavoriteAsset(asset->path.relative) ? "Remove from Favorites"
-					                                                          : "Add to Favorites"))
+					if (Icons::MenuItem(settings.IsFavoriteAsset(asset->path.relative) ? "Remove from Favorites"
+					                                                                   : "Add to Favorites"))
 					{
-						toggleFavoriteAsset(asset->path.relative);
+						settings.ToggleFavoriteAsset(asset->path.relative, diagnostic);
 					}
 					if (asset->folder && Icons::MenuItem("Open"))
 					{
@@ -2217,7 +1654,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 					if (Icons::MenuItem("Duplicate", "Ctrl+D", false,
 					                    !readOnly && static_cast<bool>(actions.duplicateAssets)))
 					{
-						const EditorSelectionEntry source = AssetSelection(*asset);
+						const EditorSelectionEntry source = ProjectBrowserAssetSelection(*asset);
 						auto duplicated = duplicateEntries({source});
 						diagnostic = duplicated ? String{} : duplicated.error;
 					}
@@ -2244,7 +1681,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			{
 				ImGui::PushID(folder.path.relative.c_str());
 				const bool editingName = renameEditing && renameSourcePath == folder.path.relative;
-				const auto folderEntry = AssetSelection(folder);
+				const auto folderEntry = ProjectBrowserAssetSelection(folder);
 				focusProjectEntry(folderEntry);
 				const bool folderClicked =
 				    Icons::Selectable(Icons::Icon::Folder, editingName ? "" : folder.name.c_str(),
@@ -2272,14 +1709,15 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				}
 				if (!editingName)
 				{
-					DrawProjectAssetDragSource(selection, AssetSelection(folder), folder.name, inputAction);
+					DrawProjectAssetDragSource(selection, ProjectBrowserAssetSelection(folder), folder.name,
+					                           inputAction);
 				}
 				DrawProjectMoveDropTarget(folderRect, workspace, model, selection, folder.path.relative, readOnly,
 				                          diagnostic, actions);
 				bool contextSelectionAccepted = true;
 				if (!editingName && ImGui::IsItemClicked(ImGuiMouseButton_Right))
 				{
-					if (!selection.Contains(AssetSelection(folder)))
+					if (!selection.Contains(ProjectBrowserAssetSelection(folder)))
 					{
 						contextSelectionAccepted = selection.SelectAsset(folder.path);
 						if (contextSelectionAccepted)
@@ -2295,10 +1733,10 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				}
 				if (!editingName && contextSelectionAccepted && ImGui::BeginPopupContextItem("FolderActions"))
 				{
-					if (Icons::MenuItem(isFavoriteAsset(folder.path.relative) ? "Remove from Favorites"
-					                                                          : "Add to Favorites"))
+					if (Icons::MenuItem(settings.IsFavoriteAsset(folder.path.relative) ? "Remove from Favorites"
+					                                                                   : "Add to Favorites"))
 					{
-						toggleFavoriteAsset(folder.path.relative);
+						settings.ToggleFavoriteAsset(folder.path.relative, diagnostic);
 					}
 					if (Icons::MenuItem("Cut", "Ctrl+X", false, canCopyCutSelection()))
 					{
@@ -2310,8 +1748,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 						auto copied = setAssetClipboard(selection.entries, false);
 						diagnostic = copied ? String{} : copied.error;
 					}
-					ImGui::BeginDisabled(readOnly || assetClipboard.empty() || assetClipboardProject != projectKey ||
-					                     !actions.pasteAssets);
+					ImGui::BeginDisabled(readOnly || !clipboard.AvailableFor(projectKey) || !actions.pasteAssets);
 					if (Icons::MenuItem("Paste", "Ctrl+V"))
 					{
 						pasteRequestedFromMenu = true;
@@ -2323,17 +1760,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 					{
 						selectFolder(folder.path.relative);
 					}
-					Vector<VirtualPath> selectedLabelTargets;
-					for (const EditorSelectionEntry& selected : selection.entries)
-					{
-						if (selected.kind == EditorSelectionKind::Asset && !selected.IsMissing() &&
-						    selected.assetRole == EditorAssetSelectionRole::Source && !selected.assetLocalFileId &&
-						    std::find(selectedLabelTargets.begin(), selectedLabelTargets.end(), selected.assetPath) ==
-						        selectedLabelTargets.end())
-						{
-							selectedLabelTargets.push_back(selected.assetPath);
-						}
-					}
+					const Vector<VirtualPath> selectedLabelTargets = CollectProjectBrowserLabelTargets(selection);
 					if (Icons::MenuItem("Add Label...", nullptr, false, !readOnly && !selectedLabelTargets.empty()))
 					{
 						labelTargets = std::move(selectedLabelTargets);
@@ -2517,7 +1944,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 				ImGui::PopStyleVar();
 				ImGui::SameLine();
 			}
-			const auto assetEntry = AssetSelection(asset);
+			const auto assetEntry = ProjectBrowserAssetSelection(asset);
 			const bool selected = selection.Contains(assetEntry);
 			const String label = search.empty() ? asset.name : asset.path.relative;
 			const bool editingName =
@@ -2586,10 +2013,10 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			}
 			if (!editingName && contextSelectionAccepted && ImGui::BeginPopupContextItem("AssetActions"))
 			{
-				if (Icons::MenuItem(isFavoriteAsset(asset.path.relative) ? "Remove from Favorites"
-				                                                         : "Add to Favorites"))
+				if (Icons::MenuItem(settings.IsFavoriteAsset(asset.path.relative) ? "Remove from Favorites"
+				                                                                  : "Add to Favorites"))
 				{
-					toggleFavoriteAsset(asset.path.relative);
+					settings.ToggleFavoriteAsset(asset.path.relative, diagnostic);
 				}
 				if (Icons::MenuItem("Cut", "Ctrl+X", false, canCopyCutSelection()))
 				{
@@ -2601,8 +2028,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 					auto copied = setAssetClipboard(selection.entries, false);
 					diagnostic = copied ? String{} : copied.error;
 				}
-				ImGui::BeginDisabled(readOnly || assetClipboard.empty() || assetClipboardProject != projectKey ||
-				                     !actions.pasteAssets);
+				ImGui::BeginDisabled(readOnly || !clipboard.AvailableFor(projectKey) || !actions.pasteAssets);
 				if (Icons::MenuItem("Paste", "Ctrl+V"))
 				{
 					pasteRequestedFromMenu = true;
@@ -2647,21 +2073,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 					    });
 					diagnostic = opened ? String{} : opened.error;
 				}
-				const auto labelTargetsForSelection = [&]()
-				{
-					Vector<VirtualPath> paths;
-					for (const EditorSelectionEntry& selected : selection.entries)
-					{
-						if (selected.kind == EditorSelectionKind::Asset && !selected.IsMissing() &&
-						    selected.assetRole == EditorAssetSelectionRole::Source && !selected.assetLocalFileId &&
-						    std::find(paths.begin(), paths.end(), selected.assetPath) == paths.end())
-						{
-							paths.push_back(selected.assetPath);
-						}
-					}
-					return paths;
-				};
-				const auto selectedLabelTargets = labelTargetsForSelection();
+				const Vector<VirtualPath> selectedLabelTargets = CollectProjectBrowserLabelTargets(selection);
 				if (Icons::MenuItem("Add Label...", nullptr, false, !readOnly && !selectedLabelTargets.empty()))
 				{
 					labelTargets = selectedLabelTargets;
@@ -2780,17 +2192,17 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 					ImGui::PushID(localId.c_str());
 					const String objectLabel = object.Label();
 					const auto resourceKind = ResourceKindForPath(object.path);
-					const auto objectEntry = AssetSelection(asset, object.localFileId, object.kind);
+					const auto objectEntry = ProjectBrowserAssetSelection(asset, object.localFileId, object.kind);
 					focusProjectEntry(objectEntry);
-					if (Icons::Selectable(Icons::ForAsset(false,
-					                                      resourceKind ? std::optional<ResourceKind>(resourceKind.value)
-					                                                   : std::nullopt,
-					                                      {}, {}),
-					                      objectLabel.c_str(),
-					                      selection.Contains(AssetSelection(asset, object.localFileId, object.kind)), 0,
-					                      {0.f, projectListRowHeight}))
+					if (Icons::Selectable(
+					        Icons::ForAsset(
+					            false, resourceKind ? std::optional<ResourceKind>(resourceKind.value) : std::nullopt,
+					            {}, {}),
+					        objectLabel.c_str(),
+					        selection.Contains(ProjectBrowserAssetSelection(asset, object.localFileId, object.kind)), 0,
+					        {0.f, projectListRowHeight}))
 					{
-						if (selectAsset(AssetSelection(asset, object.localFileId, object.kind)))
+						if (selectAsset(ProjectBrowserAssetSelection(asset, object.localFileId, object.kind)))
 						{
 						}
 					}
@@ -2933,8 +2345,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	const ImVec2 blankDropMin = ImGui::GetCursorScreenPos();
 	const ImRect contentWork = ImGui::GetCurrentWindow()->WorkRect;
 	if (contentRowKeyboardFocused && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-	    !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive() &&
-	    IsProjectParentFolderShortcutPressed(twoColumnLayout))
+	    !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive() && IsProjectParentFolderShortcutPressed(twoColumn))
 	{
 		const String path = model.CurrentFolder();
 		if (!path.empty())
@@ -2992,8 +2403,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			                   requestCreateFolder();
 			                   return Result<void>{};
 		                   }});
-		ImGui::BeginDisabled(readOnly || assetClipboard.empty() || assetClipboardProject != projectKey ||
-		                     !actions.pasteAssets);
+		ImGui::BeginDisabled(readOnly || !clipboard.AvailableFor(projectKey) || !actions.pasteAssets);
 		if (Icons::MenuItem("Paste", "Ctrl+V"))
 		{
 			pasteRequestedFromMenu = true;
@@ -3112,29 +2522,13 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		}
 		if ((ImGui::Button("Add", ImVec2(120.0f, 0.0f)) || submit) && workspace.Database() && !readOnly)
 		{
-			Result<void> added;
-			for (const VirtualPath& path : labelTargets)
+			auto added = AddProjectBrowserLabel(workspace, model, labelTargets, String(labelName.data()));
+			labelDiagnostic = added ? String{} : added.error;
+			if (added)
 			{
-				added = workspace.Database()->AddLabel(path, String(labelName.data()));
-				if (!added)
-				{
-					break;
-				}
-			}
-			if (!added)
-			{
-				labelDiagnostic = added.error;
-			}
-			else
-			{
-				auto refreshed = model.Refresh(workspace);
-				labelDiagnostic = refreshed ? String{} : refreshed.error;
-				if (refreshed)
-				{
-					addLabelRequested = false;
-					labelTargets.clear();
-					ImGui::CloseCurrentPopup();
-				}
+				addLabelRequested = false;
+				labelTargets.clear();
+				ImGui::CloseCurrentPopup();
 			}
 		}
 		ImGui::SameLine();
@@ -3170,40 +2564,15 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		}
 		if (ImGui::Button("Delete", ImVec2(120.0f, 0.0f)))
 		{
-			plan = workspace.Database() ? PlanProjectSourceDelete(*workspace.Database(), deleteTargets, readOnly)
-			                            : Result<Vector<VirtualPath>>::Failure("Project AssetDatabase is unavailable");
-			if (!plan)
+			auto deleted =
+			    ExecuteProjectBrowserDelete(workspace, model, selection, hierarchy, actions, deleteTargets, readOnly);
+			deleteDiagnostic = deleted ? String{} : deleted.error;
+			if (deleted)
 			{
-				deleteDiagnostic = plan.error;
-			}
-			else if (!actions.deleteAssets)
-			{
-				deleteDiagnostic = "Project Delete is unavailable";
-			}
-			else
-			{
-				auto deleted = actions.deleteAssets(plan.value);
-				if (!deleted)
-				{
-					deleteDiagnostic = deleted.error;
-				}
-				else
-				{
-					auto refreshed = model.Refresh(workspace);
-					if (!refreshed)
-					{
-						deleteDiagnostic = refreshed.error;
-					}
-					else
-					{
-						selection.Clear();
-						hierarchy.ClearSelection();
-						deleteTargets.clear();
-						deleteDiagnostic.clear();
-						deleteRequested = false;
-						ImGui::CloseCurrentPopup();
-					}
-				}
+				deleteTargets.clear();
+				deleteDiagnostic.clear();
+				deleteRequested = false;
+				ImGui::CloseCurrentPopup();
 			}
 		}
 		ImGui::SameLine();

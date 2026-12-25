@@ -1,3 +1,6 @@
+#include <Assets/ProjectBrowserOperations.hpp>
+#include <Assets/ProjectBrowserSearch.hpp>
+#include <Assets/ProjectBrowserSettings.hpp>
 #include <Workspace/ProjectWorkspace.hpp>
 #include <Vfs/MemoryFileProvider.hpp>
 #include <Core/StringInterop.hpp>
@@ -50,12 +53,79 @@ void AddMetadata(VirtualFileSystem& files, const char* path, ResourceId guid)
 	WriteText(files, Take(VirtualPath::Parse(String(path) + ".meta")),
 	          nlohmann::json{{"version", 1u}, {"guid", ToStdString(guid.ToString())}, {"folder", false}}.dump());
 }
+
+void ProjectBrowserComponents()
+{
+	Expect(FoldProjectBrowserSearchToken("TyPe:MeSh") == "type:mesh", "Search tokens did not fold case");
+	Expect(ProjectBrowserSearchHasFilter("chair t:MeSh", "t:mesh"), "Search filter match was case sensitive");
+	Expect(ToggleProjectBrowserSearchFilter("  chair   t:Mesh\twood ", "t:mesh") == "chair wood",
+	       "Removing a search filter changed the remaining terms");
+	Expect(ToggleProjectBrowserSearchFilter("chair wood", "t:material") == "chair wood t:material",
+	       "Adding a search filter did not append it");
+
+	VirtualFileSystem userFiles;
+	Done(userFiles.MountProvider("user", std::make_shared<MemoryFileProvider>(), MountAccess::ReadWrite));
+	ProjectBrowserSettings settings;
+	String diagnostic;
+	Expect(settings.Bind(userFiles, "/Projects/Alpha", diagnostic) && diagnostic.empty() && settings.TwoColumnLayout(),
+	       "Initial Project browser settings were not initialized");
+	settings.SetTwoColumnLayout(false, diagnostic);
+	settings.AddFavoriteSearch("t:mesh", diagnostic);
+	settings.AddFavoriteSearch("t:mesh", diagnostic);
+	settings.ToggleFavoriteAsset("Assets/A.ursamat", diagnostic);
+	Vector<String> favoriteAssets{"Assets/A.ursamat", "Assets/Folder"};
+	Expect(settings.AddFavoriteAssets(favoriteAssets, diagnostic) && diagnostic.empty(),
+	       "Favorite asset list was not updated");
+	Expect(!settings.AddFavoriteAssets(favoriteAssets, diagnostic), "Duplicate favorite assets were accepted");
+	Expect(settings.FavoriteSearches().size() == 1 && settings.FavoriteAssetPaths().size() == 2,
+	       "Favorite collections did not reject duplicates");
+
+	ProjectBrowserSettings restored;
+	Expect(restored.Bind(userFiles, "/Projects/Alpha", diagnostic) && !restored.TwoColumnLayout() &&
+	           restored.IsFavoriteSearch("t:mesh") && restored.IsFavoriteAsset("Assets/Folder"),
+	       "Persisted Project browser settings were not restored");
+	Expect(!restored.Bind(userFiles, "/Projects/Alpha", diagnostic), "Binding the same Project reloaded settings");
+	restored.RemoveFavoriteSearchAt(0, diagnostic);
+	restored.RemoveFavoriteAssetAt(0, diagnostic);
+	Expect(restored.FavoriteSearches().empty() && restored.FavoriteAssetPaths().size() == 1,
+	       "Removing favorites updated the wrong entry");
+	const auto settingsText = Take(userFiles.ReadText(
+	    Take(VirtualPath::Parse("user:Settings/ProjectBrowserFavorites/" + restored.ProjectKey() + ".json"))));
+	Expect(settingsText.find("\"searches\": []") != String::npos &&
+	           settingsText.find("\"twoColumnLayout\": false") != String::npos,
+	       "Project browser settings were not written with the updated state");
+
+	ProjectBrowserClipboard clipboard;
+	clipboard.BindProject("alpha");
+	Expect(!clipboard.AvailableFor("alpha") && !clipboard.Cut(), "Empty clipboard was reported as available");
+	clipboard.BindProject("beta");
+	Expect(!clipboard.AvailableFor("alpha") && !clipboard.AvailableFor("beta"),
+	       "Switching projects exposed another project's clipboard");
+
+	const auto guid = ResourceId::Generate();
+	ProjectBrowserEntry asset{Path("prj:A.ursamat"), guid, "A.ursamat", false, ResourceKind::Material, {}};
+	const auto source = ProjectBrowserAssetSelection(asset);
+	const auto imported = ProjectBrowserAssetSelection(asset, 7, "mesh");
+	Expect(source.assetRole == EditorAssetSelectionRole::Source &&
+	           imported.assetRole == EditorAssetSelectionRole::ImportedObject && imported.assetLocalFileId == 7,
+	       "Project browser selection entries lost source identity");
+	EditorSelectionContext selection;
+	selection.entries = {source};
+	Expect(CanProjectBrowserCopyOrCut(selection), "Source-only selection could not be copied");
+	selection.entries = {source, imported, source};
+	Expect(!CanProjectBrowserCopyOrCut(selection), "Imported subobjects must not be copied as sources");
+	const Vector<VirtualPath> targets = CollectProjectBrowserLabelTargets(selection);
+	Expect(targets.size() == 1 && targets.front() == asset.path, "Label targets did not deduplicate source assets");
+	selection.entries = {source, EditorSelectionEntry{}};
+	Expect(!CanProjectBrowserCopyOrCut(selection), "Non-source selection could be copied");
+}
 } // namespace
 
 int main()
 {
 	try
 	{
+		ProjectBrowserComponents();
 		VirtualFileSystem source;
 		auto builtin = std::make_shared<MemoryFileProvider>();
 		Done(source.MountProvider("ursa", builtin, MountAccess::ReadWrite));
