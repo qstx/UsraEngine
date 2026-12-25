@@ -93,6 +93,36 @@ def focus_and_turn(args):
     assert math.dist(before, ranger(states, 45)['position']) > 0.6
 
 
+BOLT = 'Ursa.Demo.Tests.RangeBolt, Ursa.Game'
+
+
+def tap(code):
+    return [key(code), key(code, False)]
+
+
+def muzzle_clearance(args):
+    states = play(args, 'clearance', 30, {
+        15: [], 16: tap(1), 17: [], 35: [], 42: tap(1), 43: [], 63: [],
+        68: [key(9)], 88: [key(9, False), move(200, 350), {'type': 'Down', 'button': 1}],
+        89: [move(650, 350)], 90: [{'type': 'Up', 'button': 1}],
+        91: tap(1), 95: []})
+    initial = ranger(states, 15)
+    assert initial['grounded'] and initial['health'] == 100, initial
+    for frame in (16, 17, 35, 42, 43, 63):
+        hero = ranger(states, frame)
+        assert math.dist(initial['position'], hero['position']) < 0.0001, (frame, hero)
+        assert math.dist(initial['cameraPosition'], hero['cameraPosition']) < 0.0001, (frame, hero)
+    for frame, shots in ((16, 1), (42, 2)):
+        assert ranger(states, frame)['shots'] == shots and BOLT in states[frame]['behaviours']
+    assert ranger(states, 63)['hits'] == 2 and ranger(states, 63)['health'] == 50
+    wall = ranger(states, 90)
+    assert abs(wall['heading'] - 90) < 0.001 and abs(wall['position'][0] - 2.89) < 0.03, wall
+    for frame in (91, 95):
+        hero = ranger(states, frame)
+        assert hero['shots'] == 2 and not hero['coolingDown'] and BOLT not in states[frame]['behaviours'], hero
+        assert math.dist(wall['position'], hero['position']) < 0.0001, hero
+
+
 def main():
     parser = argparse.ArgumentParser()
     for option in ('player', 'project', 'output'):
@@ -103,6 +133,7 @@ def main():
     print('Wall slide at 30 and 120 FPS:', slow, fast)
     course(args)
     focus_and_turn(args)
+    muzzle_clearance(args)
     print('Range landing, slope traversal, camera follow, turn, focus suppression and menu round trip passed.')
 
 
