@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import struct
+import subprocess
 from unittest.mock import patch
 import sys
 import tempfile
@@ -106,6 +107,15 @@ class VisualDiffTests(unittest.TestCase):
             self.assertFalse(report["passed"])
             self.assertTrue(report["checkpoints"][0]["passed"])
             self.assertEqual(report["checkpoints"][1]["diffRect"], {"x": 0, "y": 0, "width": 2, "height": 1})
+
+    def test_cli_reports_json_and_fails_on_differences(self):
+        baseline = self.write("baseline.png", _make_png(1, 1, bytes([1, 2, 3, 255])))
+        actual = self.write("actual.png", _make_png(1, 1, bytes([1, 2, 4, 255])))
+        for image, status in ((baseline, 0), (actual, 1), (self.root / "missing.png", 1)):
+            command = [sys.executable, ENGINE / "Tools/VisualDiff.py", baseline, image]
+            run = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(run.returncode, status, run.stderr)
+            self.assertEqual(json.loads(run.stdout), compare_images(baseline, image))
 
     def test_identical_stored_and_zlib_frames_pass(self):
         width, height = 4, 3

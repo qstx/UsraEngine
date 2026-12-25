@@ -230,3 +230,16 @@ def compress_capture(source: Path, destination: Path) -> None:
         except FileNotFoundError:
             pass
         raise
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description="Compare two Ursa frame captures and print the pixel difference as JSON.")
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("actual", type=Path)
+    args = parser.parse_args()
+    result = compare_images(args.baseline, args.actual)
+    print(json.dumps(result))
+    raise SystemExit(0 if result["passed"] else 1)
