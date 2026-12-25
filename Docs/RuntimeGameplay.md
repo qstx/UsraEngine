@@ -8,7 +8,7 @@
 
 ## Player 玩法回放
 
-使用 `--hidden --frames 61 --replay Replay.json` 启动。Player 在回放期间从窗口事件维护按住状态，初始聚焦，按键和鼠标按钮保持到松开。Focus 事件可模拟失焦和恢复，跨失焦仍按住的键需要松开再按。回放输入继续经过 GUI 消费和固定步调度。显式设置有限正数 framesPerSecond 可固定每帧模拟间隔，省略时使用宿主计时。场景切换的激活帧仍清空时间增量。
+使用 `--hidden --frames 61 --replay Replay.json` 启动。Player 在回放期间从窗口事件维护按住状态，初始聚焦，按键和鼠标按钮保持到松开。Focus 事件可模拟失焦和恢复，跨失焦仍按住的键需要松开再按。回放输入继续经过 GUI 消费和固定步调度。回放按固定步长推进，默认 60 FPS。用有限正数 `framesPerSecond` 指定频率。按帧截图和差异矩形见[视觉回归](RuntimeGuiValidation.md#固定步长与视觉回归)。场景切换的激活帧仍清空时间增量。
 
 ```json
 {

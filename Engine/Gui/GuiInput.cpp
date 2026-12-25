@@ -1,4 +1,5 @@
 #include <Gui/GuiInput.hpp>
+#include <chrono>
 #include <cmath>
 
 namespace Ursa::Gui
@@ -51,11 +52,14 @@ Result<void> InputQueue::Attach(std::shared_ptr<Window> value)
 		return Result<void>::Failure("GUI input requires a Window");
 	}
 	window = std::move(value);
-	const auto cursor = window->CursorPosition();
-	pointer = {static_cast<Float32>(cursor.first), static_cast<Float32>(cursor.second)};
-	for (Size i = 0; i < keys.size(); ++i)
+	if (!replayOnly)
 	{
-		keys[i] = static_cast<Key>(i) != Key::Unknown && window->KeyDown(static_cast<Key>(i));
+		const auto cursor = window->CursorPosition();
+		pointer = {static_cast<Float32>(cursor.first), static_cast<Float32>(cursor.second)};
+		for (Size i = 0; i < keys.size(); ++i)
+		{
+			keys[i] = static_cast<Key>(i) != Key::Unknown && window->KeyDown(static_cast<Key>(i));
+		}
 	}
 	auto result = window->Subscribe([this](const WindowEvent& event) { Push(event); });
 	if (!result)
@@ -80,6 +84,10 @@ void InputQueue::Detach()
 
 void InputQueue::Push(const WindowEvent& raw)
 {
+	if (replayOnly && raw.replaySeconds < 0)
+	{
+		return;
+	}
 	if (raw.type == WindowEventType::Focused && !raw.focused)
 	{
 		Cancel();
@@ -174,10 +182,12 @@ void InputQueue::Push(const WindowEvent& raw)
 			event.button = static_cast<Int32>(raw.button);
 			if (event.type == EventType::MouseDown)
 			{
-				const auto now = std::chrono::steady_clock::now();
-				const bool repeat = lastClickButton == event.button &&
-				                    std::chrono::duration<double>(now - lastClickTime).count() <= 0.4 &&
-				                    std::abs(pointer.x - lastClickPosition.x) <= 6 &&
+				const auto now =
+				    raw.replaySeconds >= 0
+				        ? raw.replaySeconds
+				        : std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+				const bool repeat = lastClickButton == event.button && now >= lastClickTime &&
+				                    now <= lastClickTime + 0.4 && std::abs(pointer.x - lastClickPosition.x) <= 6 &&
 				                    std::abs(pointer.y - lastClickPosition.y) <= 6;
 				clickCount = repeat ? clickCount + 1 : 1;
 				lastClickTime = now;
@@ -203,7 +213,7 @@ void InputQueue::Push(const WindowEvent& raw)
 
 void InputQueue::Push(const WindowEvent& event, Point position)
 {
-	if (event.type != WindowEventType::CursorMoved)
+	if ((!replayOnly || event.replaySeconds >= 0) && event.type != WindowEventType::CursorMoved)
 	{
 		pointer = position;
 	}
@@ -233,6 +243,10 @@ void InputQueue::Cancel()
 
 void InputQueue::SynchronizeModifiers(const Window& source)
 {
+	if (replayOnly)
+	{
+		return;
+	}
 	for (Key key : {Key::LeftShift, Key::RightShift, Key::LeftControl, Key::RightControl, Key::LeftAlt, Key::RightAlt,
 	                Key::LeftSuper, Key::RightSuper})
 	{

@@ -6831,7 +6831,8 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 			result = Result<void>::Failure("Startup Play did not become active: " + scriptBuildStatus + inspectorError);
 		}
 		const auto rawGameEvents = gui->DrainInputEvents();
-		if (result && play.Active())
+		const auto playDelta = PlayFrameDelta(deltaSeconds);
+		if (result && play.Active() && playDelta)
 		{
 			URSA_PROFILE_SCOPE("Editor.PlayModeUpdate");
 			auto inputWindow =
@@ -7039,7 +7040,7 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 					play.GuiSession().writeClipboard = [inputWindow, owner = window](const String& value)
 					{ (inputWindow ? inputWindow : owner)->SetClipboardText(value); };
 					const Gui::Point size{Float32(layout.targetPixels.width), Float32(layout.targetPixels.height)};
-					ticked = play.TickGui(sceneBoundary && sceneBoundary.value ? 0.f : deltaSeconds, playWindow, input,
+					ticked = play.TickGui(sceneBoundary && sceneBoundary.value ? 0.f : *playDelta, playWindow, input,
 					                      runtimeGuiInput.Drain(), size);
 					if (ticked)
 					{
@@ -7056,7 +7057,7 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 				runtimeGuiInput.Cancel();
 				if (ticked)
 				{
-					ticked = play.Tick(deltaSeconds, playWindow, input);
+					ticked = play.Tick(*playDelta, playWindow, input);
 				}
 			}
 			if (!ticked)

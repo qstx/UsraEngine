@@ -33,6 +33,7 @@
 #include <Application/PlaySession.hpp>
 #include <functional>
 #include <future>
+#include <optional>
 #include <mutex>
 #include <chrono>
 
@@ -194,6 +195,12 @@ protected:
 
 	virtual void OnStop()
 	{
+	}
+
+	// A replay host can defer Play until it has fed input for the next game frame.
+	virtual std::optional<Float32> PlayFrameDelta(Float32 elapsed) const
+	{
+		return elapsed;
 	}
 
 	// Hosts that replay window events must provide the corresponding held input and focus state.

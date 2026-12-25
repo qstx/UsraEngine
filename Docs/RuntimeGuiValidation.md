@@ -45,9 +45,53 @@
 | 靶场射击、冷却、暂停与重开 | `UrsaDemoSuiteRangeTests` 在松散和独立 Pak 中验证。另检查贴墙射击、移动和输入抑制 |
 | 靶场两轮 Play 与 Stop | `UrsaDemoSuiteRangeEditorTests` 从靶场场景启动，用 Game 按钮完成射击、暂停和两次重开，在有弹体飞行时 Stop，逐项检查原场景、选中对象、未保存标记、相机、标靶及 Prefab 引用 |
 
-Editor 回放通过窗口订阅分发事件，同时由测试宿主提供同一记录中的焦点和按住状态。鼠标坐标经过 Game 视口和宿主窗口的映射。正常 Editor 从窗口轮询输入。靶场回放等待实际接地和冷却结束，记录的步骤号不代表固定的墙钟时间。证据位于构建目录 `TestProjects/DemoSuiteEvidence/Debug/RangeEditor` 下的 `RangeRun-*.json` 与 `AuthorRestore-*.json`。
+Editor 回放通过窗口订阅分发事件，同时由测试宿主提供同一记录中的焦点和按住状态。鼠标坐标经过 Game 视口和宿主窗口的映射。正常 Editor 从窗口轮询输入。靶场回放按 30 FPS 推进，在指定帧断言接地和冷却结束。证据位于构建目录 `TestProjects/DemoSuiteEvidence/Debug/RangeEditor` 下的 `RangeRun-*.json` 与 `AuthorRestore-*.json`。
 
 测试映射表示断言入口，只有实际执行通过才计完成。增加测试后必须检查发现数；不存在的测试名或零匹配不计通过。OpenSpec 的任务勾选仍以完整任务为单位。
+
+## 固定步长与视觉回归
+
+Player 和 DemoSuite 的 Editor Play 读取同一套 `UrsaFrameReplay`。回放逐帧处理输入、调度模拟并渲染，帧间隔为 `1 / framesPerSecond` 秒，默认 60 FPS。截图、磁盘写入和等待 GPU 的耗时不计入下一帧。Editor 等待脚本或 Game 视图就绪期间不推进 Play。真实窗口仍按正常节奏呈现，固定步长不承诺渲染速度。场景激活帧沿用零增量，暂停、Step、TimeScale、物理子步和长帧上限沿用运行时规则。回放使用记录中的按键和指针事件，连击间隔按回放时钟计算。
+
+在需要取证的步骤加 `"capture": true`。帧号从 1 开始严格递增，未列出的帧照常推进。下面的录制在第 15 和 30 帧保存两张图。
+
+```json
+{
+  "format": "UrsaFrameReplay", "version": 1, "framesPerSecond": 30,
+  "steps": [{"frame": 15, "capture": true}, {"frame": 30, "capture": true}]
+}
+```
+
+Player 传入 `--hidden --replay Replay.json`，省略 `--frames` 时运行至最后一步。截图与结果 JSON 同目录，命名为 `Frame-15.png` 等。不要同时使用单帧 `--capture`。Windows 下隐藏回放的 C++ 运行库诊断写入标准错误流，便于在自动化日志中定位故障。Editor 测试宿主保存 Game 渲染目标，文件名前缀为 `Run-0-` 和 `Run-1-`。单独运行宿主只采集证据，以下 CTest 同时执行状态断言和基线比较。
+
+| 套件 | 关键帧与场景 | 相对证据目录 |
+| --- | --- | --- |
+| GuiPlayer | 1 菜单、19 文本输入、48 重置 | 根目录 |
+| GuiEditor | 同一组帧，包含暂停与单步 | Editor |
+| RangePlayer | 15 接地、50 暂停、158 完成、180 重开 | Range |
+| RangeEditor | 15 接地、28 暂停、135 完成、155 重开 | RangeEditor |
+
+在工作区根目录执行。避免并行启动多个 CTest 进程读写同一测试项目。首次生成工程使用 `.\GenerateEngineSolution.bat --tests`。
+
+```powershell
+$b = 'Engine/Build/VS2026'
+cmake --build $b --config Debug --target UrsaScriptPlayer UrsaDemoSuiteEditorTests UrsaAssetImport UrsaPak UrsaFrameSchedulerTests UrsaGuiFrameTests
+ctest --test-dir $b -C Debug -R '^Ursa(VisualDiff|FrameScheduler|GuiFrame|DemoSuite(Player|Editor|Range|RangeEditor))Tests$' --output-on-failure
+```
+
+参考图在 `Engine/Tests/Integration/Baselines/<套件>`。每次比较都把实际 PNG 与 `VisualDiff.json` 留在 `$b/TestProjects/DemoSuiteEvidence/Debug` 下的对应目录。逐像素比较解码后的 RGBA8，包含 alpha，允许 PNG 压缩率不同。任一像素不同即失败。`changedPixels` 统计不同像素数，`diffRect` 为覆盖全部差异的最小矩形，原点在左上，向右和向下为正，单位是像素。例如 `{"x":4,"y":3,"width":1,"height":1}` 表示第 5 列第 4 行的单个像素。完全相同返回 0 和 null。缺图、损坏、尺寸不符或无法解码会失败并记录 `error`，此时没有可用的像素数和矩形。
+
+也可直接比较两张引擎截图。运行 `Engine/Tools/RunPython.bat Engine/Tools/VisualDiff.py baseline.png actual.png`，标准输出为 JSON，通过时退出码为 0，差异或读图失败时为 1。
+
+例如把 `RangeEditor/Complete.png` 和 `RangePlayer/Complete.png` 交叉比较，Editor 的鼠标仍停在右下角按钮上，Player 使用键盘射击。首次录制时正好有 396 个边框像素不同，`diffRect` 为 `{"x":848,"y":664,"width":160,"height":40}`。常规回归分别使用各自主机的参考图。
+
+仅在确认画面变化符合预期时重录。先通过上述 CTest 准备项目，再单独运行对应 Python 入口并加 `--record-baselines`。例如重录靶场 Editor 的四张基线。
+
+```powershell
+Engine/Tools/RunPython.bat Engine/Tests/Integration/DemoSuiteRangeEditorTests.py --editor "$b/Debug/UrsaDemoSuiteEditorTests.exe" --project "$b/TestProjects/DemoSuite/Debug" --output "$b/TestProjects/DemoSuiteEvidence/Debug/RangeEditor" --record-baselines
+```
+
+其他入口的完整参数可用 `ctest --test-dir $b -C Debug -N -V -R '^UrsaDemoSuite'` 查看。录制会先检查松散资源与 Pak 或两轮 Editor Play 的同名节点是否完全一致，整组一致才写入无损压缩的参考图。普通测试不会自动创建或覆盖基线。基线只支持引擎生成的无交错 RGBA8、逐行 filter 0 PNG。请勿用图片编辑器重新保存。精确比较应固定分辨率、字体资源、显卡和驱动环境，回放时钟不控制业务脚本自行读取的系统时间、随机源或异步任务完成顺序。
 
 ## 复验命令
 

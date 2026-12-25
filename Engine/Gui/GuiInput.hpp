@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Gui/GuiSession.hpp>
-#include <chrono>
 
 namespace Ursa::Gui
 {
@@ -11,6 +10,14 @@ class InputQueue final
 {
 public:
 	~InputQueue();
+
+	void SetReplayOnly()
+	{
+		replayOnly = true;
+		Cancel();
+		pointer = {};
+	}
+
 	Result<void> Attach(std::shared_ptr<Window> window);
 	void Detach();
 	void Push(const WindowEvent& event);
@@ -28,7 +35,8 @@ private:
 	Array<bool, 4> buttons{};
 	Point pointer;
 	bool focusLost = false;
-	std::chrono::steady_clock::time_point lastClickTime{};
+	bool replayOnly = false;
+	Float64 lastClickTime = 0;
 	Point lastClickPosition;
 	Int32 lastClickButton = -1;
 	Int32 clickCount = 0;

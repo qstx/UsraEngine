@@ -6,6 +6,9 @@ import os
 from pathlib import Path
 
 from DemoSuitePlayerTests import run
+from VisualCheckpoints import mark_captures, verify_captures
+
+CAPTURES = {15: 'Landed', 50: 'Paused', 158: 'Complete', 180: 'Restarted'}
 
 
 def key(code, down=True):
@@ -21,14 +24,14 @@ def play(args, name, rate, events, capture=None, start_menu=False, package=None)
     folder.mkdir(parents=True, exist_ok=True)
     replay = folder / 'Replay.json'
     steps = [{'frame': frame, 'events': inputs} for frame, inputs in sorted(events.items())]
+    if capture:
+        mark_captures(steps, capture)
     replay.write_text(json.dumps({'format': 'UrsaFrameReplay', 'version': 1,
                                  'framesPerSecond': rate, 'steps': steps}), encoding='utf-8')
     startup = ['--pak', package] if package else ['--project', args.project]
     command = [args.player, *startup, '--hidden', '--frames', steps[-1]['frame'], '--replay', replay]
     if not start_menu:
         command += ['--scene', 'Tests/Range/Range.ursascene']
-    if capture:
-        command += ['--capture', folder / 'Range.png', '--capture-frame', capture]
     run(command, folder, dict(os.environ, URSA_USER_DATA_ROOT=str(folder / 'user')))
     result = json.loads((folder / 'ReplayResult.json').read_text(encoding='utf-8'))
     assert result['injectedWindowInput'] and all(e['passed'] for e in result['evidence'])
@@ -50,7 +53,7 @@ def slide(args, rate):
     end = start + rate * 3 // 2
     states = play(args, f'wall-{rate}', rate, {
         1: [], start - 1: [], start: [key(6), key(9)], start + rate: [],
-        end - 1: [], end: [key(6, False), key(9, False)]}, start - 1 if rate == 30 else None)
+        end - 1: [], end: [key(6, False), key(9, False)]}, [start - 1] if rate == 30 else None)
     assert not ranger(states, 1)['grounded']
     resting = ranger(states, start - 1)
     assert resting['grounded'] and abs(resting['position'][1]) < 0.01, resting
@@ -134,7 +137,7 @@ def battle(args, package=None):
         108: tap(1), 132: [], 134: tap(1), 158: [], 159: tap(1), 161: [],
         162: [move(220, 26), {'type': 'Down'}], 163: [{'type': 'Up'}], 165: [], 180: [],
         182: [key(1)], 185: tap(41), 187: [move(220, 26), {'type': 'Down'}],
-        188: [{'type': 'Up'}], 190: [], 218: [], 219: [key(1, False)], 220: tap(1), 245: []}, 26, package=package)
+        188: [{'type': 'Up'}], 190: [], 218: [], 219: [key(1, False)], 220: tap(1), 245: []}, CAPTURES, package=package)
     baseline = states[15]['objects']
 
     def check(frame, shots, hits, cooldown=False, paused=False, flying=False):
@@ -175,6 +178,7 @@ def main():
         parser.add_argument('--' + option, type=lambda p: Path(p).resolve(), required=True)
     parser.add_argument('--package-tool', type=Path, required=True)
     parser.add_argument('--configuration', required=True)
+    parser.add_argument('--record-baselines', action='store_true')
     args = parser.parse_args()
     slow, fast = slide(args, 30), slide(args, 120)
     assert math.dist(slow, fast) < 0.0001, (slow, fast)
@@ -187,6 +191,7 @@ def main():
     run([args.package_tool.resolve(), '--project-root', args.project, '--configuration', args.configuration,
          '--output', package], args.output, dict(os.environ, URSA_USER_DATA_ROOT=str(args.output / 'user')))
     battle(args, package)
+    verify_captures(args.output, 'RangePlayer', CAPTURES, ['battle/', 'battle-pak/'], args.record_baselines)
     print('Range landing, slope traversal, camera follow, turn, focus suppression and menu round trip passed.')
 
 

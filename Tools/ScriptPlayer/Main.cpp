@@ -197,6 +197,10 @@ private:
 			}
 			return owner->MeasureText(text);
 		};
+		if (replay)
+		{
+			guiInput.SetReplayOnly();
+		}
 		Done(guiInput.Attach(window));
 		gui.readClipboard = [this]() { return window->ClipboardText(); };
 		gui.writeClipboard = [this](const String& value) { window->SetClipboardText(value); };
@@ -210,8 +214,8 @@ private:
 
 	Result<void> OnSceneFrame(Float32 elapsed) override
 	{
-		auto result = RunSceneFrame(replay ? replay->FrameDelta(elapsed) : elapsed);
-		if (!result || !replay)
+		auto result = RunSceneFrame(replay ? replay->FrameDelta() : elapsed);
+		if (!result || !replay || !replay->NeedsState(frame))
 		{
 			return result;
 		}
@@ -296,22 +300,28 @@ private:
 
 	Result<void> OnRender(Rendering::FrameCapture* capture) override
 	{
+		const bool checkpoint = replay && !replay->CapturePath().empty();
+		if (checkpoint)
+		{
+			Done(capture->Configure(replay->CapturePath()));
+		}
 		const auto width = window->FramebufferWidth();
 		const auto height = window->FramebufferHeight();
 		if (!width || !height)
 		{
-			return {};
+			return checkpoint ? capture->Finish() : Result<void>{};
 		}
 		sceneApi->SetFrameCapture(capture);
 		sceneApi->SetGameGuiOutput(++guiSequence, guiCanvas);
 		auto result = host->RenderScene(domain, Float32(width) / Float32(height));
 		// The surface can become suspended after the size sample but before image acquisition.
-		if (!result &&
+		if (!checkpoint && !result &&
 		    result.error.find("Window render target is suspended while its framebuffer is zero sized") != String::npos)
 		{
 			return {};
 		}
-		return result;
+		// Do not let a suspended/missed render shift a checkpoint to a later frame.
+		return result && checkpoint ? capture->Finish() : result;
 	}
 
 	Result<void> InitializeRenderPipeline() override
@@ -483,10 +493,15 @@ int main(int argc, char** argv)
 			}
 			else
 			{
-				throw std::runtime_error("Usage: UrsaScriptPlayer [--project <directory> | --content <directory> | "
-				                         "--pak <Content.pak>] [--engine <Engine/Assets>] [--scene <asset path>] "
-				                         "[--hidden] [--frames N] [--capture <output.png>] [--capture-frame N]");
+				throw std::runtime_error(
+				    "Usage: UrsaScriptPlayer [--project <directory> | --content <directory> | "
+				    "--pak <Content.pak>] [--engine <Engine/Assets>] [--scene <asset path>] "
+				    "[--hidden] [--frames N] [--replay <file>] [--capture <output.png>] [--capture-frame N]");
 			}
+		}
+		if (!visible && !replayPath.empty())
+		{
+			FrameReplay::UseNonInteractiveDiagnostics();
 		}
 		if (!package.empty() && !project.empty())
 		{
@@ -550,6 +565,14 @@ int main(int argc, char** argv)
 		if (!replayPath.empty())
 		{
 			player.replay = Take(FrameReplay::Open(replayPath));
+			if (!captureOutput.empty() && player.replay->HasCaptures())
+			{
+				throw std::runtime_error("Choose replay checkpoints or --capture");
+			}
+			if (!frames)
+			{
+				frames = player.replay->EndFrame();
+			}
 		}
 		if (!captureOutput.empty())
 		{

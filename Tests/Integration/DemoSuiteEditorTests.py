@@ -3,16 +3,21 @@ import json
 import os
 from pathlib import Path
 import subprocess
-from DemoSuitePlayerTests import recording
+from DemoSuitePlayerTests import CAPTURES, recording, verify_gui_captures
+from VisualCheckpoints import mark_captures
 
 parser = argparse.ArgumentParser()
 for name in ('editor', 'project', 'output'): parser.add_argument('--'+name, type=Path, required=True)
 parser.add_argument('--player-evidence', type=Path)
+parser.add_argument('--record-baselines', action='store_true')
 args = parser.parse_args()
 args.output = args.output.resolve()
 args.output.mkdir(parents=True, exist_ok=True)
 path = args.output / 'EditorReplay.json'
-path.write_text(json.dumps({'format':'UrsaFrameReplay','version':1,'output':'EditorReplayResult.json','steps':recording()}), encoding='utf-8')
+steps = recording()
+mark_captures(steps, CAPTURES)
+path.write_text(json.dumps({'format': 'UrsaFrameReplay', 'version': 1, 'framesPerSecond': 60,
+                            'output': 'EditorReplayResult.json', 'steps': steps}), encoding='utf-8')
 result = subprocess.run([str(args.editor.resolve()), str(args.project.resolve()), str(path), str(args.output)],
     env=dict(os.environ, URSA_USER_DATA_ROOT=str(args.output/'user')), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=590)
 (args.output/'Editor.log').write_text(result.stdout+result.stderr, encoding='utf-8')
@@ -47,3 +52,4 @@ if args.player_evidence:
     (args.output/'HostParity.json').write_text(json.dumps({'injectedWindowInput':True,'comparisons':comparisons,'floatAbsoluteTolerance':1e-5,
         'excludedFields':{'updates':'Editor explicitly exercises Pause/Step; Player simulates every frame.'}},ensure_ascii=False,indent=2),encoding='utf-8')
     print('120 Editor/Player frame comparisons passed, including all GUI callback/action counts, focus and asset identities; simulation Update counts differ by the explicit Pause/Step schedule.')
+verify_gui_captures(args.output, 'GuiEditor', ['Run-0-', 'Run-1-'], args.record_baselines)

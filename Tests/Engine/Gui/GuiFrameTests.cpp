@@ -392,6 +392,18 @@ void RawEvents()
 	event.focused = false;
 	input.Push(event);
 	Expect(input.Drain().empty() && input.TakeFocusLost(), "Focus loss did not cancel pending input");
+
+	input.SetReplayOnly();
+	event.type = WindowEventType::MousePressed;
+	input.Push(event); // Physical event must not enter the recording.
+	for (const double time : {0.0, 0.3, 0.8})
+	{
+		event.replaySeconds = time;
+		input.Push(event);
+	}
+	events = input.Drain();
+	Expect(events.size() == 3 && events[0].clickCount == 1 && events[1].clickCount == 2 && events[2].clickCount == 1,
+	       "Recorded clicks did not use replay time or mixed in physical input");
 }
 } // namespace
 

@@ -7,6 +7,9 @@ import subprocess
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'Tools'))
 from WindowsAutomation import Bitmap
+from VisualCheckpoints import mark_captures, verify_captures
+
+CAPTURES = {1: 'Menu', 19: 'TextInput', 48: 'Reset'}
 
 
 def run(command, cwd, env):
@@ -14,6 +17,20 @@ def run(command, cwd, env):
     (cwd / ('command-' + str(len(list(cwd.glob('command-*.log')))) + '.log')).write_text(' '.join(map(str, command)) + '\n' + result.stdout + result.stderr, encoding='utf-8')
     if result.returncode:
         raise AssertionError(result.stdout + result.stderr)
+
+
+def verify_gui_captures(output, suite, prefixes, record):
+    # Preserve the independent texture probe without reading back the GPU twice.
+    # In comparison mode write the full diff before the probe can fail.
+    if not record:
+        verify_captures(output, suite, CAPTURES, prefixes)
+    for prefix in prefixes:
+        with Bitmap(output / f'{prefix}Frame-19.png') as image:
+            assert (image.width, image.height) == (1024, 720)
+            red, green = image.pixel(470, 318), image.pixel(520, 318)
+            assert red[0] > red[1] + 60 and green[1] > green[0] + 60, (red, green)
+    if record:
+        verify_captures(output, suite, CAPTURES, prefixes, record=True)
 
 
 def recording(direct=False):
@@ -95,6 +112,7 @@ def main():
     for name in ('player', 'package-tool', 'project', 'output'): parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--configuration', default='Debug')
     parser.add_argument('--fixture-tool', type=Path)
+    parser.add_argument('--record-baselines', action='store_true')
     args = parser.parse_args()
     args.player, args.package_tool, args.project, args.output = (path.resolve() for path in (args.player, args.package_tool, args.project, args.output))
     args.output.mkdir(parents=True, exist_ok=True)
@@ -104,6 +122,8 @@ def main():
         directory.mkdir(exist_ok=True)
         path = directory / 'Replay.json'
         steps = recording(mode == 'direct')
+        if mode != 'direct':
+            mark_captures(steps, CAPTURES)
         path.write_text(json.dumps({'format':'UrsaFrameReplay','version':1,'framesPerSecond':60,'steps':steps}), encoding='utf-8')
         if mode == 'pak':
             package = directory / 'Content.pak'
@@ -111,17 +131,11 @@ def main():
             startup = ['--pak', package]
         else: startup = ['--project', args.project]
         if mode == 'direct': startup += ['--scene', 'Tests/OnGUI/OnGUI.ursascene']
-        capture = directory / 'OnGUI.png'
         command = [args.player, *startup, '--hidden', '--frames', steps[-1]['frame'], '--replay', path]
-        if mode != 'direct': command += ['--capture', capture, '--capture-frame', 19]
         run(command, directory, env)
         result = json.loads((directory / 'ReplayResult.json').read_text(encoding='utf-8'))
         assert result['injectedWindowInput'] and all(item['passed'] for item in result['evidence'])
         if mode != 'direct':
-            with Bitmap(capture) as image:
-                assert (image.width, image.height) == (1024, 720)
-                red, green = image.pixel(470, 318), image.pixel(520, 318)
-                assert red[0] > red[1] + 60 and green[1] > green[0] + 60, (red, green)
             tokens = [item['state']['token'] for item in result['evidence']]
             assert len(set(tokens)) == 6, tokens
     print('3 Player runs passed: loose and independent Pak Menu -> OnGUI -> reset -> Menu -> OnGUI -> Menu; direct startup -> Menu. Input is injected through Window subscriptions.')
@@ -141,6 +155,7 @@ def main():
         evidence = json.loads((directory/'ReplayResult.json').read_text(encoding='utf-8'))['evidence']
         assert len({item['state']['token'] for item in evidence}) == 1
         print('Fault Pak preserved the Menu scene and remained retryable after two real navigation-button clicks.')
+    verify_gui_captures(args.output, 'GuiPlayer', ['loose/', 'pak/'], args.record_baselines)
 
 
 if __name__ == '__main__':

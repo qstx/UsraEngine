@@ -1,4 +1,6 @@
 #include <Application/SceneFrameRunner.hpp>
+#include <Application/FrameReplay.hpp>
+#include <fstream>
 #include <Core/Types.hpp>
 #include <Scene/Scene.hpp>
 #include <cmath>
@@ -59,6 +61,47 @@ public:
 private:
 	Ursa::Vector<char>& events;
 };
+
+void TestReplayClock()
+{
+	const auto file = std::filesystem::current_path() / "FrameSchedulerReplay.json";
+	const auto open = [&](const nlohmann::json& replay)
+	{
+		std::ofstream(file) << replay;
+		auto result = Ursa::FrameReplay::Open(file);
+		std::filesystem::remove(file);
+		return result;
+	};
+	auto recording = nlohmann::json::parse(
+	    R"({"format":"UrsaFrameReplay","version":1,"steps":[{"frame":1},{"frame":3,"capture":true}]})");
+	auto replay = open(recording);
+	Expect(replay && replay.value->HasCaptures() && replay.value->EndFrame() == 3 &&
+	           replay.value->FrameDelta() == 1.f / 60.f,
+	       "Replay must have a fixed default clock");
+	recording["framesPerSecond"] = 30;
+	replay = open(recording);
+	Expect(replay && replay.value->FrameDelta() == 1.f / 30.f, "Explicit replay rate was ignored");
+	Ursa::Scene scene;
+	Ursa::SceneFrameRunner runner;
+	for (int frame = 0; frame < 30; ++frame)
+	{
+		Expect(bool(runner.Tick(scene, replay.value->FrameDelta(), nullptr, {})), "Replay tick failed");
+	}
+	const auto clock = runner.CurrentContext();
+	Expect(clock.frameIndex == 30 && std::abs(clock.unscaledSeconds - 1) < 1e-6 &&
+	           std::abs(clock.fixedElapsedSeconds - 1) < 1e-6,
+	       "Thirty replay frames did not produce one second of game and physics time");
+	for (const auto& rate : nlohmann::json::array({0, -1, true, "30"}))
+	{
+		recording["framesPerSecond"] = rate;
+		Expect(!open(recording), "Invalid replay frame rate was accepted");
+	}
+	recording["framesPerSecond"] = 60;
+	recording["steps"][1]["capture"] = "false";
+	Expect(!open(recording), "Invalid replay capture was accepted");
+	recording["steps"][1] = {{"frame", 1}};
+	Expect(!open(recording), "Duplicate replay frame was accepted");
+}
 
 void TestTimeScale()
 {
@@ -152,6 +195,7 @@ int main()
 	{
 		TestSharedFrameOrderAndTime();
 		TestTimeScale();
+		TestReplayClock();
 		return 0;
 	}
 	catch (const std::exception& error)

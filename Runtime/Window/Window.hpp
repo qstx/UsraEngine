@@ -113,6 +113,8 @@ struct WindowEvent
 	Ursa::Float64 y = 0.0;
 	bool focused = false;
 	Vector<String> paths;
+	// Injected events carry the recording clock through Game viewport mapping.
+	Float64 replaySeconds = -1;
 };
 
 using WindowEventCallback = std::function<void(const WindowEvent&)>;
