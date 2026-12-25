@@ -2,6 +2,7 @@
 #include <Assets/AssetPreviewContent.hpp>
 #include <Ui/EditorIcons.hpp>
 #include <Inspector/SceneInspectorPanel.hpp>
+#include <Inspector/SceneInspectorPrefabOverrides.hpp>
 #include <Inspector/ReferencePicker.hpp>
 #include <Inspector/MeshInspector.hpp>
 
@@ -113,398 +114,8 @@ bool DrawSerializedScriptValue(SerializedJson& value, const String& kind, const 
                                const ReferencePickerTransaction* transaction = nullptr,
                                bool* transactionHandled = nullptr);
 
-struct PrefabOverrideTarget
-{
-	ResourceId instanceId;
-	ResourceId sourceObjectId;
-};
-
-Result<std::optional<PrefabOverrideTarget>>
-FindPrefabOverrideTarget(SceneDraft* draft, Scene* scene, const GameObject::Ptr& owner, const Component* component)
-{
-	if (!draft || !scene || !draft->Linked() || !draft->LinkedScene())
-	{
-		return Result<std::optional<PrefabOverrideTarget>>::Success(std::nullopt);
-	}
-	Result<ResourceId> sceneId = component ? scene->ComponentPersistentId(component->Id()) : scene->PersistentId(owner);
-	if (!sceneId)
-	{
-		return Result<std::optional<PrefabOverrideTarget>>::Failure(sceneId.error);
-	}
-	const String sceneIdText = sceneId.value.ToString();
-	for (const auto& instance : draft->LinkedScene()->scopedIds)
-	{
-		for (const auto& mapping : instance.second)
-		{
-			if (mapping.second != sceneIdText)
-			{
-				continue;
-			}
-			auto instanceId = ResourceId::Parse(instance.first);
-			auto sourceId = ResourceId::Parse(mapping.first);
-			if (!instanceId || !sourceId)
-			{
-				return Result<std::optional<PrefabOverrideTarget>>::Failure(!instanceId ? instanceId.error
-				                                                                        : sourceId.error);
-			}
-			return Result<std::optional<PrefabOverrideTarget>>::Success(
-			    PrefabOverrideTarget{instanceId.value, sourceId.value});
-		}
-	}
-	return Result<std::optional<PrefabOverrideTarget>>::Success(std::nullopt);
-}
-
-Result<GroupCommitObserver> MakePrefabOverrideCommit(SceneDraft* draft, Scene* scene,
-                                                     const Vector<GameObject::Ptr>& objects,
-                                                     const Vector<Component*>* components = nullptr)
-{
-	if (!draft || !scene || !draft->Linked() || !draft->LinkedScene())
-	{
-		return Result<GroupCommitObserver>::Success({});
-	}
-	Vector<std::optional<PrefabOverrideTarget>> targets;
-	if (components)
-	{
-		for (Component* component : *components)
-		{
-			auto target = FindPrefabOverrideTarget(draft, scene, component->GetGameObject(), component);
-			if (!target)
-			{
-				return Result<GroupCommitObserver>::Failure(target.error);
-			}
-			targets.push_back(std::move(target.value));
-		}
-	}
-	else
-	{
-		for (const auto& object : objects)
-		{
-			auto target = FindPrefabOverrideTarget(draft, scene, object, nullptr);
-			if (!target)
-			{
-				return Result<GroupCommitObserver>::Failure(target.error);
-			}
-			targets.push_back(std::move(target.value));
-		}
-	}
-	return Result<GroupCommitObserver>::Success(
-	    [draft, targets = std::move(targets),
-	     isComponent = components != nullptr](const SerializedObjectGroup& group, const String& editedPath,
-	                                          const Vector<bool>& changedTargets) -> Result<void>
-	    {
-		    if (targets.size() != group.TargetCount() || changedTargets.size() != group.TargetCount())
-		    {
-			    return Result<void>::Failure("Prefab override target mapping no longer matches the selection");
-		    }
-		    String rootPath = editedPath;
-		    const Size separator = rootPath.find('/', String("/Fields/").size());
-		    if (separator != String::npos)
-		    {
-			    rootPath.resize(separator);
-		    }
-		    if (rootPath.rfind("/Fields/", 0) != 0)
-		    {
-			    return Result<void>::Failure("Cannot map edited property to a Prefab serialized field");
-		    }
-		    const String field = rootPath.substr(String("/Fields/").size());
-		    String overridePath;
-		    const bool worldTransformEdit = field == "worldTransform";
-		    if (isComponent)
-		    {
-			    overridePath = "/data/" + field;
-		    }
-		    else if (field == "name")
-		    {
-			    overridePath = "/name";
-		    }
-		    else if (field == "active")
-		    {
-			    overridePath = "/enabled";
-		    }
-		    else if (field == "layer")
-		    {
-			    overridePath = "/layer";
-		    }
-		    else if (field == "tag")
-		    {
-			    overridePath = "/tag";
-		    }
-		    else if (field == "static")
-		    {
-			    overridePath = "/static";
-		    }
-		    else if (field == "position" || field == "rotation" || field == "scale")
-		    {
-			    overridePath = "/localTransform/" + field;
-		    }
-		    else if (!worldTransformEdit)
-		    {
-			    return Result<void>::Failure("Unsupported Prefab override field " + field);
-		    }
-		    Vector<SceneInstancePropertyOverride> overrides;
-		    for (Size index = 0; index < targets.size(); ++index)
-		    {
-			    if (!targets[index] || !changedTargets[index])
-			    {
-				    continue;
-			    }
-			    if (worldTransformEdit)
-			    {
-				    for (const auto& item : {std::pair<const char*, const char*>{"/Fields/position", "/localTransform/position"},
-				                            {"/Fields/rotation", "/localTransform/rotation"},
-				                            {"/Fields/scale", "/localTransform/scale"}})
-				    {
-					    auto value = group.TargetValue(index, item.first);
-					    if (!value)
-					    {
-						    return Result<void>::Failure(value.error);
-					    }
-					    overrides.push_back({targets[index]->instanceId, targets[index]->sourceObjectId, item.second,
-					                        std::move(value.value)});
-				    }
-			    }
-			    else
-			    {
-				    auto value = group.TargetValue(index, rootPath);
-				    if (!value)
-				    {
-						    return Result<void>::Failure(value.error);
-				    }
-				    overrides.push_back(
-					        {targets[index]->instanceId, targets[index]->sourceObjectId, overridePath, std::move(value.value)});
-			    }
-		    }
-		    return draft->SetInstanceProperties(overrides);
-	    });
-}
-
-Result<SerializedJson> CaptureGameObjectProperties(const GameObject::Ptr& object)
-{
-	if (!object)
-	{
-		return Result<SerializedJson>::Failure("Cannot capture an empty GameObject");
-	}
-	auto name = object->Name();
-	auto active = object->ActiveSelf();
-	auto layer = object->Layer();
-	auto tag = object->Tag();
-	auto isStatic = object->IsStatic();
-	auto transform = object->GetLocalTransform();
-	if (!name || !active || !layer || !tag || !isStatic || !transform)
-	{
-		return Result<SerializedJson>::Failure(!name       ? name.error
-		                                       : !active   ? active.error
-		                                       : !layer    ? layer.error
-		                                       : !tag      ? tag.error
-		                                       : !isStatic ? isStatic.error
-		                                                   : transform.error);
-	}
-	const auto& value = transform.value;
-	return Result<SerializedJson>::Success(
-	    {{"Fields",
-	      {{"name", ToStdString(name.value)},
-	       {"active", active.value},
-	       {"layer", layer.value},
-	       {"tag", ToStdString(tag.value)},
-	       {"static", isStatic.value},
-	       {"position", {value.position.x, value.position.y, value.position.z}},
-	       {"rotation", {value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w}},
-	       {"scale", {value.scale.x, value.scale.y, value.scale.z}}}},
-	     {"FieldTypes",
-	      {{"name", {{"Kind", "String"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.String"}}},
-	       {"active", {{"Kind", "Boolean"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.Boolean"}}},
-	       {"layer", {{"Kind", "UnsignedInteger"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.UInt32"}}},
-	       {"tag", {{"Kind", "String"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.String"}}},
-	       {"static", {{"Kind", "Boolean"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.Boolean"}}},
-	       {"position", {{"Kind", "Vector3"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.Numerics.Vector3"}}},
-	       {"rotation",
-	        {{"Kind", "Quaternion"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.Numerics.Quaternion"}}},
-	       {"scale",
-	        {{"Kind", "Vector3"}, {"ElementKind", "Unsupported"}, {"TypeName", "System.Numerics.Vector3"}}}}}});
-}
-
-Result<SerializedJson> ApplyGameObjectProperties(const GameObject::Ptr& object, const SerializedJson& payload)
-{
-	if (!object || !payload.is_object() || !payload.contains("Fields") || !payload["Fields"].is_object())
-	{
-		return Result<SerializedJson>::Failure("Invalid prepared GameObject property payload");
-	}
-	try
-	{
-		const auto& fields = payload.at("Fields");
-		if (!fields.at("name").is_string() || !fields.at("active").is_boolean() ||
-		    !fields.at("layer").is_number_unsigned() || fields.at("layer").get<UInt32>() > 31 ||
-		    !fields.at("tag").is_string() || fields.at("tag").get<std::string>().empty() ||
-		    fields.at("tag").get<std::string>().size() > 256 || !fields.at("static").is_boolean() ||
-		    !fields.at("position").is_array() || fields.at("position").size() != 3 ||
-		    !fields.at("rotation").is_array() || fields.at("rotation").size() != 4 || !fields.at("scale").is_array() ||
-		    fields.at("scale").size() != 3)
-		{
-			return Result<SerializedJson>::Failure("Prepared GameObject properties have an invalid shape");
-		}
-		LocalTransform transform;
-		transform.position = {fields["position"][0].get<Float32>(), fields["position"][1].get<Float32>(),
-		                      fields["position"][2].get<Float32>()};
-		transform.rotation = {fields["rotation"][0].get<Float32>(), fields["rotation"][1].get<Float32>(),
-		                      fields["rotation"][2].get<Float32>(), fields["rotation"][3].get<Float32>()};
-		transform.scale = {fields["scale"][0].get<Float32>(), fields["scale"][1].get<Float32>(),
-		                   fields["scale"][2].get<Float32>()};
-		auto renamed = object->SetName(ToUrsaString(fields["name"].get<std::string>()));
-		if (!renamed)
-		{
-			return Result<SerializedJson>::Failure(renamed.error);
-		}
-		auto activated = object->SetActive(fields["active"].get<bool>());
-		if (!activated)
-		{
-			return Result<SerializedJson>::Failure(activated.error);
-		}
-		auto layered = object->SetLayer(fields["layer"].get<UInt32>());
-		if (!layered)
-		{
-			return Result<SerializedJson>::Failure(layered.error);
-		}
-		auto tagged = object->SetTag(ToUrsaString(fields["tag"].get<std::string>()));
-		if (!tagged)
-		{
-			return Result<SerializedJson>::Failure(tagged.error);
-		}
-		auto madeStatic = object->SetStatic(fields["static"].get<bool>());
-		if (!madeStatic)
-		{
-			return Result<SerializedJson>::Failure(madeStatic.error);
-		}
-		auto transformed = object->SetLocalTransform(transform);
-		if (!transformed)
-		{
-			return Result<SerializedJson>::Failure(transformed.error);
-		}
-		return CaptureGameObjectProperties(object);
-	}
-	catch (const std::exception& error)
-	{
-		return Result<SerializedJson>::Failure(ToUrsaString(error.what()));
-	}
-}
-
-Result<std::unique_ptr<SerializedObject>> CreateGameObjectSerializedObject(GameObject::Ptr object)
-{
-	SerializedTargetAdapter adapter;
-	adapter.capture = [object] { return CaptureGameObjectProperties(object); };
-	adapter.apply = [object](const SerializedJson& candidate) { return ApplyGameObjectProperties(object, candidate); };
-	adapter.prepare = [](const SerializedJson& original, const SerializedJson& candidate)
-	{
-		SerializedTargetCheckpoint checkpoint;
-		checkpoint.serializedPayload = original;
-		checkpoint.backendToken = {{"candidate", candidate}};
-		return Result<SerializedTargetCheckpoint>::Success(std::move(checkpoint));
-	};
-	adapter.validate = [](const SerializedTargetCheckpoint& checkpoint)
-	{
-		const auto& fields = checkpoint.backendToken.at("candidate").at("Fields");
-		return fields.at("name").get<std::string>().size() <= 256 && fields.at("layer").is_number_unsigned() &&
-		               fields.at("layer").get<UInt32>() <= 31 && fields.at("tag").is_string() &&
-		               !fields.at("tag").get<std::string>().empty() &&
-		               fields.at("tag").get<std::string>().size() <= 256 && fields.at("static").is_boolean()
-		           ? Result<void>{}
-		           : Result<void>::Failure("GameObject name, tag, or layer is invalid");
-	};
-	adapter.publish = [object](const SerializedTargetCheckpoint& checkpoint)
-	{ return ApplyGameObjectProperties(object, checkpoint.backendToken.at("candidate")); };
-	adapter.restore = [object](const SerializedTargetCheckpoint& checkpoint)
-	{
-		return ApplyGameObjectProperties(object, checkpoint.serializedPayload)
-		           ? Result<void>{}
-		           : Result<void>::Failure("Cannot restore GameObject checkpoint");
-	};
-	return SerializedObject::Create(std::move(adapter));
-}
-
-Result<SerializedObjectGroup> CreateGameObjectGroup(const Vector<GameObject::Ptr>& objects,
-                                                    const GameObject::Ptr& primary,
-                                                    Vector<std::unique_ptr<SerializedObject>>& serializedTargets)
-{
-	Vector<SerializedObject*> targets;
-	Size primaryIndex = 0;
-	for (const auto& object : objects)
-	{
-		if (object == primary)
-		{
-			primaryIndex = targets.size();
-		}
-		auto target = CreateGameObjectSerializedObject(object);
-		if (!target)
-		{
-			return Result<SerializedObjectGroup>::Failure(target.error);
-		}
-		targets.push_back(target.value.get());
-		serializedTargets.push_back(std::move(target.value));
-	}
-	return SerializedObjectGroup::Create(std::move(targets), primaryIndex);
-}
-
-void CollectPrefabGameObjects(const GameObject::Ptr& root, const Vector<ResourceId>& selectedIds,
-                              Vector<GameObject::Ptr>& objects)
-{
-	if (!root)
-	{
-		return;
-	}
-	if (std::find(selectedIds.begin(), selectedIds.end(), root->Id()) != selectedIds.end())
-	{
-		objects.push_back(root);
-	}
-	for (const auto& child : root->Children())
-	{
-		CollectPrefabGameObjects(child, selectedIds, objects);
-	}
-}
-
-Result<Vector<GameObject::Ptr>> SelectedSceneObjects(Scene& scene, const GameObject::Ptr& primary,
-                                                     const EditorSelectionContext* selection, ResourceId documentId)
-{
-	Vector<GameObject::Ptr> objects;
-	if (!selection || selection->entries.size() < 2)
-	{
-		objects.push_back(primary);
-		return Result<Vector<GameObject::Ptr>>::Success(std::move(objects));
-	}
-	for (const auto& entry : selection->entries)
-	{
-		if (entry.kind != EditorSelectionKind::GameObject || entry.documentId != documentId || entry.playSession ||
-		    entry.IsMissing())
-		{
-			continue;
-		}
-		auto object = scene.GameObjectById(entry.objectId);
-		if (!object)
-		{
-			continue;
-		}
-		objects.push_back(object.value);
-	}
-	if (objects.empty())
-	{
-		objects.push_back(primary);
-	}
-	return Result<Vector<GameObject::Ptr>>::Success(std::move(objects));
-}
-
 Result<bool> SetAndApplyGroupValue(SerializedObjectGroup& group, const String& path, SerializedJson value,
                                    const GroupCommitObserver& commitObserver);
-
-String GameObjectGroupEditKey(ResourceId documentId, const Vector<GameObject::Ptr>& targets)
-{
-	String key = documentId.ToString();
-	for (const auto& target : targets)
-	{
-		if (target)
-		{
-			key += ":" + target->Id().ToString();
-		}
-	}
-	return key;
-}
 
 Result<bool> DrawGameObjectGroupProperties(
     SerializedObjectGroup& group, const String& nameEditKey, String& diagnostic,
@@ -825,8 +436,8 @@ Result<bool> DrawGameObjectGroupProperties(
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::SetTooltip(label == String("Position")
-				                     ? "The local position of this GameObject relative to the parent."
-				                     : "The local scaling of this GameObject relative to the parent.");
+				                      ? "The local position of this GameObject relative to the parent."
+				                      : "The local scaling of this GameObject relative to the parent.");
 			}
 			for (int index = 0; index < componentCount; ++index)
 			{
@@ -888,9 +499,8 @@ Result<bool> DrawGameObjectGroupProperties(
 		                                     current.at(2).get<Float32>(), current.at(3).get<Float32>()});
 		Float32 values[] = {euler.x, euler.y, euler.z};
 		static constexpr const char* axisLabels[]{"X", "Y", "Z"};
-		static constexpr ImVec4 axisColors[]{{0.92f, 0.38f, 0.35f, 1.f},
-		                                     {0.48f, 0.78f, 0.42f, 1.f},
-		                                     {0.35f, 0.62f, 0.94f, 1.f}};
+		static constexpr ImVec4 axisColors[]{
+		    {0.92f, 0.38f, 0.35f, 1.f}, {0.48f, 0.78f, 0.42f, 1.f}, {0.35f, 0.62f, 0.94f, 1.f}};
 		Int32 editedAxis = -1;
 		ImGui::PushID("Rotation");
 		if (ImGui::BeginTable("##TransformRotation", 4,
@@ -909,8 +519,7 @@ Result<bool> DrawGameObjectGroupProperties(
 			{
 				ImGui::SetTooltip("The local rotation of this GameObject relative to the parent.");
 			}
-			ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
-			                    state.value.value("HasMultipleDifferentValues", false));
+			ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, state.value.value("HasMultipleDifferentValues", false));
 			for (int index = 0; index < 3; ++index)
 			{
 				ImGui::TableSetColumnIndex(index + 1);
@@ -1260,13 +869,12 @@ Result<bool> DrawGameObjectGroupProperties(
 			const ImVec2 maximum{minimum.x + width, minimum.y + height};
 			auto* drawList = ImGui::GetWindowDrawList();
 			drawList->AddRectFilled(minimum, maximum, ImGui::GetColorU32(ImGuiCol_FrameBg),
-			                       ImGui::GetStyle().FrameRounding);
-			drawList->AddRect(minimum, maximum, ImGui::GetColorU32(ImGuiCol_Border),
-			                  ImGui::GetStyle().FrameRounding);
-			Icons::Draw(Icons::Icon::Warning,
-			            {minimum.x + padding, minimum.y + (height - iconSize) * 0.5f}, iconSize,
+			                        ImGui::GetStyle().FrameRounding);
+			drawList->AddRect(minimum, maximum, ImGui::GetColorU32(ImGuiCol_Border), ImGui::GetStyle().FrameRounding);
+			Icons::Draw(Icons::Icon::Warning, {minimum.x + padding, minimum.y + (height - iconSize) * 0.5f}, iconSize,
 			            Icons::Color(Icons::Icon::Warning));
-			ImGui::SetCursorScreenPos({minimum.x + padding * 2.f + iconSize, minimum.y + ImGui::GetStyle().FramePadding.y});
+			ImGui::SetCursorScreenPos(
+			    {minimum.x + padding * 2.f + iconSize, minimum.y + ImGui::GetStyle().FramePadding.y});
 			ImGui::PushTextWrapPos(minimum.x + width - padding);
 			ImGui::TextUnformatted(warning);
 			ImGui::PopTextWrapPos();
@@ -1978,233 +1586,6 @@ bool DrawAddComponentBrowser(ComponentEditors& componentEditors, ComponentInspec
 		ImGui::EndPopup();
 	}
 	return changed;
-}
-
-Result<Component*> PasteComponentAsNew(ComponentEditors& componentEditors, const String& type,
-                                       const SerializedJson& payload, ComponentInspectorContext& context,
-                                       ComponentRegistry& registry, ComponentLoadContext& loadContext, Scene* scene)
-{
-	if (!payload.is_object() || !payload.contains("fields") || !payload["fields"].is_object())
-	{
-		return Result<Component*>::Failure("Copied component data has no serialized fields");
-	}
-	const String factoryType =
-	    type.compare(0, 7, "native:") == 0 || type.compare(0, 7, "script:") == 0 ? type.substr(7) : type;
-	auto created = componentEditors.Create(factoryType, context);
-	if (!created)
-	{
-		return created;
-	}
-	Component* component = created.value;
-	const auto rollback = [&]()
-	{
-		if (scene)
-		{
-			auto id = scene->ComponentByPersistentId(component->PersistentId());
-			if (id)
-			{
-				scene->RemoveComponent(id.value);
-			}
-		}
-		else if (const auto owner = component->GetGameObject())
-		{
-			owner->RemoveComponent(component);
-		}
-	};
-	ComponentSaveContext saveContext;
-	saveContext.scene = scene;
-	saveContext.serialization = &loadContext;
-	auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext);
-	if (!serialized)
-	{
-		rollback();
-		return Result<Component*>::Failure(serialized.error);
-	}
-	Vector<SerializedObject*> targets{serialized.value.get()};
-	auto group = SerializedObjectGroup::Create(std::move(targets));
-	if (!group)
-	{
-		rollback();
-		return Result<Component*>::Failure(group.error);
-	}
-	const auto current = group.value.TargetSnapshot(0);
-	if (!current || !current.value.contains("Fields") || !current.value["Fields"].is_object())
-	{
-		rollback();
-		return Result<Component*>::Failure(current ? "New component has no writable serialized fields" : current.error);
-	}
-	const auto editablePaths = group.value.CommonPropertyPaths();
-	for (auto field = payload["fields"].begin(); field != payload["fields"].end(); ++field)
-	{
-		if (!current.value["Fields"].contains(field.key()))
-		{
-			continue;
-		}
-		String escapedField = ToUrsaString(field.key());
-		for (Size offset = 0; (offset = escapedField.find('~', offset)) != String::npos; offset += 2)
-		{
-			escapedField.replace(offset, 1, "~0");
-		}
-		for (Size offset = 0; (offset = escapedField.find('/', offset)) != String::npos; offset += 2)
-		{
-			escapedField.replace(offset, 1, "~1");
-		}
-		const String path = "/Fields/" + escapedField;
-		if (std::find(editablePaths.begin(), editablePaths.end(), path) == editablePaths.end())
-		{
-			continue;
-		}
-		auto set = group.value.SetValue(path, field.value());
-		if (!set)
-		{
-			rollback();
-			return Result<Component*>::Failure(set.error);
-		}
-	}
-	auto applied = group.value.Apply();
-	if (!applied)
-	{
-		rollback();
-		return Result<Component*>::Failure(applied.error);
-	}
-	return Result<Component*>::Success(component);
-}
-
-Result<bool> ResetComponentToDefaults(Component& component, const String& type, ComponentEditors& componentEditors,
-                                      ComponentInspectorContext& context, ComponentRegistry& registry,
-                                      ComponentLoadContext& loadContext, SceneDraft* draft, Scene* scene)
-{
-	const auto* descriptor = componentEditors.FindType(type);
-	if (!descriptor || !component.GetGameObject())
-	{
-		return Result<bool>::Failure("This component has no registered default factory");
-	}
-
-	const auto defaultObject = GameObject::Create("Default Component Values");
-	ComponentInspectorContext defaultsContext = context;
-	defaultsContext.object = defaultObject;
-	defaultsContext.roots = {defaultObject};
-	defaultsContext.targets.clear();
-	defaultsContext.primaryIndex = 0;
-	defaultsContext.scene = nullptr;
-	defaultsContext.selection = nullptr;
-	defaultsContext.prefab = nullptr;
-	defaultsContext.documentId = {};
-	auto defaultsComponent = descriptor->create(defaultsContext);
-	if (!defaultsComponent || !defaultsComponent.value)
-	{
-		return Result<bool>::Failure(defaultsComponent ? "Component factory returned no default component"
-		                                               : defaultsComponent.error);
-	}
-
-	SerializedJson defaultFields;
-	const bool defaultEnabled = defaultsComponent.value->IsEnabled();
-	{
-		ComponentSaveContext saveContext;
-		saveContext.serialization = &loadContext;
-		auto serialized = SerializedObject::Create(*defaultsComponent.value, registry, loadContext, saveContext);
-		if (!serialized)
-		{
-			return Result<bool>::Failure(serialized.error);
-		}
-		const auto snapshot = serialized.value->Snapshot();
-		if (!snapshot.contains("Fields") || !snapshot.at("Fields").is_object())
-		{
-			return Result<bool>::Failure("Default component has no serialized fields");
-		}
-		defaultFields = snapshot.at("Fields");
-	}
-	ComponentSaveContext saveContext;
-	saveContext.scene = scene;
-	saveContext.serialization = &loadContext;
-	auto serialized = SerializedObject::Create(component, registry, loadContext, saveContext);
-	if (!serialized)
-	{
-		return Result<bool>::Failure(serialized.error);
-	}
-	Vector<SerializedObject*> targets{serialized.value.get()};
-	auto group = SerializedObjectGroup::Create(std::move(targets));
-	if (!group)
-	{
-		return Result<bool>::Failure(group.error);
-	}
-	const auto current = group.value.TargetSnapshot(0);
-	if (!current || !current.value.contains("Fields") || !current.value.at("Fields").is_object())
-	{
-		return Result<bool>::Failure(current ? "Component has no serialized fields" : current.error);
-	}
-
-	Vector<String> changedPaths;
-	const auto editablePaths = group.value.CommonPropertyPaths();
-	for (auto field = defaultFields.begin(); field != defaultFields.end(); ++field)
-	{
-		if (!current.value.at("Fields").contains(field.key()))
-		{
-			continue;
-		}
-		String escapedField = ToUrsaString(field.key());
-		for (Size offset = 0; (offset = escapedField.find('~', offset)) != String::npos; offset += 2)
-		{
-			escapedField.replace(offset, 1, "~0");
-		}
-		for (Size offset = 0; (offset = escapedField.find('/', offset)) != String::npos; offset += 2)
-		{
-			escapedField.replace(offset, 1, "~1");
-		}
-		const String path = "/Fields/" + escapedField;
-		if (std::find(editablePaths.begin(), editablePaths.end(), path) == editablePaths.end())
-		{
-			continue;
-		}
-		auto set = group.value.SetValue(path, field.value());
-		if (!set)
-		{
-			return Result<bool>::Failure(set.error);
-		}
-		changedPaths.push_back(path);
-	}
-	const auto changedTargets = group.value.PendingTargetChanges();
-	GroupCommitObserver commitObserver;
-	if (!changedPaths.empty())
-	{
-		Vector<Component*> componentTargets{&component};
-		auto commit = MakePrefabOverrideCommit(draft, scene, {}, &componentTargets);
-		if (!commit)
-		{
-			return Result<bool>::Failure(commit.error);
-		}
-		commitObserver = std::move(commit.value);
-	}
-	auto applied = group.value.Apply();
-	if (!applied)
-	{
-		return Result<bool>::Failure(applied.error);
-	}
-	const bool enabledChanged = component.SupportsEnabled() && component.IsEnabled() != defaultEnabled;
-	if (enabledChanged)
-	{
-		auto enabled = component.SetEnabled(defaultEnabled);
-		if (!enabled)
-		{
-			return Result<bool>::Failure(enabled.error);
-		}
-	}
-	if (!changedPaths.empty())
-	{
-		if (commitObserver)
-		{
-			for (const String& path : changedPaths)
-			{
-				auto committed = commitObserver(group.value, path, changedTargets);
-				if (!committed)
-				{
-					return Result<bool>::Failure(committed.error);
-				}
-			}
-		}
-	}
-	return Result<bool>::Success(
-	    enabledChanged || std::any_of(changedTargets.begin(), changedTargets.end(), [](bool value) { return value; }));
 }
 
 bool DrawSerializedReference(nlohmann::json& value, const String& kind, const String& expectedType,
@@ -3779,793 +3160,7 @@ bool DrawSerializedScriptFields(Scripting::ScriptBehaviourComponent& component, 
 	return true;
 }
 
-Result<void> DeleteSceneObjects(Scene& scene, const Vector<ResourceId>& selectedIds, ResourceId,
-                                ComponentRegistry& registry, SceneDraft& draft, EditorSelectionContext* selection)
-{
-	Set<String> selectedIdsText;
-	for (const auto& id : selectedIds)
-	{
-		if (id)
-		{
-			selectedIdsText.insert(id.ToString());
-		}
-	}
-	Vector<GameObject::Ptr> roots;
-	Set<String> unique;
-	for (const auto& id : selectedIds)
-	{
-		if (!id || !unique.insert(id.ToString()).second)
-		{
-			continue;
-		}
-		auto object = scene.GameObjectById(id);
-		if (!object)
-		{
-			return Result<void>::Failure(object.error);
-		}
-		auto parent = scene.ParentOf(object.value);
-		if (!parent)
-		{
-			return Result<void>::Failure(parent.error);
-		}
-		bool covered = false;
-		for (auto ancestor = parent.value; ancestor;)
-		{
-			if (selectedIdsText.count(ancestor->Id().ToString()))
-			{
-				covered = true;
-				break;
-			}
-			auto next = scene.ParentOf(ancestor);
-			if (!next)
-			{
-				return Result<void>::Failure(next.error);
-			}
-			ancestor = next.value;
-		}
-		if (!covered)
-		{
-			roots.push_back(object.value);
-		}
-	}
-	if (roots.empty())
-	{
-		return Result<void>::Failure("Select at least one editable GameObject to delete");
-	}
-	Set<String> deletedObjects;
-	Set<String> deletedComponents;
-	std::function<Result<void>(const GameObject::Ptr&)> collect = [&](const GameObject::Ptr& object) -> Result<void>
-	{
-		deletedObjects.insert(object->Id().ToString());
-		auto components = scene.ComponentsOf(object);
-		if (!components)
-		{
-			return Result<void>::Failure(components.error);
-		}
-		for (ComponentId component : components.value)
-		{
-			auto id = scene.ComponentPersistentId(component);
-			if (!id)
-			{
-				return Result<void>::Failure(id.error);
-			}
-			deletedComponents.insert(id.value.ToString());
-		}
-		for (const auto& child : object->Children())
-		{
-			auto result = collect(child);
-			if (!result)
-			{
-				return result;
-			}
-		}
-		return {};
-	};
-	for (const auto& root : roots)
-	{
-		auto result = collect(root);
-		if (!result)
-		{
-			return result;
-		}
-	}
-	const MaterialIdResolver resolver = [&draft](const std::shared_ptr<MaterialInstance>& material)
-	{ return draft.MaterialId(material); };
-	auto document = EncodeSceneDocument("delete.ursascene", ResourceId::Generate(), scene, registry, resolver);
-	if (!document)
-	{
-		return Result<void>::Failure(document.error);
-	}
-	std::function<Result<void>(const nlohmann::json&, bool, const String&)> inspectReferences =
-	    [&](const nlohmann::json& value, bool ownerDeleted, const String& location) -> Result<void>
-	{
-		if (value.is_array())
-		{
-			for (Ursa::Size index = 0; index < value.size(); ++index)
-			{
-				auto result =
-				    inspectReferences(value[index], ownerDeleted, location + "/" + ToUrsaString(std::to_string(index)));
-				if (!result)
-				{
-					return result;
-				}
-			}
-		}
-		else if (value.is_object())
-		{
-			if (value.contains("$ursaReference") && value["$ursaReference"].is_object())
-			{
-				const auto& reference = value["$ursaReference"];
-				if (reference.contains("Kind") && reference["Kind"].is_string() && reference.contains("Id") &&
-				    reference["Id"].is_string())
-				{
-					const String kind = ToUrsaString(reference["Kind"].get<std::string>());
-					const String target = ToUrsaString(reference["Id"].get<std::string>());
-					const bool dangling = kind == "GameObject"  ? deletedObjects.count(target) != 0
-					                      : kind == "Component" ? deletedComponents.count(target) != 0
-					                                            : false;
-					if (dangling && !ownerDeleted)
-					{
-						return Result<void>::Failure("Cannot delete referenced " + kind + " " + target +
-						                             ": serialized reference at " + location);
-					}
-				}
-			}
-			for (const auto& entry : value.items())
-			{
-				auto result =
-				    inspectReferences(entry.value(), ownerDeleted, location + "/" + ToUrsaString(entry.key()));
-				if (!result)
-				{
-					return result;
-				}
-			}
-		}
-		return {};
-	};
-	for (const auto& object : document.value["gameObjects"])
-	{
-		const String ownerId = ToUrsaString(object["id"].get<std::string>());
-		for (const auto& component : object["components"])
-		{
-			const String type = ToUrsaString(component["type"].get<std::string>());
-			auto checked =
-			    inspectReferences(component["data"], deletedObjects.count(ownerId) != 0, ownerId + "/" + type);
-			if (!checked)
-			{
-				return checked;
-			}
-		}
-	}
-	LinkedSceneResource* linked = draft.LinkedScene();
-	const auto linkedBefore = linked ? linked->document : nlohmann::json{};
-	if (linked)
-	{
-		Vector<ResourceId> deletedObjectIds;
-		for (const auto& id : deletedObjects)
-		{
-			auto parsed = ResourceId::Parse(id);
-			if (!parsed)
-			{
-				return Result<void>::Failure(parsed.error);
-			}
-			deletedObjectIds.push_back(parsed.value);
-		}
-		auto updated = RecordPrefabDeletionOverrides(*linked, deletedObjectIds);
-		if (!updated)
-		{
-			return updated;
-		}
-	}
-	for (const auto& root : roots)
-	{
-		auto removed = scene.DestroyGameObject(root);
-		if (!removed)
-		{
-			if (linked)
-			{
-				linked->document = linkedBefore;
-			}
-			return removed;
-		}
-	}
-	if (selection)
-	{
-		Vector<EditorSelectionEntry> survivors;
-		for (const auto& entry : selection->entries)
-		{
-			if (entry.kind == EditorSelectionKind::GameObject && entry.documentId == selection->activeDocumentId &&
-			    deletedObjects.count(entry.objectId.ToString()) == 0)
-			{
-				survivors.push_back(entry);
-			}
-		}
-		selection->ReconcileEntries(std::move(survivors));
-	}
-	return {};
-}
-
-Result<void> DuplicateSceneObjects(Scene& scene, const Vector<ResourceId>& selectedIds, ResourceId primaryId,
-                                   ComponentRegistry& registry, EditorDocuments& documents, SceneDraft& draft,
-                                   EditorSelectionContext* selection, ResourceId parentOverride = {},
-                                   const PrefabAsset* prefabSnapshot = nullptr,
-                                   std::shared_ptr<PrefabAsset>* capturedSnapshot = nullptr, bool captureOnly = false,
-                                   Vector<Mat4>* capturedWorldTransforms = nullptr,
-                                   const Vector<Mat4>* sourceWorldTransforms = nullptr)
-{
-	struct Target
-	{
-		GameObject::Ptr object;
-		GameObject::Ptr parent;
-		Ursa::Size siblingIndex;
-		bool append = false;
-	};
-
-	Vector<Target> targets;
-	GameObject::Ptr pasteParent;
-	if (parentOverride)
-	{
-		auto parent = scene.GameObjectById(parentOverride);
-		if (!parent)
-		{
-			return Result<void>::Failure(parent.error);
-		}
-		pasteParent = parent.value;
-	}
-	Vector<GameObject::Ptr> roots;
-	Ursa::Size primaryIndex = 0;
-	if (prefabSnapshot)
-	{
-		if (!prefabSnapshot->Root())
-		{
-			return Result<void>::Failure("The copied GameObject snapshot is empty");
-		}
-		roots = prefabSnapshot->Root()->Children();
-		if (roots.empty())
-		{
-			return Result<void>::Failure("The copied GameObject snapshot has no root objects");
-		}
-		GameObject::Ptr anchor;
-		if (!pasteParent && selection && !selection->entries.empty())
-		{
-			const auto* entry = selection->PrimaryEntry();
-			if (entry && entry->kind == EditorSelectionKind::GameObject && entry->documentId == selection->activeDocumentId &&
-			    !entry->playSession && !entry->IsMissing())
-			{
-				auto selectedObject = scene.GameObjectById(entry->objectId);
-				if (selectedObject)
-				{
-					anchor = selectedObject.value;
-				}
-			}
-		}
-		GameObject::Ptr anchorParent;
-		Ursa::Size anchorIndex = 0;
-		if (anchor)
-		{
-			auto parent = scene.ParentOf(anchor);
-			if (!parent)
-			{
-				return Result<void>::Failure(parent.error);
-			}
-			anchorParent = parent.value;
-			auto siblings = anchorParent ? scene.ChildrenOf(anchorParent)
-			                            : Result<Vector<GameObject::Ptr>>::Success(scene.RootGameObjects());
-			if (!siblings)
-			{
-				return Result<void>::Failure(siblings.error);
-			}
-			auto position = std::find(siblings.value.begin(), siblings.value.end(), anchor);
-			if (position == siblings.value.end())
-			{
-				return Result<void>::Failure("The paste target is no longer in its sibling list");
-			}
-			anchorIndex = static_cast<Ursa::Size>(position - siblings.value.begin());
-		}
-		for (Ursa::Size index = 0; index < roots.size(); ++index)
-		{
-			targets.push_back({{}, pasteParent ? pasteParent : anchorParent, anchorIndex, !anchor && !pasteParent});
-			if (roots[index]->Id() == primaryId)
-			{
-				primaryIndex = index;
-			}
-		}
-	}
-	else
-	{
-		Set<String> selected;
-		for (const auto& id : selectedIds)
-		{
-			if (id)
-			{
-				selected.insert(id.ToString());
-			}
-		}
-		Set<String> unique;
-		for (const auto& id : selectedIds)
-		{
-			if (!id || !unique.insert(id.ToString()).second)
-			{
-				continue;
-			}
-			auto object = scene.GameObjectById(id);
-			if (!object)
-			{
-				return Result<void>::Failure(object.error);
-			}
-			auto parent = scene.ParentOf(object.value);
-			if (!parent)
-			{
-				return Result<void>::Failure(parent.error);
-			}
-			bool covered = false;
-			for (auto ancestor = parent.value; ancestor;)
-			{
-				if (selected.count(ancestor->Id().ToString()))
-				{
-					covered = true;
-					break;
-				}
-				auto next = scene.ParentOf(ancestor);
-				if (!next)
-				{
-					return Result<void>::Failure(next.error);
-				}
-				ancestor = next.value;
-			}
-			if (covered)
-			{
-				continue;
-			}
-			auto siblings = parent.value ? scene.ChildrenOf(parent.value)
-			                             : Result<Vector<GameObject::Ptr>>::Success(scene.RootGameObjects());
-			if (!siblings)
-			{
-				return Result<void>::Failure(siblings.error);
-			}
-			auto position = std::find(siblings.value.begin(), siblings.value.end(), object.value);
-			if (position == siblings.value.end())
-			{
-				return Result<void>::Failure("A selected GameObject is no longer in its sibling list");
-			}
-			targets.push_back(
-			    {object.value, parent.value, static_cast<Ursa::Size>(position - siblings.value.begin()), false});
-		}
-		if (targets.empty())
-		{
-			return Result<void>::Failure("Select at least one editable GameObject to duplicate");
-		}
-		for (Ursa::Size index = 0; index < targets.size(); ++index)
-		{
-			roots.push_back(targets[index].object);
-			if (targets[index].object->Id() == primaryId)
-			{
-				primaryIndex = index;
-			}
-		}
-	}
-	ComponentLoadContext context(documents.Session());
-	if (draft.ContextSetup())
-	{
-		auto prepared = draft.ContextSetup()(context);
-		if (!prepared)
-		{
-			return prepared;
-		}
-	}
-	const MaterialIdResolver materialId = [&draft](const std::shared_ptr<MaterialInstance>& material)
-	{ return draft.MaterialId(material); };
-	Result<PrefabAsset> capturedPrefab;
-	const PrefabAsset* prefab = prefabSnapshot;
-	if (!prefab)
-	{
-		capturedPrefab = CapturePrefabAsset(ResourceId::Generate(), scene, roots, registry, context, materialId);
-		if (!capturedPrefab)
-		{
-			return Result<void>::Failure(capturedPrefab.error);
-		}
-		prefab = &capturedPrefab.value;
-	}
-	if (!prefab->Root() || prefab->Root()->Children().size() != targets.size())
-	{
-		return Result<void>::Failure("The copied GameObject graph no longer matches the selection");
-	}
-	if (captureOnly)
-	{
-		if (!capturedSnapshot)
-		{
-			return Result<void>::Failure("No destination was provided for the copied GameObject snapshot");
-		}
-		*capturedSnapshot = std::make_shared<PrefabAsset>(*prefab);
-		if (capturedWorldTransforms)
-		{
-			capturedWorldTransforms->clear();
-			capturedWorldTransforms->reserve(roots.size());
-			for (const GameObject::Ptr& root : roots)
-			{
-				auto world = scene.WorldTransform(root);
-				if (!world)
-				{
-					capturedWorldTransforms->clear();
-					return Result<void>::Failure(world.error);
-				}
-				capturedWorldTransforms->push_back(world.value);
-			}
-		}
-		return {};
-	}
-	context.ClearMappings();
-	Set<String> copiedIds;
-	std::function<void(const GameObject::Ptr&)> markCopied = [&](const GameObject::Ptr& object)
-	{
-		copiedIds.insert(object->Id().ToString());
-		for (const auto& child : object->Children())
-		{
-			markCopied(child);
-		}
-	};
-	for (const auto& root : roots)
-	{
-		markCopied(root);
-	}
-	std::function<Result<void>(const GameObject::Ptr&)> mapExternal = [&](const GameObject::Ptr& object) -> Result<void>
-	{
-		if (copiedIds.count(object->Id().ToString()) == 0)
-		{
-			auto mappedObject = context.MapGameObject(object->Id(), object);
-			if (!mappedObject)
-			{
-				return mappedObject;
-			}
-			auto components = scene.ComponentsOf(object);
-			if (!components)
-			{
-				return Result<void>::Failure(components.error);
-			}
-			for (ComponentId componentId : components.value)
-			{
-				auto identity = scene.ComponentPersistentId(componentId);
-				if (!identity)
-				{
-					return Result<void>::Failure(identity.error);
-				}
-				auto mappedComponent = context.MapComponent(identity.value, componentId);
-				if (!mappedComponent)
-				{
-					return mappedComponent;
-				}
-				auto mappedComponentObject =
-				    context.MapComponentObject(identity.value, scene.GetComponent(componentId));
-				if (!mappedComponentObject)
-				{
-					return mappedComponentObject;
-				}
-			}
-		}
-		for (const auto& child : object->Children())
-		{
-			auto result = mapExternal(child);
-			if (!result)
-			{
-				return result;
-			}
-		}
-		return {};
-	};
-	for (const auto& root : scene.RootGameObjects())
-	{
-		auto mapped = mapExternal(root);
-		if (!mapped)
-		{
-			return mapped;
-		}
-	}
-	auto wrapper = prefab->Instantiate(scene, registry, context, materialId, true);
-	if (!wrapper)
-	{
-		return Result<void>::Failure(wrapper.error);
-	}
-	auto copies = scene.ChildrenOf(wrapper.value);
-	if (!copies || copies.value.size() != targets.size())
-	{
-		scene.DestroyGameObject(wrapper.value);
-		return Result<void>::Failure(copies ? "The duplicate graph is incomplete" : copies.error);
-	}
-	auto rollback = [&]
-	{
-		for (const auto& copy : copies.value)
-		{
-			if (scene.Contains(copy))
-			{
-				scene.DestroyGameObject(copy);
-			}
-		}
-		if (scene.Contains(wrapper.value))
-		{
-			scene.DestroyGameObject(wrapper.value);
-		}
-	};
-	if (sourceWorldTransforms && sourceWorldTransforms->size() != copies.value.size())
-	{
-		rollback();
-		return Result<void>::Failure("The copied GameObject transforms do not match the clipboard snapshot");
-	}
-	Map<String, Ursa::Size> insertedByParent;
-	Map<String, Ursa::Size> appendStartIndexByParent;
-	for (const Target& target : targets)
-	{
-		const GameObject::Ptr targetParent = pasteParent ? pasteParent : target.parent;
-		if (pasteParent || target.append)
-		{
-			const String parentKey = targetParent ? targetParent->Id().ToString() : String{};
-			if (appendStartIndexByParent.find(parentKey) == appendStartIndexByParent.end())
-			{
-				auto siblings = targetParent ? scene.ChildrenOf(targetParent)
-				                            : Result<Vector<GameObject::Ptr>>::Success(scene.RootGameObjects());
-				if (!siblings)
-				{
-					rollback();
-					return Result<void>::Failure(siblings.error);
-				}
-				appendStartIndexByParent.emplace(parentKey, siblings.value.size());
-			}
-		}
-	}
-	for (Ursa::Size index = 0; index < copies.value.size(); ++index)
-	{
-		const GameObject::Ptr targetParent = pasteParent ? pasteParent : targets[index].parent;
-		auto parented = scene.SetParent(copies.value[index], targetParent);
-		if (!parented)
-		{
-			rollback();
-			return parented;
-		}
-		if (sourceWorldTransforms)
-		{
-			auto transformed = SetSceneGameObjectWorldTransform(scene, copies.value[index], (*sourceWorldTransforms)[index]);
-			if (!transformed)
-			{
-				rollback();
-				return transformed;
-			}
-		}
-		const String parentKey = targetParent ? targetParent->Id().ToString() : String{};
-		const Ursa::Size inserted = insertedByParent[parentKey]++;
-		Ursa::Size insertionIndex = targets[index].siblingIndex + 1 + inserted;
-		if (pasteParent || targets[index].append)
-		{
-			insertionIndex = appendStartIndexByParent[parentKey] + inserted;
-		}
-		auto reordered = scene.ReorderGameObject(copies.value[index], insertionIndex);
-		if (!reordered)
-		{
-			rollback();
-			return reordered;
-		}
-	}
-	auto removedWrapper = scene.DestroyGameObject(wrapper.value);
-	if (!removedWrapper)
-	{
-		rollback();
-		return removedWrapper;
-	}
-	if (selection)
-	{
-		Vector<EditorSelectionEntry> entries;
-		for (const auto& copy : copies.value)
-		{
-			EditorSelectionEntry entry;
-			entry.kind = EditorSelectionKind::GameObject;
-			entry.documentId = selection->activeDocumentId;
-			entry.objectId = copy->Id();
-			entries.push_back(entry);
-		}
-		if (!selection->SelectEntries(std::move(entries), primaryIndex))
-		{
-			rollback();
-			return Result<void>::Failure("The new objects could not become the active selection");
-		}
-	}
-	return {};
-}
 } // namespace
-
-Result<void> DeleteGameObjectSelection(Scene& scene, const Vector<ResourceId>& selectedIds, ComponentRegistry& registry,
-                                       SceneDraft& draft, EditorSelectionContext* selection)
-{
-	return DeleteSceneObjects(scene, selectedIds, {}, registry, draft, selection);
-}
-
-Result<void> DuplicateGameObjectSelection(Scene& scene, const Vector<ResourceId>& selectedIds, ResourceId primaryId,
-                                          ComponentRegistry& registry, EditorDocuments& documents, SceneDraft& draft,
-                                          EditorSelectionContext* selection, ResourceId parentOverride,
-                                          const PrefabAsset* prefabSnapshot,
-                                          const Vector<Mat4>* sourceWorldTransforms)
-{
-	return DuplicateSceneObjects(scene, selectedIds, primaryId, registry, documents, draft, selection, parentOverride,
-	                             prefabSnapshot, nullptr, false, nullptr, sourceWorldTransforms);
-}
-
-Result<std::shared_ptr<PrefabAsset>> CaptureGameObjectSelection(Scene& scene, const Vector<ResourceId>& selectedIds,
-                                                                ResourceId primaryId, ComponentRegistry& registry,
-                                                                EditorDocuments& documents, SceneDraft& draft,
-                                                                Vector<Mat4>* sourceWorldTransforms)
-{
-	std::shared_ptr<PrefabAsset> snapshot;
-	auto captured = DuplicateSceneObjects(scene, selectedIds, primaryId, registry, documents, draft, nullptr, {}, nullptr,
-	                                     &snapshot, true, sourceWorldTransforms);
-	return captured ? Result<std::shared_ptr<PrefabAsset>>::Success(std::move(snapshot))
-	                : Result<std::shared_ptr<PrefabAsset>>::Failure(captured.error);
-}
-
-Result<void> RecordPrefabDeletionOverrides(LinkedSceneResource& linked, const Vector<ResourceId>& deletedIds)
-{
-	Set<String> deleted;
-	for (const auto& id : deletedIds)
-	{
-		if (id)
-		{
-			deleted.insert(id.ToString());
-		}
-	}
-	Map<String, Vector<String>> prefabDeletes;
-	for (const auto& scope : linked.scopedIds)
-	{
-		for (const auto& mapping : scope.second)
-		{
-			if (deleted.count(mapping.second) != 0)
-			{
-				prefabDeletes[scope.first].push_back(mapping.first);
-			}
-		}
-	}
-	const auto previous = linked.document;
-	for (const auto& instance : prefabDeletes)
-	{
-		auto instanceId = ResourceId::Parse(instance.first);
-		if (!instanceId)
-		{
-			linked.document = previous;
-			return Result<void>::Failure(instanceId.error);
-		}
-		nlohmann::json removed = nlohmann::json::array();
-		if (linked.document.contains("instances") && linked.document["instances"].is_array())
-		{
-			for (const auto& row : linked.document["instances"])
-			{
-				if (row.value("id", std::string{}) == ToStdString(instance.first) && row.contains("overrides") &&
-				    row["overrides"].is_object() && row["overrides"].contains("deletedGameObjects") &&
-				    row["overrides"]["deletedGameObjects"].is_array())
-				{
-					removed = row["overrides"]["deletedGameObjects"];
-					break;
-				}
-			}
-		}
-		for (const auto& sourceId : instance.second)
-		{
-			if (std::find(removed.begin(), removed.end(), ToStdString(sourceId)) == removed.end())
-			{
-				removed.push_back(ToStdString(sourceId));
-			}
-		}
-		auto changed = SetPrefabStructureOverride(linked, instanceId.value, "deletedGameObjects", removed);
-		if (!changed)
-		{
-			linked.document = previous;
-			return changed;
-		}
-	}
-	return {};
-}
-
-Result<void> AddComponentToSelection(const Vector<GameObject::Ptr>& selectedObjects, ComponentEditors& componentEditors,
-                                     const String& type, const ComponentInspectorContext& baseContext)
-{
-	if (selectedObjects.empty())
-	{
-		return Result<void>::Failure("Select at least one GameObject before adding a component");
-	}
-	Set<GameObject*> unique;
-	for (const auto& object : selectedObjects)
-	{
-		if (!object || !unique.insert(object.get()).second)
-		{
-			return Result<void>::Failure("Component selection contains an empty or duplicate GameObject");
-		}
-	}
-	const auto* descriptor = componentEditors.FindType(type);
-	if (!descriptor)
-	{
-		return Result<void>::Failure("Unregistered component type " + type);
-	}
-	for (const auto& object : selectedObjects)
-	{
-		ComponentInspectorContext validation = baseContext;
-		validation.object = object;
-		auto available = componentEditors.CanCreate(type, validation);
-		if (!available)
-		{
-			const auto name = object->Name();
-			return Result<void>::Failure((name ? name.value : String("GameObject")) + ": " + available.error);
-		}
-	}
-
-	Vector<std::unique_ptr<Component>> candidates;
-	candidates.reserve(selectedObjects.size());
-	for (const auto& target : selectedObjects)
-	{
-		auto staging = GameObject::Create("Component Candidate");
-		ComponentInspectorContext context = baseContext;
-		context.object = staging;
-		auto created = componentEditors.Create(type, context);
-		if (!created)
-		{
-			const auto name = target->Name();
-			return Result<void>::Failure((name ? name.value : String("GameObject")) + ": " + created.error);
-		}
-		auto released = staging->ReleaseDetachedComponent(created.value);
-		if (!released)
-		{
-			return Result<void>::Failure(released.error);
-		}
-		candidates.push_back(std::move(released.value));
-	}
-
-	Vector<Component*> attached;
-	attached.reserve(selectedObjects.size());
-	for (Size index = 0; index < selectedObjects.size(); ++index)
-	{
-		auto adopted = selectedObjects[index]->AdoptDetachedComponent(std::move(candidates[index]));
-		if (!adopted)
-		{
-			for (Component* component : attached)
-			{
-				if (component && component->GetGameObject())
-				{
-					component->GetGameObject()->RemoveComponent(component);
-				}
-			}
-			return Result<void>::Failure(adopted.error);
-		}
-		attached.push_back(adopted.value);
-	}
-	return {};
-}
-
-Result<void> RemoveCommonComponentFromSelection(const Vector<GameObject::Ptr>& selectedObjects,
-                                                const ComponentTargetGroup& group)
-{
-	if (selectedObjects.empty() || group.targets.size() != selectedObjects.size())
-	{
-		return Result<void>::Failure("Common component removal requires one mapped component per selected GameObject");
-	}
-	Vector<GameObject::Ptr> owners;
-	owners.reserve(selectedObjects.size());
-	for (Size index = 0; index < selectedObjects.size(); ++index)
-	{
-		Component* component = group.targets[index];
-		if (!selectedObjects[index] || !component || component->GetGameObject().get() != selectedObjects[index].get())
-		{
-			return Result<void>::Failure("Common component mapping changed before removal");
-		}
-		owners.push_back(selectedObjects[index]);
-	}
-	for (Size index = 0; index < group.targets.size(); ++index)
-	{
-		auto removed = owners[index]->RemoveComponent(group.targets[index]);
-		if (!removed)
-		{
-			return removed;
-		}
-	}
-	return {};
-}
-
-Result<std::unique_ptr<SerializedObject>> CreateGameObjectSerializedProperties(GameObject::Ptr object)
-{
-	return CreateGameObjectSerializedObject(std::move(object));
-}
 
 Result<bool> DrawSceneInspector(
     EditorDocument& document, EditorHierarchy& hierarchy, EditorDocuments& documents, ProjectWorkspace& workspace,
@@ -4650,9 +3245,8 @@ Result<bool> DrawSceneInspector(
 				inspectorContext.documentId = document.Id();
 				inspectorContext.loadContext = &loadContext;
 				auto groupProperties =
-				    DrawGameObjectGroupProperties(group.value,
-				                                  GameObjectGroupEditKey(document.Id(), selectedObjects), diagnostic,
-				                                  tagLayerSettings, openTagLayerSettings);
+				    DrawGameObjectGroupProperties(group.value, GameObjectGroupEditKey(document.Id(), selectedObjects),
+				                                  diagnostic, tagLayerSettings, openTagLayerSettings);
 				if (!groupProperties)
 				{
 					diagnostic = groupProperties.error;
@@ -4742,13 +3336,16 @@ Result<bool> DrawSceneInspector(
 						bool pasteComponentAsNew = false;
 						const String stableType = scriptHeader ? "script:" + scriptHeader->TypeName()
 						                                       : "native:" + component->SerializationType();
-						const String factoryType = scriptHeader ? scriptHeader->TypeName() : component->SerializationType();
+						const String factoryType =
+						    scriptHeader ? scriptHeader->TypeName() : component->SerializationType();
 						const bool canReset = componentEditors.FindType(factoryType) != nullptr;
 						const bool canPasteValues =
 						    copiedComponentPayload && copiedComponentPayload->is_object() &&
-						    copiedComponentPayload->contains("type") && copiedComponentPayload->at("type").is_string() &&
+						    copiedComponentPayload->contains("type") &&
+						    copiedComponentPayload->at("type").is_string() &&
 						    ToUrsaString(copiedComponentPayload->at("type").get<std::string>()) == stableType &&
-						    copiedComponentPayload->contains("fields") && copiedComponentPayload->at("fields").is_object();
+						    copiedComponentPayload->contains("fields") &&
+						    copiedComponentPayload->at("fields").is_object();
 						const String copiedStableType =
 						    copiedComponentPayload && copiedComponentPayload->is_object() &&
 						            copiedComponentPayload->contains("type") &&
@@ -4756,15 +3353,15 @@ Result<bool> DrawSceneInspector(
 						        ? ToUrsaString(copiedComponentPayload->at("type").get<std::string>())
 						        : String{};
 						const String copiedFactoryType = copiedStableType.compare(0, 7, "native:") == 0 ||
-						                                        copiedStableType.compare(0, 7, "script:") == 0
-						                                    ? copiedStableType.substr(7)
-						                                    : String{};
-						const bool canPasteAsNew = !copiedFactoryType.empty() && copiedComponentPayload &&
-						                          copiedComponentPayload->is_object() &&
-						                          copiedComponentPayload->contains("fields") &&
-						                          copiedComponentPayload->at("fields").is_object() &&
-						                          componentEditors.FindType(copiedFactoryType) &&
-						                          static_cast<bool>(componentEditors.CanCreate(copiedFactoryType, inspectorContext));
+						                                         copiedStableType.compare(0, 7, "script:") == 0
+						                                     ? copiedStableType.substr(7)
+						                                     : String{};
+						const bool canPasteAsNew =
+						    !copiedFactoryType.empty() && copiedComponentPayload &&
+						    copiedComponentPayload->is_object() && copiedComponentPayload->contains("fields") &&
+						    copiedComponentPayload->at("fields").is_object() &&
+						    componentEditors.FindType(copiedFactoryType) &&
+						    static_cast<bool>(componentEditors.CanCreate(copiedFactoryType, inspectorContext));
 						const auto drawManagedComponentMenu = [&](UInt32 capabilities)
 						{
 							const auto* menuEditor = componentEditors.FindMenu(headerEditorType);
@@ -4855,8 +3452,8 @@ Result<bool> DrawSceneInspector(
 							const String resetFactoryType =
 							    scriptHeader ? scriptHeader->TypeName() : component->SerializationType();
 							auto reset =
-							    ResetComponentToDefaults(*component, resetFactoryType, componentEditors, inspectorContext,
-							                             registry, loadContext, nullptr, nullptr);
+							    ResetComponentToDefaults(*component, resetFactoryType, componentEditors,
+							                             inspectorContext, registry, loadContext, nullptr, nullptr);
 							diagnostic = reset ? String{} : reset.error;
 							changed |= reset && reset.value;
 							resetComponent = false;
@@ -5049,9 +3646,11 @@ Result<bool> DrawSceneInspector(
 						}
 						if (resetComponent)
 						{
-							const String resetFactoryType = scriptHeader ? scriptHeader->TypeName() : component->SerializationType();
-							auto reset = ResetComponentToDefaults(*component, resetFactoryType, componentEditors, inspectorContext,
-							                                    registry, loadContext, nullptr, nullptr);
+							const String resetFactoryType =
+							    scriptHeader ? scriptHeader->TypeName() : component->SerializationType();
+							auto reset =
+							    ResetComponentToDefaults(*component, resetFactoryType, componentEditors,
+							                             inspectorContext, registry, loadContext, nullptr, nullptr);
 							diagnostic = reset ? String{} : reset.error;
 							changed |= reset && reset.value;
 						}
@@ -5063,7 +3662,8 @@ Result<bool> DrawSceneInspector(
 							ImGui::OpenPopup("SceneComponentActions");
 						}
 						if (headerRect.GetHeight() > 0.f &&
-						    ImGui::BeginDragDropTargetCustom(headerRect, ImGui::GetID("##PrefabComponentOrderDropTarget")))
+						    ImGui::BeginDragDropTargetCustom(headerRect,
+						                                     ImGui::GetID("##PrefabComponentOrderDropTarget")))
 						{
 							if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(
 							        editorDragSessionPayloadType, ImGuiDragDropFlags_AcceptNoDrawDefaultRect |
@@ -5097,11 +3697,12 @@ Result<bool> DrawSceneInspector(
 										const auto& source = decoded.value.sources.front();
 										const auto sourcePosition =
 										    std::find_if(prefabComponents.begin(), prefabComponents.end(),
-										                [&](const Component* candidate)
-										                { return candidate->PersistentId() == source.componentId; });
+										                 [&](const Component* candidate)
+										                 { return candidate->PersistentId() == source.componentId; });
 										if (sourcePosition == prefabComponents.end())
 										{
-											diagnostic = "Dragged component is no longer attached to this Prefab GameObject.";
+											diagnostic =
+											    "Dragged component is no longer attached to this Prefab GameObject.";
 										}
 										else
 										{
@@ -5115,8 +3716,8 @@ Result<bool> DrawSceneInspector(
 											targetIndex = std::min(targetIndex, prefabComponents.size() - 1);
 											if (targetIndex != sourceIndex)
 											{
-												auto moved = object->ReorderDetachedComponent(
-												    *sourcePosition, targetIndex);
+												auto moved =
+												    object->ReorderDetachedComponent(*sourcePosition, targetIndex);
 												diagnostic = moved ? String{} : moved.error;
 												changed |= static_cast<bool>(moved);
 												reorderedComponent = static_cast<bool>(moved);
@@ -5134,11 +3735,11 @@ Result<bool> DrawSceneInspector(
 						if (moveComponentUp || moveComponentDown)
 						{
 							const Size destination = moveComponentUp ? componentIndex - 1 : componentIndex + 1;
-						const auto moved = object->ReorderDetachedComponent(component, destination);
-						diagnostic = moved ? String{} : moved.error;
-						changed |= static_cast<bool>(moved);
-						reorderedComponent = static_cast<bool>(moved);
-					}
+							const auto moved = object->ReorderDetachedComponent(component, destination);
+							diagnostic = moved ? String{} : moved.error;
+							changed |= static_cast<bool>(moved);
+							reorderedComponent = static_cast<bool>(moved);
+						}
 						if (reorderedComponent)
 						{
 							ImGui::PopID();
@@ -5259,12 +3860,11 @@ Result<bool> DrawSceneInspector(
 	EditorHierarchy::DeleteObjectsAction deleteObjects =
 	    [&registry, draft, selection](Scene& target, const Vector<ResourceId>& ids, ResourceId primary)
 	{ return DeleteSceneObjects(target, ids, primary, registry, *draft, selection); };
-	auto hierarchyChanged =
-	    hierarchy.Draw(scene, hierarchyOpen, draft->LinkedScene(), selection, document.Id(), false, document.Revision(),
-	                   std::move(duplicateObjects), std::move(deleteObjects), std::move(assetDrop),
-	                   document.Path().FileName(), &workspace.Index().Filesystem(), canCopyGameObjects,
-	                   canPasteGameObjectsAsChild, std::move(copyGameObjects), std::move(cutGameObjects),
-	                   std::move(pasteGameObjectsAsChild));
+	auto hierarchyChanged = hierarchy.Draw(
+	    scene, hierarchyOpen, draft->LinkedScene(), selection, document.Id(), false, document.Revision(),
+	    std::move(duplicateObjects), std::move(deleteObjects), std::move(assetDrop), document.Path().FileName(),
+	    &workspace.Index().Filesystem(), canCopyGameObjects, canPasteGameObjectsAsChild, std::move(copyGameObjects),
+	    std::move(cutGameObjects), std::move(pasteGameObjectsAsChild));
 	if (!hierarchyChanged)
 	{
 		return hierarchyChanged;
@@ -5670,9 +4270,8 @@ Result<bool> DrawSceneInspector(
 						bool copyComponent = false;
 						bool pasteComponentValues = false;
 						bool pasteComponentAsNew = false;
-						const String componentType = scriptHeader
-						                                ? "script:" + scriptHeader->TypeName()
-						                                : "native:" + object->SerializationType();
+						const String componentType = scriptHeader ? "script:" + scriptHeader->TypeName()
+						                                          : "native:" + object->SerializationType();
 						const String factoryType = componentType.substr(componentType.find(':') + 1);
 						const bool canReset = componentEditors.FindType(factoryType) != nullptr;
 						const bool canPasteValues =
@@ -5785,8 +4384,9 @@ Result<bool> DrawSceneInspector(
 						if (resetComponent)
 						{
 							const String resetFactoryType = componentType.substr(componentType.find(':') + 1);
-							auto reset = ResetComponentToDefaults(*object, resetFactoryType, componentEditors, inspectorContext,
-							                                    registry, loadContext, draft.get(), &scene);
+							auto reset =
+							    ResetComponentToDefaults(*object, resetFactoryType, componentEditors, inspectorContext,
+							                             registry, loadContext, draft.get(), &scene);
 							diagnostic = reset ? String{} : reset.error;
 							changed |= reset && reset.value;
 						}
@@ -5803,8 +4403,8 @@ Result<bool> DrawSceneInspector(
 							else
 							{
 								const String copiedComponentType = scriptHeader
-								                                ? "script:" + scriptHeader->TypeName()
-								                                : "native:" + object->SerializationType();
+								                                       ? "script:" + scriptHeader->TypeName()
+								                                       : "native:" + object->SerializationType();
 								SerializedJson payload = SerializedJson::object();
 								payload["type"] = ToStdString(copiedComponentType);
 								payload["fields"] = serialized.value->Snapshot().at("Fields");
@@ -6148,9 +4748,9 @@ void DrawRuntimeSceneInspector(Scene& scene, EditorHierarchy& hierarchy, bool* i
 				const auto* scriptHeader = dynamic_cast<Scripting::ScriptBehaviourComponent*>(component);
 				const String componentType = scriptHeader ? scriptHeader->TypeName() : component->SerializationType();
 				const auto* descriptor = componentEditors ? componentEditors->FindType(componentType) : nullptr;
-				const bool componentOpen = DrawInspectorComponentFoldout(
-				    Icons::ForComponent(componentType, scriptHeader != nullptr),
-				    descriptor ? descriptor->displayName.c_str() : componentType.c_str());
+				const bool componentOpen =
+				    DrawInspectorComponentFoldout(Icons::ForComponent(componentType, scriptHeader != nullptr),
+				                                  descriptor ? descriptor->displayName.c_str() : componentType.c_str());
 				if (componentOpen)
 				{
 					if (component->SupportsEnabled())
@@ -6165,7 +4765,8 @@ void DrawRuntimeSceneInspector(Scene& scene, EditorHierarchy& hierarchy, bool* i
 							}
 						}
 					}
-					const ComponentEditor* managedEditor = componentEditors ? componentEditors->Find(componentType) : nullptr;
+					const ComponentEditor* managedEditor =
+					    componentEditors ? componentEditors->Find(componentType) : nullptr;
 					bool managedDrawn = false;
 					if (managedEditor)
 					{

@@ -1,10 +1,15 @@
+#include <Core/StringInterop.hpp>
+#include <Inspector/SceneInspectorComponentOperations.hpp>
+#include <Inspector/SceneInspectorGameObjectProperties.hpp>
 #include <Scene/ComponentEditors.hpp>
 #include <Scene/RenderingComponents.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
+#include <Serialization/ComponentRegistry.hpp>
 #include <Serialization/ResourceSession.hpp>
 #include <Serialization/SerializedObject.hpp>
 #include <Vfs/MemoryFileProvider.hpp>
 #include <Tools/EditorTools.hpp>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 
@@ -75,6 +80,84 @@ public:
 	{
 	}
 };
+
+void TestGameObjectPropertyOperations()
+{
+	using namespace Ursa;
+	using namespace Ursa::Editor;
+	auto target = GameObject::Create("Original");
+	Done(target->SetName("Cooked"));
+	Done(target->SetTag("Player"));
+	Done(target->SetLayer(7));
+	Done(target->SetStatic(true));
+	LocalTransform authored;
+	authored.position = {1.5f, -2.0f, 3.25f};
+	authored.scale = {2.0f, 3.0f, 4.0f};
+	Done(target->SetLocalTransform(authored));
+
+	const auto captured = Take(CaptureGameObjectProperties(target));
+	Expect(captured.at("Fields").at("name").get<std::string>() == "Cooked" &&
+	           captured.at("Fields").at("tag").get<std::string>() == "Player" &&
+	           captured.at("Fields").at("layer").get<UInt32>() == 7 && captured.at("Fields").at("static").get<bool>(),
+	       "Captured GameObject properties did not preserve scalar identity fields");
+
+	auto edited = captured;
+	edited["Fields"]["name"] = "Applied";
+	edited["Fields"]["tag"] = "Enemy";
+	edited["Fields"]["layer"] = 12u;
+	edited["Fields"]["active"] = false;
+	edited["Fields"]["static"] = false;
+	edited["Fields"]["position"] = {8.0f, 9.0f, 10.0f};
+	const auto canonical = Take(ApplyGameObjectProperties(target, edited));
+	Expect(canonical.at("Fields").at("name").get<std::string>() == "Applied" &&
+	           ToStdString(Take(target->Name())) == "Applied" && ToStdString(Take(target->Tag())) == "Enemy" &&
+	           Take(target->Layer()) == 12 && !Take(target->ActiveSelf()) && !Take(target->IsStatic()) &&
+	           Take(target->GetLocalTransform()).position.x == 8.0f,
+	       "Applying GameObject properties did not return the committed canonical state");
+
+	auto invalid = edited;
+	invalid["Fields"]["layer"] = 32u;
+	const auto rejected = ApplyGameObjectProperties(target, invalid);
+	Expect(!rejected && ToStdString(Take(target->Name())) == "Applied" && Take(target->Layer()) == 12,
+	       "Invalid GameObject layer modified the target before validation failed");
+}
+
+void TestInspectorComponentOperations()
+{
+	using namespace Ursa;
+	using namespace Ursa::Editor;
+	ComponentEditors editors;
+	Done(RegisterBuiltinComponentEditors(editors));
+	ComponentRegistry components;
+	Done(RegisterBuiltinComponents(components));
+	auto files = std::make_shared<VirtualFileSystem>();
+	Done(files->MountProvider(projectScheme, std::make_shared<MemoryFileProvider>(), MountAccess::ReadWrite));
+	auto resources = Take(ResourceSession::Open(*files));
+	ComponentLoadContext loadContext(*resources);
+
+	auto pasteTarget = GameObject::Create("Paste target");
+	ComponentInspectorContext pasteContext;
+	pasteContext.object = pasteTarget;
+	pasteContext.roots = {pasteTarget};
+	pasteContext.loadContext = &loadContext;
+	const nlohmann::json copied = {{"fields", {{"nearPlane", 2.5f}, {"farPlane", 321.0f}}}};
+	auto created = Take(
+	    PasteComponentAsNew(editors, "native:ursa.Camera", copied, pasteContext, components, loadContext, nullptr));
+	auto* camera = dynamic_cast<CameraComponent*>(created);
+	Expect(camera && camera->GetGameObject() == pasteTarget && std::fabs(camera->nearPlane - 2.5f) < 1e-6f &&
+	           std::fabs(camera->farPlane - 321.0f) < 1e-6f,
+	       "Pasted component did not attach with only copied serialized fields");
+
+	camera->verticalFovRadians = 1.25f;
+	camera->nearPlane = 42.0f;
+	camera->farPlane = 900.0f;
+	auto reset = Take(ResetComponentToDefaults(*camera, "ursa.Camera", editors, pasteContext, components, loadContext,
+	                                           nullptr, nullptr));
+	Expect(reset && std::fabs(camera->verticalFovRadians - 0.78539816f) < 1e-6f &&
+	           std::fabs(camera->nearPlane - 0.1f) < 1e-6f && std::fabs(camera->farPlane - 100.0f) < 1e-6f,
+	       "Resetting a component did not restore factory defaults through serialized fields");
+}
+
 } // namespace
 
 int main()
@@ -219,6 +302,8 @@ int main()
 		const auto prefabCamera = Take(registry.Create("ursa.Camera", context));
 		Expect(sceneCamera->GetGameObject() == sceneContext.object && prefabCamera->GetGameObject() == context.object,
 		       "Built-in component creation differed for Scene and detached Prefab objects");
+		TestGameObjectPropertyOperations();
+		TestInspectorComponentOperations();
 		std::cout << "Component catalog and Inspector API tests passed\n";
 		return 0;
 	}
