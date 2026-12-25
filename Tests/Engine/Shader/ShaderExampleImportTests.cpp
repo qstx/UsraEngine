@@ -98,7 +98,7 @@ void RenderReflectedTexture(const ShaderVariantAsset& variant, const ShaderBindi
 		}
 	}
 	Expect(vertexShader && fragmentShader, "Imported Shader variant is missing a graphics stage");
-	auto layout = Take(CreateShaderBindGroupLayout(bindings, *device));
+	auto layout = Take(device->CreateBindGroupLayout(bindings.descriptors));
 	Ursa::UInt32 objectBinding = 0;
 	Ursa::UInt32 objectBufferSize = 0;
 	Ursa::UInt32 materialBinding = 0;

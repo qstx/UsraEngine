@@ -1,3 +1,4 @@
+#include <Vfs/LogSession.hpp>
 #include <Core/Containers.hpp>
 #include <Core/Types.hpp>
 #include <Core/Log.hpp>
@@ -58,7 +59,7 @@ void Run(const std::filesystem::path& root)
 	}
 	LogConfig badConfig;
 	badConfig.filePath = blocked / "log.txt";
-	auto failed = Log::Initialize(root / "LogTests.exe", badConfig);
+	auto failed = LogSession::Initialize(root / "LogTests.exe", badConfig);
 	Expect(!failed && failed.error.find("blocked") != String::npos && !Log::Initialized(),
 	       "Unwritable log path was not diagnosed");
 
@@ -68,7 +69,7 @@ void Run(const std::filesystem::path& root)
 	config.level = LogLevel::Trace;
 	config.maxFileBytes = 512;
 	config.maxFiles = 2;
-	auto initialized = Log::Initialize(root / "LogTests.exe", config);
+	auto initialized = LogSession::Initialize(root / "LogTests.exe", config);
 	Expect(static_cast<bool>(initialized) && Log::Initialized(), "Log initialization failed");
 	Expect(Log::Level() == LogLevel::Trace, "Configured log level was lost");
 	Log::Write(LogLevel::Info, "Console", "visible log entry");
@@ -116,7 +117,7 @@ void Run(const std::filesystem::path& root)
 
 	config.filePath = root / "logs" / "threads.log";
 	config.maxFileBytes = 1024 * 1024;
-	Expect(static_cast<bool>(Log::Initialize(root / "LogTests.exe", config)), "Thread log init failed");
+	Expect(static_cast<bool>(LogSession::Initialize(root / "LogTests.exe", config)), "Thread log init failed");
 	Ursa::Vector<std::thread> threads;
 	for (int thread = 0; thread < 4; ++thread)
 	{
@@ -149,7 +150,8 @@ void Run(const std::filesystem::path& root)
 
 	LogConfig defaultConfig;
 	defaultConfig.userDataDirectoryOverride = root / "User";
-	Expect(static_cast<bool>(Log::Initialize(root / "bin" / "LogTests.exe", defaultConfig)), "Default log init failed");
+	Expect(static_cast<bool>(LogSession::Initialize(root / "bin" / "LogTests.exe", defaultConfig)),
+	       "Default log init failed");
 	URSA_LOG_ERROR("Runtime", "default path message");
 	Log::Shutdown();
 	Expect(ReadFile(root / "User" / "Logs" / "LogTests.log").find("default path message") != std::string::npos,
@@ -157,11 +159,12 @@ void Run(const std::filesystem::path& root)
 	Log::Write(LogLevel::Error, "Bootstrap", "message after shutdown");
 	auto virtualFiles = std::make_shared<VirtualFileSystem>();
 	auto virtualPath = VirtualPath::Parse("user:Logs/Test.log").value;
-	Expect(!Log::Initialize(virtualFiles, virtualPath), "Missing user mount was accepted for logging");
+	Expect(!LogSession::Initialize(virtualFiles, virtualPath), "Missing user mount was accepted for logging");
 	Expect(static_cast<bool>(virtualFiles->MountProvider(userDataScheme, std::make_shared<MemoryFileProvider>(),
 	                                                     MountAccess::ReadOnly)),
 	       "Cannot mount read-only user fixture");
-	Expect(!Log::Initialize(virtualFiles, virtualPath) && !Log::Initialized(), "Read-only log mount was accepted");
+	Expect(!LogSession::Initialize(virtualFiles, virtualPath) && !Log::Initialized(),
+	       "Read-only log mount was accepted");
 	Log::Write(LogLevel::Error, "Bootstrap", "fallback after VFS log failure");
 }
 } // namespace

@@ -1,3 +1,4 @@
+#include <Vfs/LogSession.hpp>
 #include <Core/Log.hpp>
 #include <Rhi/Vulkan/ValidationLog.hpp>
 #include <chrono>
@@ -16,7 +17,7 @@ int main()
 	const auto path = root / "validation.log";
 	Ursa::LogConfig config;
 	config.filePath = path;
-	auto initialized = Ursa::Log::Initialize(root / "test.exe", config);
+	auto initialized = Ursa::LogSession::Initialize(root / "test.exe", config);
 	if (!initialized)
 	{
 		std::cerr << initialized.error.c_str() << '\n';

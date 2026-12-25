@@ -68,7 +68,7 @@ Run 中修改源码后，正式 Game 构建指纹仍为 `0ed127207cf6c46f`。分
 
 `UrsaDotNetHostSmoke` 覆盖内容指纹、绑定模块身份、会话隔离与卸载失败保护；Debug/Release 均通过。`UrsaVirtualFileSystemTests` 的 Debug/Release 均通过，中文路径则由两种配置下的 IDE 工程测试覆盖。VFS 测试夹具需要 Windows junction，沙箱内不能创建，因此在沙箱外运行；`TEMP/TMP` 使用磁盘实际目录 `Temp` 的原始大小写，避免既有测试对返回根路径的字面比较失败。
 
-clang-format **19.1.1** 检查 474 个第一方 C++ 文件通过，额外检查 `Tools/IdeBridge/Main.cpp` 通过；`openspec validate csharp-ide-integration --strict` 通过。未格式化 ThirdParty、生成目录或构建输出。
+clang-format **19.1.1** 检查 474 个第一方 C++ 文件通过，额外检查 `Source/Programs/IdeBridge/Main.cpp` 通过；`openspec validate csharp-ide-integration --strict` 通过。未格式化 ThirdParty、生成目录或构建输出。
 
 ## 可复用命令
 

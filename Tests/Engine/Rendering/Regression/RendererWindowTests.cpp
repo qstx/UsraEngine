@@ -1,6 +1,7 @@
 #include <Core/StringInterop.hpp>
 #include <Core/Containers.hpp>
 #include <RenderingFixtures.hpp>
+#include <Window/Window.hpp>
 #include <iostream>
 #include <stdexcept>
 

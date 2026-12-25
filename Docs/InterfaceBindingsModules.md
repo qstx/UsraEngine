@@ -23,7 +23,7 @@ cmake --build Engine/Build --config Release --target UrsaBindingsTests UrsaBindi
 ctest --test-dir Engine/Build -C Release -R '^UrsaBindings(Signature|Generator)?Tests$|^UrsaBindingSnapshotTests$' --output-on-failure
 ```
 
-更改声明、被引用共享值或生成规则后，先更新快照，再编译框架。固定构建的 `UrsaBindingsGenerated` 输出位于 `Build/Bindings/<Configuration>`；框架目标依赖快照漂移检查。快照只包含生成的原生头、模块清单和输出所有权索引，位于 `Engine/Scripting/Bindings/Generated`，不手工编辑或执行 clang-format。
+更改声明、被引用共享值或生成规则后，先更新快照，再编译框架。固定构建的 `UrsaBindingsGenerated` 输出位于 `Build/Bindings/<Configuration>`；框架目标依赖快照漂移检查。快照只包含生成的原生头、模块清单和输出所有权索引，位于 `Source/Runtime/Engine/Bindings/Generated`，不手工编辑或执行 clang-format。
 
 构建使用构建树的绑定输出，并对随源码提供的快照执行漂移校验。`BindingModules.cpp` 在构建中编译生成的表和布局断言；两份头不会成为重复编译单元。快照更新使用 `--native-only`，同样支持 `--check` 和删除旧模块时清理旧输出。
 

@@ -59,6 +59,7 @@ target_compile_definitions(UrsaDotNetHostTests PRIVATE
   URSA_TEST_SPIRV_VAL_EXECUTABLE="${URSA_SPIRV_VAL_EXECUTABLE}"
   URSA_TEST_SPIRV_CROSS_EXECUTABLE="${URSA_SPIRV_CROSS_EXECUTABLE}")
 if(TARGET Ursa::Editor)
+  target_include_directories(UrsaDotNetHostTests PRIVATE "${URSA_SOURCE_ROOT}/Source/Developer/Private")
   target_link_libraries(UrsaDotNetHostTests PRIVATE Ursa::Editor Ursa::StbImage)
   target_compile_definitions(UrsaDotNetHostTests PRIVATE URSA_DOTNET_TEST_EDITOR=1
     URSA_IMPORT_ANIMATED_FBX="${URSA_SOURCE_ROOT}/ThirdParty/assimp/test/models/FBX/animation_with_skeleton.fbx"
@@ -164,7 +165,9 @@ if(TARGET UrsaEditor AND TARGET UrsaScriptPlayer AND EXISTS "${URSA_SOURCE_ROOT}
 
     ursa_add_test_executable(UrsaProjectPlaySessionTests ProjectPlaySessionTests.cpp)
     target_link_libraries(UrsaProjectPlaySessionTests PRIVATE Ursa::Editor Ursa::DotNetHost)
-    target_compile_definitions(UrsaProjectPlaySessionTests PRIVATE URSA_PROJECT_DIR="${URSA_TEST_SAMPLE_PROJECT}")
+    target_compile_definitions(UrsaProjectPlaySessionTests PRIVATE
+      URSA_DOTNET_RUNTIME_ASSEMBLY_PATH="${URSA_MANAGED_OUTPUT_DIR}/Ursa.Runtime.dll"
+      URSA_PROJECT_DIR="${URSA_TEST_SAMPLE_PROJECT}")
     add_dependencies(UrsaProjectPlaySessionTests UrsaManagedHostAssemblies)
     ursa_attach_dotnet_host_runtime(UrsaProjectPlaySessionTests)
 

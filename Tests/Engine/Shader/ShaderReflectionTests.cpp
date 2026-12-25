@@ -1,4 +1,5 @@
 #include <Shader/ShaderReflection.hpp>
+#include <Rhi/RHI.hpp>
 
 #include <cstring>
 #include <iostream>
@@ -94,7 +95,7 @@ int main()
 #endif
 		auto device = Rhi::CreateDevice(deviceDescription);
 		Expect(static_cast<bool>(device), "Cannot initialize Vulkan to verify reflected resource layouts");
-		auto rhiLayout = CreateShaderBindGroupLayout(layout.value, *device.value);
+		auto rhiLayout = device.value->CreateBindGroupLayout(layout.value.descriptors);
 		Expect(static_cast<bool>(rhiLayout), "Reflected descriptor layout was rejected by the Vulkan backend");
 
 		MaterialInstance material(MaterialType::Unlit);

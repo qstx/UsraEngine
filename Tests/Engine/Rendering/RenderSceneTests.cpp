@@ -1,3 +1,4 @@
+#include <Rendering/Scene/RenderScene.hpp>
 #include <Rendering/Scene/RendererList.hpp>
 #include <Rendering/Scene/DirectionalShadowCascades.hpp>
 #include <cmath>

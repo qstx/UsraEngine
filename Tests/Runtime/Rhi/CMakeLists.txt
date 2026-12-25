@@ -1,5 +1,5 @@
 ursa_add_test_executable(UrsaRhiTests RhiTests.cpp)
-target_link_libraries(UrsaRhiTests PRIVATE Ursa::Runtime)
+target_link_libraries(UrsaRhiTests PRIVATE Ursa::Rhi Ursa::Window Ursa::Vfs)
 target_compile_definitions(UrsaRhiTests PRIVATE URSA_SHADER_DIR="${URSA_BINARY_ROOT}/TestProjects/Runtime/$<CONFIG>/Library/TestShaders")
 ursa_test_shader(UrsaRhiTests ${URSA_SOURCE_ROOT}/Tests/Runtime/Rhi/Shaders/Test.comp)
 ursa_test_shader(UrsaRhiTests ${URSA_SOURCE_ROOT}/Tests/Runtime/Rhi/Shaders/TestImage.comp)
@@ -20,7 +20,8 @@ ursa_test_shader(UrsaRhiTests ${URSA_SOURCE_ROOT}/Tests/Runtime/Rhi/Shaders/Para
 add_test(NAME UrsaRhiTests COMMAND UrsaRhiTests)
 
 ursa_add_test_executable(UrsaVulkanValidationLogTests VulkanValidationLogTests.cpp)
-target_link_libraries(UrsaVulkanValidationLogTests PRIVATE Ursa::Runtime Vulkan::Vulkan)
+target_include_directories(UrsaVulkanValidationLogTests PRIVATE "${URSA_SOURCE_ROOT}/Source/Runtime/Rhi/Private")
+target_link_libraries(UrsaVulkanValidationLogTests PRIVATE Ursa::Rhi Ursa::Window Ursa::Vfs Vulkan::Vulkan)
 
 ursa_add_output_test(UrsaVulkanValidationLogTests UrsaVulkanValidationLogTests
   "fallback before initialization" "fallback after shutdown")

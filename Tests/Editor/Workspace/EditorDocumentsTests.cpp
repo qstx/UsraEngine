@@ -1,3 +1,4 @@
+#include <Vfs/LogSession.hpp>
 #include <ResourceFixtures.hpp>
 #include <Workspace/EditorDocuments.hpp>
 #include <Assets/MaterialDraft.hpp>
@@ -58,7 +59,7 @@ int main()
 		LogConfig config;
 		config.filePath = logPath;
 		config.level = LogLevel::Debug;
-		done(Log::Initialize(root / "EditorDocumentsTests.exe", config));
+		done(LogSession::Initialize(root / "EditorDocumentsTests.exe", config));
 		ConfigureEngineFileSystem(std::make_shared<VirtualFileSystem>(Take(OpenEngineFileSystem())));
 
 		struct EngineFilesCleanup

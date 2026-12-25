@@ -45,7 +45,7 @@ Run 使用独立资源会话，复制可修改的资产 Mesh/Material，并恢�
 
 每个对象各有 MeshFilterComponent 和 MeshRendererComponent。同一资源会话中，同种形状共用内置网格，各形状共用默认材质。需要单独改动某个实例时读取 Mesh 或 Material。当前创建流程不添加碰撞体。
 
-提交的网格在 [Assets/Meshes](../Assets/Meshes) 中。开发时使用 `python Tools/GeneratePrimitiveMeshes.py --check` 校验五个生成的网格、配套元数据和 GUID 占用情况。修改生成规则后去掉 `--check` 重新生成，保持对应 GUID 与 [原生工厂](../Engine/Mesh/Primitive.cpp) 一致。Cube 继续使用原有网格。
+提交的网格在 [Assets/Meshes](../Assets/Meshes) 中。开发时使用 `python Tools/GeneratePrimitiveMeshes.py --check` 校验五个生成的网格、配套元数据和 GUID 占用情况。修改生成规则后去掉 `--check` 重新生成，保持对应 GUID 与 [原生工厂](../Source/Runtime/Engine/Private/Mesh/Primitive.cpp) 一致。Cube 继续使用原有网格。
 
 ## C# 示例
 

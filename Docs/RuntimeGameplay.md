@@ -42,7 +42,7 @@ Vector2 aim = input.MouseDelta;
 - 在可见的 Game 输出中，MousePosition 以游戏画面左下角为原点，向右、向上为正，单位为目标像素。OnGUI 事件仍使用左上角原点。锁定时位置报告画面中心，位移继续跟踪鼠标。
 - GetMouseButton、GetMouseButtonDown、GetMouseButtonUp 分别查询按住、按下和释放。左、中、右键使用 MouseButton 枚举。两次轮询之间完成的点击可以在同帧同时出现按下和释放。一次采样内的多次按下合并为一个布尔值。
 - GUI 先处理事件。消费的按键、点击和滚轮不传给玩法。失焦或 Editor Pause 会释放游戏锁定的光标，恢复时重新采样位置，已按住的按键和鼠标键须松开再按。需要重新捕获时再次单击右键。
-- [帧调度器](../Engine/Application/SceneFrameRunner.cpp) 只向同帧的首个 FixedUpdate 提供瞬时输入。Update、LateUpdate 分别能读到完整快照。只在一个阶段触发攻击。若物理需要响应点击，在 Update 记录请求，下一次 FixedUpdate 处理并清空，避免无固定步的帧漏掉点击。
+- [帧调度器](../Source/Runtime/Engine/Private/Application/SceneFrameRunner.cpp) 只向同帧的首个 FixedUpdate 提供瞬时输入。Update、LateUpdate 分别能读到完整快照。只在一个阶段触发攻击。若物理需要响应点击，在 Update 记录请求，下一次 FixedUpdate 处理并清空，避免无固定步的帧漏掉点击。
 
 新版绑定以 GetInput 替换原生 GetKey。同步重新构建引擎、Player、Editor 和脚本程序集，无需转换场景或 Prefab。
 
@@ -52,7 +52,7 @@ Vector2 aim = input.MouseDelta;
 
 ## 数学与空间
 
-[C++ GameObject](../Engine/Scene/GameObject.cpp) 是变换状态的唯一来源。世界矩阵与世界旋转分别按需缓存。修改局部 TRS 或提交换父级时，当前节点和后代的缓存失效。世界旋转通过组合单位四元数计算，不从可能带剪切的矩阵提取。读取 LocalToWorldMatrix、读取或写入 Rotation 各调用一次原生绑定。若同一帧需转换多个点，可先取出矩阵，再用 MultiplyPoint3x4 批量计算。矩阵值是取值当时的快照。
+[C++ GameObject](../Source/Runtime/Engine/Private/Scene/GameObject.cpp) 是变换状态的唯一来源。世界矩阵与世界旋转分别按需缓存。修改局部 TRS 或提交换父级时，当前节点和后代的缓存失效。世界旋转通过组合单位四元数计算，不从可能带剪切的矩阵提取。读取 LocalToWorldMatrix、读取或写入 Rotation 各调用一次原生绑定。若同一帧需转换多个点，可先取出矩阵，再用 MultiplyPoint3x4 批量计算。矩阵值是取值当时的快照。
 
 这批变更新增 Runtime 绑定，需配套构建原生宿主和托管程序集。场景及 Prefab 继续只保存局部 TRS。
 

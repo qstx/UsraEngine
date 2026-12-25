@@ -27,6 +27,6 @@ Engine/Build/Editor/Release/UrsaAssetImport.exe --project Demo --configuration R
 cmake --build Engine/Build --config Release --target UrsaCheckBindingsSnapshot -- /m:1 /nodeReuse:false
 ```
 
-源码原生快照在 `Engine/Scripting/Bindings/Generated`，ON 构建使用 Build/Bindings 下的生成头；`BindingManifest.generated.hpp` 仅含生成身份数据，脚本构建和原生内容检查不必装载 Editor 函数表。项目生成工程、程序集、目录及内容清单仍全部位于 `Library/ScriptBuild`。清空 Library 或在新项目目录只复制 Assets 后，执行同一条导入命令即可重新生成；不要在 Assets 内创建编译输出。
+源码原生快照在 `Source/Runtime/Engine/Bindings/Generated`，ON 构建使用 Build/Bindings 下的生成头；`BindingManifest.generated.hpp` 仅含生成身份数据，脚本构建和原生内容检查不必装载 Editor 函数表。项目生成工程、程序集、目录及内容清单仍全部位于 `Library/ScriptBuild`。清空 Library 或在新项目目录只复制 Assets 后，执行同一条导入命令即可重新生成；不要在 Assets 内创建编译输出。
 
 发行时部署 UrsaScriptPlayer、其原生动态库与 .NET 运行时以及 Content.pak。包通过 VFS 懒校验数据块，不需资源源文件或编译工具。更多参数和错误恢复见 [项目资源导入管线](AssetImportPipeline.md)。

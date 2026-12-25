@@ -1,3 +1,4 @@
+#include <Vfs/LogSession.hpp>
 #include <Gui/GuiCanvas.hpp>
 #include <Rendering/Commands/RenderCommandExecutor.hpp>
 #include <Vfs/AssetRoots.hpp>

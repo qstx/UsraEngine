@@ -31,9 +31,9 @@ def main():
                 target = inside(scratch / (str(path.relative_to(build)) + suffix), scratch)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
-    filters = scratch / 'Runtime/UrsaRuntime.vcxproj.filters'
+    filters = scratch / 'Source/Runtime/Core/UrsaCore.vcxproj.filters'
     text = filters.read_text(encoding='utf-8-sig')
-    broken = text.replace('<Filter>Runtime\\Core</Filter>', '<Filter>WrongDirectory</Filter>')
+    broken = text.replace('<Filter>Source\\Runtime\\Core\\Public\\Core</Filter>', '<Filter>WrongDirectory</Filter>')
     expect(broken != text, 'No filter changed in negative fixture')
     filters.write_text(broken, encoding='utf-8')
     try:

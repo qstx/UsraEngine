@@ -6,7 +6,23 @@ import re
 import sys
 
 
-LAYERS = ('Runtime', 'Engine', 'Host', 'Developer', 'Editor', 'Program')
+RUNTIME = {'Core', 'Vfs', 'Window', 'Rhi', 'Assets', 'Physics', 'Diagnostics', 'Rendering'}
+ALLOWED = {
+    'Core': set(),
+    'Vfs': {'Core'},
+    'Window': {'Core'},
+    'Rhi': {'Core'},
+    'Assets': {'Core', 'Vfs'},
+    'Physics': {'Core', 'Assets'},
+    'Diagnostics': {'Core', 'Vfs'},
+    'GuiBackend': {'Core', 'Assets', 'Rhi'},
+    'Rendering': {'Core', 'Rhi', 'Window', 'Assets', 'Diagnostics', 'GuiBackend'},
+    'Engine': RUNTIME | {'Engine'},
+    'Host': RUNTIME | {'Engine', 'Host'},
+    'Developer': RUNTIME | {'Engine', 'Host', 'Developer'},
+    'Editor': RUNTIME | {'Engine', 'Host', 'Developer', 'GuiBackend'},
+    'Program': RUNTIME | {'Engine', 'Host', 'Developer', 'Editor', 'Program'},
+}
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE)
 
 
@@ -18,9 +34,9 @@ def check(manifest):
 
     layers = {}
     for name, properties in graph.items():
-        if len(properties['module']) != 1 or properties['module'][0] not in LAYERS:
+        if len(properties['module']) != 1 or properties['module'][0] not in ALLOWED:
             raise ValueError(f'Missing, duplicate or invalid declaration: {name}')
-        layers[name] = LAYERS.index(properties['module'][0])
+        layers[name] = properties['module'][0]
 
     def links(name):
         return set(graph[name]['LINK_LIBRARIES'] + graph[name]['INTERFACE_LINK_LIBRARIES'])
@@ -36,8 +52,11 @@ def check(manifest):
             if dep not in layers:
                 raise ValueError(f'Missing dependency: {name} -> {dep}')
             visit(dep, (*path, name))
-            if layers[name] < layers[dep]:
+            if layers[dep] not in ALLOWED[layers[name]] or (layers[dep] == 'Program' and dep in links(name)):
                 raise ValueError(f'Reverse dependency: {name} -> {dep}')
+        for dep in graph[name]['INTERFACE_LINK_LIBRARIES']:
+            if layers[dep] == 'GuiBackend' or (layers[name] in ('Developer', 'Editor') and layers[dep] == 'Host'):
+                raise ValueError(f'Private dependency exported: {name} -> {dep}')
         visited.add(name)
 
     for name in graph:
@@ -76,7 +95,17 @@ def check(manifest):
             raise ValueError(f'Missing source: {path}')
         public = path.suffix in ('.h', '.hpp', '.inl') and path not in private
         visible = exported(name) if public else {name}.union(*(exported(dep) for dep in links(name)))
-        for include in INCLUDE.findall(path.read_text(encoding='utf-8-sig')):
+        content = path.read_text(encoding='utf-8-sig')
+        if public and layers[name] != 'GuiBackend':
+            code = re.sub(r'//[^\n]*|/\*.*?\*/', '', content, flags=re.DOTALL)
+            if re.search(r'\b(?:ImGui\w*|ImDraw\w+|ImVec[24]|Vk[A-Z]\w*|JPH|Assimp|aiScene|aiMesh|GLFWwindow)\b', code):
+                raise ValueError(f'Private backend type in public header: {path}')
+            if layers[name] == 'Developer' and re.search(r'\bDotNetHost\b', code):
+                raise ValueError(f'Host type in developer header: {path}')
+            for include in INCLUDE.findall(code):
+                if re.match(r'(?:vulkan/|vk_mem_alloc|Jolt/|assimp/|imgui|ImGuizmo|GLFW/)', include, re.I):
+                    raise ValueError(f'Private backend header: {path} includes {include}')
+        for include in INCLUDE.findall(content):
             providers = headers.get(Path(include), set())
             if '..' in Path(include).parts or Path(include).is_absolute():
                 provider = (path.parent / include).resolve()

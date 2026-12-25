@@ -53,7 +53,7 @@ set_property(TARGET UrsaBindingsGenerated PROPERTY URSA_LAYER Engine)
 set_target_properties(UrsaBindingsGenerated PROPERTIES FOLDER "Managed/Bindings")
 set(URSA_BINDINGS_GENERATED_DIR "${URSA_BINDINGS_GENERATED_DIR}" PARENT_SCOPE)
 
-set(bindingsSnapshot "${URSA_SOURCE_ROOT}/Engine/Scripting/Bindings/Generated")
+set(bindingsSnapshot "${URSA_SOURCE_ROOT}/Source/Runtime/Engine/Bindings/Generated")
 add_custom_target(UrsaUpdateBindingsSnapshot
   COMMAND "${URSA_DOTNET_EXECUTABLE}" "${URSA_BINDINGS_GENERATOR}"
     --input "${CMAKE_CURRENT_SOURCE_DIR}" --output "${bindingsSnapshot}" --native-only

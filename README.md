@@ -11,11 +11,11 @@ UrsaEngine is a C++17 graphics engine foundation with an API independent RHI and
 
 Initialize the top-level dependencies after checkout with `git submodule update --init`. To verify the Editor dependencies recursively, run `git submodule update --init --recursive ThirdParty/imgui ThirdParty/imguizmo`. EABase also declares upstream test-only submodules over SSH; they are not needed for this Engine build. All submodule Git links are fixed to the revisions above.
 
-`UrsaRuntime` owns the window, RHI interface, and Vulkan backend. `UrsaEngine` provides the application loop and links to `UrsaRuntime`. The optional `UrsaEditorCore` target (alias `Ursa::Editor`) owns the Editor UI and links to `UrsaDeveloper` (`Ursa::Developer`). Developer links to `Ursa::Engine`. The Player links to `Ursa::DotNetHost` independently of the Editor and Developer targets.
+`UrsaCore` supplies types, memory, logging and math. `UrsaVfs`, `UrsaWindow` and `UrsaRhi` are separate platform libraries. `UrsaAssets`, `UrsaPhysics` and `UrsaRendering` own domain services. `UrsaEngine` combines them for scenes, application execution and scripting. The Editor and development tools share `UrsaDeveloper`. The standalone Player uses `Ursa::DotNetHost` and builds with both Developer and Editor disabled.
 
 ## Source layout
 
-`Runtime/Core`, `Runtime/Vfs`, `Runtime/Window`, and `Runtime/Rhi` contain the runtime modules. Vulkan implementation files live under `Runtime/Rhi/Vulkan`. `Engine/Application`, `Engine/Math`, `Engine/Material`, `Engine/Scene`, `Engine/Rendering`, and `Engine/Serialization` contain the engine modules. Shared import, scripting and project services live under `Developer/{Assets,Scripting,Workspace}`. Editor modules live under `Editor/Application`, `Editor/Assets`, `Editor/Console`, `Editor/Inspector`, `Editor/Scene`, `Editor/Ui`, and `Editor/Workspace`. Headers and corresponding source files sit directly in each module directory. Include public headers by module path, such as `<Rhi/RHI.hpp>` and `<Rendering/Pipeline/NativeForwardPipeline.hpp>`. Engine-owned resources, including the renderer's shaders, live under `Assets/`. The Editor creates a generated, rebuildable `Library/` directory beside `Assets/`; keep it out of source control. Tests are grouped by layer and module under `Tests/Runtime`, `Tests/Engine`, `Tests/Editor`, with integration, benchmarks, fixtures, and managed tests in their own directories. See [build structure](Docs/BuildStructure.md) for CMake ownership, Visual Studio filters, and migration details.
+First-party production C++ lives under `Source/Runtime`, `Source/Developer`, `Source/Editor` and `Source/Programs`. Libraries export their `Public` include roots. Implementations, internal headers and backend integrations stay private. Include headers by module path, such as `<Rhi/RHI.hpp>` and `<Scene/Scene.hpp>`. Regenerate the selected solution and rebuild after switching to this layout. Engine-owned resources, including the renderer's shaders, live under `Assets/`. The Editor creates a generated, rebuildable `Library/` directory beside `Assets/`; keep it out of source control. Tests are grouped by layer and module under `Tests/Runtime`, `Tests/Engine`, `Tests/Editor`, with integration, benchmarks, fixtures, and managed tests in their own directories. See [build structure](Docs/BuildStructure.md) for CMake ownership, Visual Studio filters, and migration details.
 
 CMake discovers `.cpp` and `.hpp` files within the listed module directories and checks for additions or removals during a build. New modules and test executables still need a CMake target or directory entry.
 
@@ -72,13 +72,13 @@ hierarchy and sub-assets, materials, dependencies, and current format limits.
 
 ## Logging
 
-`LogSession` initializes the spdlog-backed logger and flushes on shutdown. Levels are
+`LogSession` from `<Vfs/LogSession.hpp>` initializes the spdlog-backed logger and flushes on shutdown. Levels are
 Trace, Debug, Info, Warn, Error, Critical and Off. Debug builds default to Debug;
 Release defaults to Info. Use `URSA_LOG_INFO("Engine", message)` and the corresponding
 level macros. Logging before initialization or after shutdown falls back to stderr.
 
 Default rotating files live at `user:Logs/<executable>.log`, under the platform user
-data directory. `Log::Initialize(sharedFilesystem, virtualPath, config)` binds an
+data directory. `LogSession::Initialize(sharedFilesystem, virtualPath, config)` binds an
 explicit `user:` mount. `LogConfig::filePath` is a bootstrap override for fixtures
 and portable layouts; file operations still go through a directory provider.
 

@@ -187,7 +187,7 @@ public sealed class Walk : Behaviour
 
 ## 调度和实现范围
 
-[Scene::FixedUpdate](../Engine/Scene/Scene.cpp) 在每个固定步执行脚本回调，提交场景结构修改，再调用 [PhysicsWorld](../Engine/Scene/PhysicsWorld.cpp)。物理世界同步变换、形状和刚体参数，按固定步长求解，按父节点优先的顺序回写位置和旋转，同时更新线速度。默认步长 1/60 秒，重力 (0, -9.81, 0)。暂停不会推进模拟。清空或替换场景会释放原物理世界。
+[Scene::FixedUpdate](../Source/Runtime/Engine/Private/Scene/Scene.cpp) 在每个固定步执行脚本回调，提交场景结构修改，再调用 [PhysicsWorld](../Source/Runtime/Engine/Private/Scene/PhysicsWorld.cpp)。物理世界同步变换、形状和刚体参数，按固定步长求解，按父节点优先的顺序回写位置和旋转，同时更新线速度。默认步长 1/60 秒，重力 (0, -9.81, 0)。暂停不会推进模拟。清空或替换场景会释放原物理世界。
 
 当前后端为 Jolt 5.3.0，固定在子模块提交 `0373ec0`。每个场景按需创建一个单线程物理世界，最多 16384 个物体。当前未启用休眠，每个固定步或射线查询会扫描组件并同步碰撞体。射线使用 Jolt 的场景查询，按游戏层过滤候选物体。高频批量查询尚未优化。复合形状仍待实现。尚未进行大规模场景性能测试。
 

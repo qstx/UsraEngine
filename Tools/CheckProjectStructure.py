@@ -20,7 +20,13 @@ def check_products(projects, editor, developer, player):
         'UrsaEditor': (editor, 'Programs'), 'UrsaEditorCore': (editor, 'Editor'),
         'UrsaScriptPlayer': (player, 'Programs'), 'UrsaDeveloper': (developer, 'Developer'),
         'UrsaScriptCompile': (developer, 'Programs'), 'UrsaAssetImport': (developer, 'Programs'),
-        'UrsaPak': (True, 'Programs'),
+        'UrsaPak': (True, 'Programs'), 'UrsaShaderImporter': (True, 'Programs'),
+        'UrsaIdeBridge': (editor, 'Programs'), 'UrsaIdeNavigation': (editor, 'Developer'),
+        'UrsaSceneAuthor': (editor, 'Programs'), 'UrsaCapture': (True, 'Programs'),
+        'UrsaAssetMigrate': (developer, 'Programs'), 'UrsaMeshMigrate': (developer, 'Programs'),
+        'UrsaPackaging': (True, 'Developer'), 'UrsaShaderTools': (True, 'Developer'),
+        **{f'Ursa{name}': (True, 'Runtime') for name in
+           ('Core', 'Window', 'Vfs', 'Rhi', 'Physics', 'Assets', 'Diagnostics', 'GuiBackend', 'Rendering')},
     }
     for name, (enabled, folder) in products.items():
         if (name in projects) != enabled:
@@ -102,7 +108,7 @@ def check(build_dir):
     check_products(projects, editor, developer, player)
     if not developer and not tests and {'Ursa.Editor', 'UrsaManagedEditorAssembly', 'UrsaManagedScriptCatalog'} & projects.keys():
         raise RuntimeError('Development assemblies leaked into the runtime workspace')
-    directories = {'Runtime': True, 'Engine': True, 'Developer': developer, 'Editor': editor, 'Tools': True, 'Tests': tests}
+    directories = {'Source': True, 'Tools': True, 'Runtime': True, 'Engine': True, 'Developer': True, 'Editor': True, 'Tests': tests}
     for directory, enabled in directories.items():
         if not enabled:
             continue
@@ -112,11 +118,17 @@ def check(build_dir):
             relative = file.relative_to(source_root).as_posix()
             if relative.startswith(('Tools/Python/', 'Tools/TracyMcp/Release/')):
                 continue
-            if not developer and re.match(r'^Tools/(AssetImport|AssetMigrate|MeshMigrate|ScriptCompile)/', relative):
+            if not relative.startswith(('Source/Runtime/', 'Source/Developer/', 'Source/Editor/', 'Source/Programs/', 'Tests/')):
+                raise RuntimeError(f'Production C++ outside Source: {relative}')
+            if not developer and relative.startswith('Source/Developer/') and not relative.startswith(
+                    ('Source/Developer/Packaging/', 'Source/Developer/ShaderTools/')):
                 continue
-            if not player and relative.startswith('Tools/ScriptPlayer/'):
+            if not developer and re.match(r'^Source/Programs/(AssetImport|AssetMigrate|MeshMigrate|ScriptCompile)/', relative):
                 continue
-            if not editor and relative.startswith(('Tools/IdeBridge/', 'Tools/SceneAuthor/')):
+            if not player and relative.startswith('Source/Programs/ScriptPlayer/'):
+                continue
+            if not editor and relative.startswith(('Source/Developer/IdeBridge/', 'Source/Editor/', 'Source/Programs/IdeBridge/',
+                                                   'Source/Programs/SceneAuthor/', 'Source/Programs/Editor/')):
                 continue
             if relative.startswith('Tests/'):
                 if not editor and (relative.startswith('Tests/Editor/') or relative == 'Tests/Headers/MaterialInspectorHeaderSmoke.cpp'):

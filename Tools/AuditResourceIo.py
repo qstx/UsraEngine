@@ -10,14 +10,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demo-directory', type=Path)
     args = parser.parse_args()
-    roots = [ENGINE / name for name in ('Runtime', 'Engine', 'Developer', 'Editor')]
+    roots = [ENGINE / 'Source']
     if args.demo_directory:
         roots += [args.demo_directory / name for name in ('Snake', 'Editor', 'Material', 'Tools')]
     pattern = re.compile(r'std::(i|o|f)fstream|\b(fopen|fread|fwrite|ReadFile|WriteFile|WriteResourceAtomically)\s*\(|std::filesystem::(remove|rename|copy|create_)|\b(Locate|WritablePath|ResolveToDisk|ResolveForWrite)\s*\(')
     violations = []
     for root in roots:
         for path in root.rglob('*'):
-            if path.suffix not in ('.cpp', '.hpp') or path in (ENGINE / 'Runtime/Vfs/DirectoryFileProvider.cpp', ENGINE / 'Runtime/Vfs/DirectoryFileProvider.hpp'):
+            if path.suffix not in ('.cpp', '.hpp') or path in (ENGINE / 'Source/Runtime/Vfs/Private/Vfs/DirectoryFileProvider.cpp', ENGINE / 'Source/Runtime/Vfs/Public/Vfs/DirectoryFileProvider.hpp'):
                 continue
             violations += [f'{path}:{index}:{line}' for index, line in enumerate(path.read_text(encoding='utf-8-sig').splitlines(), 1) if pattern.search(line)]
     print('\n'.join(violations))

@@ -75,8 +75,8 @@ def generate(source, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', type=Path, default=ENGINE / 'Editor/Resources/UrsaEditor.png')
-    parser.add_argument('--output', type=Path, default=ENGINE / 'Editor/Resources/UrsaEditor.ico')
+    parser.add_argument('--source', type=Path, default=ENGINE / 'Source/Editor/Resources/UrsaEditor.png')
+    parser.add_argument('--output', type=Path, default=ENGINE / 'Source/Editor/Resources/UrsaEditor.ico')
     args = parser.parse_args()
     generate(args.source, args.output)
 

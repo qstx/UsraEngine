@@ -1,3 +1,4 @@
+#include <Vfs/LogSession.hpp>
 #include <Core/Log.hpp>
 #include <chrono>
 #include <filesystem>

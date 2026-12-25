@@ -60,7 +60,7 @@
 
 ## 旧资源操作（74 项）
 
-来源：`Engine/Engine/Scripting/ManagedMeshApi.cpp`。验证组：ManagedMeshApiTests / ManagedSceneApiTests / DotNetHostTests。
+来源：`Engine/Source/Runtime/Engine/Private/Scripting/ManagedMeshApi.cpp`。验证组：ManagedMeshApiTests / ManagedSceneApiTests / DotNetHostTests。
 
 | 原入口 | 目标归属 | 状态 |
 | --- | --- | --- |
@@ -210,7 +210,7 @@
 
 ## 旧录制命令与 native-only 操作（17 项）
 
-基线来源：`Engine/Engine/Rendering/Commands/RenderCommandProtocol.hpp`。现由 `Managed/Ursa.Rendering/RenderCommands.bindings.cs` 声明 27 个具体命令；全局和计算参数各有 Float/Int/Vector/Matrix/Texture/Buffer 变体。验证组：BindingsTests / RenderCommandProtocolTests / RenderingBindingsTests / RenderCommandExecutorTests / DotNetHostSmoke。
+基线来源：`Engine/Source/Runtime/Rendering/Public/Rendering/Commands/RenderCommandProtocol.hpp`。现由 `Managed/Ursa.Rendering/RenderCommands.bindings.cs` 声明 27 个具体命令；全局和计算参数各有 Float/Int/Vector/Matrix/Texture/Buffer 变体。验证组：BindingsTests / RenderCommandProtocolTests / RenderingBindingsTests / RenderCommandExecutorTests / DotNetHostSmoke。
 
 | 原入口 | 目标归属 | 状态 |
 | --- | --- | --- |

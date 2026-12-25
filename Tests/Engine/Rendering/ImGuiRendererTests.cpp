@@ -1,3 +1,4 @@
+#include <Vfs/LogSession.hpp>
 #include <Rendering/Gui/ImGuiRenderer.hpp>
 #include <Rendering/Resources/RenderFrameContext.hpp>
 #include <Vfs/AssetRoots.hpp>

@@ -17,7 +17,7 @@ target_compile_definitions(UrsaRenderCommandExecutorTests PRIVATE
 add_test(NAME UrsaRenderCommandExecutorTests COMMAND UrsaRenderCommandExecutorTests)
 ursa_require_test_content(UrsaRenderCommandExecutorTests UrsaRenderCommandExecutorTests)
 ursa_add_test_executable(UrsaImGuiRendererTests ImGuiRendererTests.cpp)
-target_link_libraries(UrsaImGuiRendererTests PRIVATE Ursa::Engine)
+target_link_libraries(UrsaImGuiRendererTests PRIVATE Ursa::GuiBackend UrsaImGui Ursa::Engine)
 add_test(NAME UrsaImGuiRendererTests COMMAND UrsaImGuiRendererTests)
 ursa_require_test_content(UrsaImGuiRendererTests UrsaImGuiRendererTests)
 ursa_finalize_test_directory()

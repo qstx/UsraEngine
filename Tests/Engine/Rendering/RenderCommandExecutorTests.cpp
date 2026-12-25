@@ -1,3 +1,4 @@
+#include <Rendering/Scene/RenderScene.hpp>
 #include <Rendering/Commands/RenderCommandExecutor.hpp>
 #include <Rendering/Shader/ComputeKernel.hpp>
 #include <ComputeFixtures.hpp>
