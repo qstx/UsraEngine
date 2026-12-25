@@ -7,27 +7,41 @@
 | 目录 | 职责 |
 |---|---|
 | `CMake/` | 依赖、编译策略、.NET 环境及源码/IDE 分组辅助配置 |
-| `Runtime/` | Core、Window、Rhi、Vfs 基础实现 |
-| `Engine/` | 应用、场景、渲染、资源及脚本接口 |
-| `Engine/Scripting/DotNet/` | 原生 .NET 宿主，链接 Engine |
-| `Developer/` | Assets 导入、打包准备与迁移，Scripting 脚本工程及诊断，Workspace 项目服务 |
-| `Editor/` | 编辑器模块和窗口入口 |
-| `Managed/` | 生产框架与脚本目录生成工具 |
-| `Tools/` | 通用导入、打包、迁移、脚本编译和 Player 程序 |
-| `Tests/` | Runtime/Engine/Editor 模块测试、Integration、Benchmarks、Fixtures、Managed 和 Build 检查 |
+| `Source/Runtime/` | Core、平台服务、资源、物理、渲染、Engine 组合层和独立原生宿主 |
+| `Source/Developer/` | 项目工作区、资源导入、脚本构建、迁移、打包、着色器工具及 IDE 导航 |
+| `Source/Editor/` | 编辑器窗口、编辑会话、面板、场景创作服务和品牌资源 |
+| `Source/Programs/` | Editor、Player 和命令行程序的 11 个入口 |
+| `Managed/` | 生产框架、绑定及脚本目录生成工具 |
+| `Tools/` | 构建脚本、工程检查和开发辅助工具 |
+| `Tests/` | 模块测试、公开头探针、集成测试、基线、夹具及构建检查 |
 | `ThirdParty/` | 固定提交的第三方子模块，内部沿用上游命名 |
 
-头文件与实现位于同一模块目录。生产模块自动发现 `.cpp/.hpp/.h/.inl`，正常构建会检查文件增删。新独立模块需要在所属入口声明目录；可选宿主实现由自己的目标持有，不混入 `UrsaEngine`。
+切换到当前布局时，重新运行工作区根的 `GenerateEngineSolution.bat`，按用途附加 `--tests` 或 `--runtime`，再重新构建。资源 ID 和原有截图基线保持不变。
 
-公开目标及别名继续使用 `UrsaRuntime` / `Ursa::Runtime`、`UrsaEngine` / `Ursa::Engine`、`UrsaDeveloper` / `Ursa::Developer`、`UrsaEditorCore` / `Ursa::Editor`、`UrsaDotNetHost` / `Ursa::DotNetHost`。Runtime 不依赖场景；Engine 不依赖宿主，宿主固定登记并链接 Engine。
+## 模块边界
+
+[Runtime 入口](../Source/Runtime/CMakeLists.txt) 按服务建立静态库。消费方链接所需的 `Ursa::` 目标，例如 `Ursa::Core` 和 `Ursa::Vfs`。生产模块自动发现 `.cpp/.hpp/.h/.inl`。`Public` 目录提供包含根，`Private` 保存实现和模块私有头。源码内的 `#include` 使用 `<Scene/Scene.hpp>` 等相对公开根的路径。
+
+| 模块 | 直接职责与边界 |
+|---|---|
+| `Core` | 数学、基础容器、内存、性能分析和日志分发。文件日志由 Vfs 的 `LogSession` 创建并注入 |
+| `Vfs`、`Window`、`Rhi` | 各自只链接 Core 和专用依赖。窗口与图形设备通过 `WindowSurface` 交互，Vulkan 实现只在 Rhi 内编译 |
+| `Diagnostics` | 截图通道的接口只链接 Core，存储实现私有链接 Vfs |
+| `Assets` | 资源解析、序列化和着色器元数据，使用 Vfs，和 Rhi 共享 Core 的绑定描述 |
+| `Physics` | 通过碰撞体、姿态和接触数据与场景交互。Jolt 只参与物理库实现 |
+| `Rendering` | 读取资源、相机、光照和渲染快照，使用 Rhi、Window 和截图通道。Rendering 与 Editor 私有链接 `GuiBackend`，两者通过其 `Internal` 目录共用 ImGui 渲染器 |
+| `Engine` | 场景、应用、绑定和跨模块编排。场景组件与物理状态的转换、渲染快照采集均在此完成 |
+| `DotNetHost` | 私有使用宿主 SDK，链接 Engine。Player 的启动、回放及退出流程由此实现 |
+
+`UrsaDeveloper` 私有链接宿主和导入后端。`UrsaPackaging` 和 `UrsaShaderTools` 提供可单独构建的基础工具服务。启用 Developer 时打包服务也可准备完整项目。关闭 Developer 和 Editor 后，Player 的依赖图中没有上述工具服务。`UrsaEditorCore` 暴露启动与场景创作接口，编辑器内部面板和宿主类型留在实现中。
 
 ## 模块声明与依赖检查
 
-生产 C++ 工程使用 [ursa_module](../CMake/Modules.cmake)。每个目录由所属目标的 `DIRECTORIES` 声明递归登记，独立文件用 `SOURCES`，配置阶段产生的文件用 `GENERATED`。新增子目录超出已有声明时同步调整入口。以实际 [Developer 声明](../Developer/CMakeLists.txt) 为例，`TYPE`、`LAYER`、`ALIAS`、`FOLDER`、`OUTPUT` 分别控制目标类型、分层、别名、VS 分组与配置输出。公开和私有链接、包含目录、编译定义分别使用 `PUBLIC` / `PRIVATE`、`*_INCLUDES`、`*_DEFINITIONS`。无 CMake 目标的系统库或 SDK 文件用 `SYSTEM`，显式构建顺序用 `DEPENDS`。程序通过 `HOST_RUNTIME` 启用宿主复制和调试配置。
+生产 C++ 工程使用 [ursa_module](../CMake/Modules.cmake)。每个目录由所属目标的 `DIRECTORIES` 声明递归登记，独立文件用 `SOURCES`，配置阶段产生的文件用 `GENERATED`。新增子目录超出已有声明时同步调整入口。以实际 [Developer 声明](../Source/Developer/CMakeLists.txt) 为例，`TYPE`、`LAYER`、`ALIAS`、`FOLDER`、`OUTPUT` 分别控制目标类型、分层、别名、VS 分组与配置输出。公开和私有链接、包含目录、编译定义分别使用 `PUBLIC` / `PRIVATE`、`*_INCLUDES`、`*_DEFINITIONS`。无 CMake 目标的系统库或 SDK 文件用 `SYSTEM`，显式构建顺序用 `DEPENDS`。程序通过 `HOST_RUNTIME` 启用宿主复制和调试配置。
 
-配置结束时从实际 CMake 目标读取直接和接口链接、构建依赖及源码归属，解析别名与 Publish 条件，导出构建目录中的 `UrsaModules.tsv`。该文件由配置覆盖。检查按 Runtime、Engine、Host、Developer、Editor、Program 的顺序阻止反向依赖，覆盖显式托管桥接目标。依赖闭包检查将静态库的私有链接与接口传播分开。公开头只能使用自己的公开头和公开依赖提供的头。实现可以使用私有依赖，但无法借用依赖的私有头。检查范围为第一方原生源码的直接字面量 include，第三方和宏展开交给编译器检查。绑定快照只在 `UrsaCheckBindingsSnapshot` 下展示，实际原生绑定由 `UrsaBindingsGenerated` 生成。生成文件在 VS 中进入 Generated 筛选器。
+配置结束时从实际 CMake 目标读取直接和接口链接、构建依赖及源码归属，解析别名与 Publish 条件，导出构建目录中的 `UrsaModules.tsv`。该文件由配置覆盖。[模块检查器](../Tools/CheckModules.py) 按各服务的依赖白名单阻止横向和反向依赖，覆盖显式托管桥接目标。依赖闭包检查将静态库的私有链接与接口传播分开。公开头只能使用自己的公开头和公开依赖提供的头。实现可以使用私有依赖，但无法借用依赖的私有头。检查范围为第一方原生源码的直接字面量 include，第三方和宏展开交给编译器检查。绑定快照只在 `UrsaCheckBindingsSnapshot` 下展示，实际原生绑定由 `UrsaBindingsGenerated` 生成。生成文件在 VS 中进入 Generated 筛选器。
 
-配置时和运行 `UrsaProjectStructureCheck` 时均检查模块。修改包含关系后可直接运行结构检查。独立负例在 `UrsaModuleContractTests` 中使用微型 CMake 工程验证缺失和重复声明、缺失依赖、重复源码、反向边、环、测试泄漏、越权包含、私有依赖传播和重复生成。
+配置时和运行 `UrsaProjectStructureCheck` 时均检查模块。修改包含关系后可直接运行结构检查。测试构建从每个库的 Public 头生成独立翻译单元，每个 HeaderChecks 对象库只链接对应的生产库，`UrsaPublicHeaderSmoke` 依赖这些检查。独立负例在 `UrsaModuleContractTests` 中使用微型 CMake 工程验证缺失和重复声明、缺失依赖、重复源码、反向边、环、测试泄漏、越权包含、私有依赖传播和重复生成。
 
 ## Editor 职责
 
@@ -87,7 +101,7 @@ Windows 开发基线为 VS2026/v145 与 CMake 4.4.5+。统一 Engine 与 Demo �
 
 VS2026 工程通过 `DirectoryBuildPropsPath` 显式导入引擎根 `Directory.Build.props`，包括仓库外的 build root。VC CustomBuild/CustomBuildStep 的 stdout 和 stderr 使用 UTF-8 解码，保留 dotnet 的中文日志；只切换终端代码页不能更改 MSBuild 管道的默认 OEM 解码。启用 .NET 的原生宿主通过 `CMake/ManagedDebugger.props` 默认使用 CoreCLR 混合调试，保留用户的显式调试器选择。
 
-`Programs` 放置 Editor、Player、导入、脚本编译和打包入口，默认启动 Editor，未构建 Editor 时优先启动 Player。库与辅助目标按 Runtime、Engine、Developer、Editor、Tools、Tests、Managed 和 ThirdParty 分类。项目内 filter 使用源码相对引擎仓库根的真实目录，例如 `Runtime/Core/Memory`、`Engine/Scripting/DotNet` 和 `Tests/Editor/Scene`，同目录头文件和源文件放在一起。
+`Programs` 放置 Editor、Player、导入、脚本编译和打包入口，默认启动 Editor，未构建 Editor 时优先启动 Player。库与辅助目标按 Runtime、Engine、Developer、Editor、Tools、Tests、Managed 和 ThirdParty 分类。项目内 filter 使用源码相对引擎仓库根的真实目录，例如 `Source/Runtime/Core/Public/Core/Memory`、`Source/Runtime/DotNetHost/Private/Scripting/DotNet` 和 `Tests/Editor/Scene`，Public 与 Private 分别对应磁盘目录。
 
 源码登记与 filter 使用同一集合；只修改 `.filters` 不能补齐未登记的头文件。生成的 `.sln/.vcxproj/.filters` 由 CMake 管理，修改配置后重新生成。
 
@@ -103,7 +117,7 @@ Editor 位于 `Build/Editor/Debug/UrsaEditor.exe`，Player 位于 `Build/Debug/U
 
 在 VS 中右键所需的 Editor、Player 或工具目标并选择 **Build**，会构建该目标及其依赖；**Build Solution** 会构建当前配置勾选的全部目标。命令行可使用上面的 `--target` 选择一个或多个目标。Debug 和 Release 使用各自的编译产物，切换配置后的首次构建仍需要编译对应依赖。
 
-Tracy 的版本和 Git 提交号只传给 `Runtime/Core/Profiler.cpp`。提交后重新生成解决方案时，提交号变化只使该文件重新编译，再更新受影响的库和链接产物。
+Tracy 的版本和 Git 提交号只传给 `Source/Runtime/Core/Private/Core/Profiler.cpp`。提交后重新生成解决方案时，提交号变化只使该文件重新编译，再更新受影响的库和链接产物。
 
 ## 测试与准备步骤
 
