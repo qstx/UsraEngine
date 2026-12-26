@@ -24,7 +24,8 @@ if(URSA_BUILD_EDITOR)
   ursa_attach_dotnet_host_runtime(UrsaManagedEditorWorkflowTests)
 
   add_test(NAME UrsaManagedEditorWorkflowTests COMMAND UrsaManagedEditorWorkflowTests)
-  set_tests_properties(UrsaManagedEditorWorkflowTests PROPERTIES TIMEOUT 240
+  # Allow cold SDK preparation before the independently bounded 180 s interactive workflow.
+  set_tests_properties(UrsaManagedEditorWorkflowTests PROPERTIES RESOURCE_LOCK UrsaEditorColdStart TIMEOUT 420
     ENVIRONMENT "TEMP=${URSA_BINARY_ROOT}/temp;TMP=${URSA_BINARY_ROOT}/temp")
 
   ursa_add_test_executable(UrsaScriptBuildTests ScriptBuildTests.cpp)
