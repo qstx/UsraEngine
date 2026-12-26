@@ -1325,12 +1325,12 @@ void ImportedUiContracts(Harness& h)
 	h.Frame();
 	ImGuiWindow* projectWindow = ImGui::FindWindowByName("Project");
 	Expect(projectWindow != nullptr, "Project window disappeared after cancelling inline rename");
-	ImGui::FocusWindow(list);
-	ImGui::ActivateItemByID(list->GetID("##ProjectSearch"));
+	ImGui::FocusWindow(projectWindow);
+	ImGui::ActivateItemByID(projectWindow->GetID("##ProjectSearch"));
 	h.Frame();
 	ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, true);
 	h.Frame();
-	Expect(GImGui->ActiveId == list->GetID("##ProjectSearch") && ImGui::GetInputTextState(GImGui->ActiveId),
+	Expect(GImGui->ActiveId == projectWindow->GetID("##ProjectSearch") && ImGui::GetInputTextState(GImGui->ActiveId),
 	       "F2 intercepted the Project search input while it held text focus");
 	ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, false);
 	const auto* textFocusSelection = h.selection.PrimaryEntry();
@@ -1410,8 +1410,8 @@ void ImportedUiContracts(Harness& h)
 	const auto* previousProjectTarget = h.selection.PrimaryEntry();
 	Expect(previousProjectTarget != nullptr, "Project blank-context test has no selected target");
 	const auto previousProjectIdentity = *previousProjectTarget;
-	ImGui::FocusWindow(list);
-	const ImGuiID projectSearchId = list->GetID("##ProjectSearch");
+	ImGui::FocusWindow(projectWindow);
+	const ImGuiID projectSearchId = projectWindow->GetID("##ProjectSearch");
 	ImGui::ActivateItemByID(projectSearchId);
 	h.Frame();
 	ImGui::GetIO().AddInputCharactersUTF8("__no_project_assets_match__");

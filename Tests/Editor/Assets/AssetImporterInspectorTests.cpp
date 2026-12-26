@@ -136,7 +136,7 @@ int main()
 		frame();
 		auto* window = ImGui::FindWindowByName("Importer Inspector");
 		Expect(window && !inspector->HasModified(), "Opening importer fields changed its settings");
-		const ImGuiID alpha = ImHashStr("alpha", 0, ImHashStr("/Fields/alpha", 0, window->ID));
+		const ImGuiID alpha = ImHashStr("##Value", 0, ImHashStr("/Fields/alpha", 0, window->ID));
 		ImGui::ActivateItemByID(alpha);
 		frame();
 		Expect(inspector->HasModified() && Take(files.Read(sidecar)) == original && requests == 0,
@@ -320,7 +320,7 @@ int main()
 		modelFrame();
 		modelFrame();
 		auto* modelWindow = ImGui::FindWindowByName("Embedded model settings");
-		const auto normals = ImHashStr("generateNormals", 0, ImHashStr("/Fields/generateNormals", 0, modelWindow->ID));
+		const auto normals = ImHashStr("##Value", 0, ImHashStr("/Fields/generateNormals", 0, modelWindow->ID));
 		ImGui::ActivateItemByID(normals);
 		modelFrame();
 		Expect(modelInspector->HasModified() && modelRequests == 0,

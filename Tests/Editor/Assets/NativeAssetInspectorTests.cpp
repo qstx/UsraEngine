@@ -91,7 +91,7 @@ int main()
 		frame();
 		frame();
 		auto* window = ImGui::FindWindowByName("Source Prefab Inspector");
-		ImGui::ActivateItemByID(ImHashStr("active", 0, ImHashStr("/Fields/active", 0, window->ID)));
+		ImGui::ActivateItemByID(ImHashStr("##Value", 0, ImHashStr("/Fields/active", 0, window->ID)));
 		frame();
 		Expect(inspector->Document().Dirty() && !authorDocuments->Current()->Dirty() &&
 		           Take(files.Read(path)) == originalBytes,
@@ -137,7 +137,7 @@ int main()
 		const auto panelWindow = ImGui::FindWindowByName("Inspector");
 		const auto editPanel = [&]
 		{
-			ImGui::ActivateItemByID(ImHashStr("active", 0, ImHashStr("/Fields/active", 0, panelWindow->ID)));
+			ImGui::ActivateItemByID(ImHashStr("##Value", 0, ImHashStr("/Fields/active", 0, panelWindow->ID)));
 			panelFrame();
 			Expect(panel.HasModifiedSource(), "Project asset selection did not route to its source property draft");
 		};

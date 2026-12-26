@@ -215,7 +215,7 @@ protected:
 					auto* inspector = ImGui::FindWindowByName("Inspector");
 					Expect(inspector != nullptr, "Created asset Inspector was not visible");
 					ImGui::FocusWindow(inspector);
-					ImGui::ActivateItemByID(ImHashStr("enabled", 0, ImHashStr("/Fields/enabled", 0, inspector->ID)));
+					ImGui::ActivateItemByID(ImHashStr("##Value", 0, ImHashStr("/Fields/enabled", 0, inspector->ID)));
 					Next();
 					break;
 				}
