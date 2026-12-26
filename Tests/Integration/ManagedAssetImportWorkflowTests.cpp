@@ -190,8 +190,9 @@ int main(int argc, char** argv)
 	{
 		const auto base = std::filesystem::absolute(std::filesystem::u8path(URSA_WORKFLOW_ROOT)).lexically_normal();
 		std::filesystem::create_directories(base);
-		const auto root = base / ToStdString(ResourceId::Generate().ToString());
-		Expect(!std::filesystem::exists(root), "Workflow project must start empty");
+		// Leave room for the artifact hash and the VFS atomic-write suffix on Windows.
+		const auto root = base / ToStdString(ResourceId::Generate().ToString().substr(0, 8));
+		Expect(std::filesystem::create_directory(root), "Workflow project must start empty");
 		std::filesystem::create_directories(root / "Assets" / "Editor");
 		const auto expectedGuid = ResourceId::Generate();
 		const auto prefabGuid = ResourceId::Generate();
