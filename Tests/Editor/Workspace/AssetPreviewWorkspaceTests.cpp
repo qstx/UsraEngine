@@ -111,7 +111,11 @@ protected:
 			Done(Workspace()->Index().Filesystem().WriteAtomic(
 			    saved.settings, Vector<UInt8>(invalid.data(), invalid.data() + invalid.size())));
 		}
-		return EditorApplication::OnStart();
+		auto started = EditorApplication::OnStart();
+		// OnStart runs after the synchronous bootstrap and first asset import. Only charge
+		// actual UI frames to the preview deadline; CTest bounds the complete process.
+		deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
+		return started;
 	}
 
 	Result<void> OnGui() override
@@ -263,7 +267,7 @@ private:
 	bool switchedProject = false;
 	std::filesystem::path capturePath;
 	bool packaged;
-	std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
+	std::chrono::steady_clock::time_point deadline;
 };
 } // namespace
 

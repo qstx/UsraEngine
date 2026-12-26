@@ -16,7 +16,8 @@ def main():
     for variant in ('Loose', 'Pak'):
         project = args.evidence_root.resolve() / variant / uuid.uuid4().hex[:12]
         for mode in range(4):
-            print(run([args.executable, project, variant, mode]))
+            # Mode 2 also opens a second cold project. Bound each child independently of the suite deadline.
+            print(run([args.executable, project, variant, mode], timeout=480 if mode == 2 else 300), flush=True)
 
 
 if __name__ == '__main__':

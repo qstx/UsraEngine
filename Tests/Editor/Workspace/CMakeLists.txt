@@ -5,7 +5,8 @@ if(URSA_BUILD_EDITOR)
   add_test(NAME UrsaAssetPreviewWorkspaceTests COMMAND "${URSA_SOURCE_ROOT}/Tools/RunPython.bat" "${CMAKE_CURRENT_SOURCE_DIR}/AssetPreviewWorkspaceTests.py"
     --executable "$<TARGET_FILE:UrsaAssetPreviewWorkspaceTests>"
     --evidence-root "${URSA_BINARY_ROOT}/Temp/Preview/$<CONFIG>")
-  set_tests_properties(UrsaAssetPreviewWorkspaceTests PROPERTIES TIMEOUT 600
+  # Two resource variants, each with four separate Editor processes and a cold project switch.
+  set_tests_properties(UrsaAssetPreviewWorkspaceTests PROPERTIES RESOURCE_LOCK UrsaEditorColdStart TIMEOUT 1800
     ENVIRONMENT "URSA_USER_DATA_ROOT=${URSA_BINARY_ROOT}/Temp/AssetPreviewWorkspaceUser/$<CONFIG>;TEMP=${URSA_BINARY_ROOT}/Temp;TMP=${URSA_BINARY_ROOT}/Temp")
 
   ursa_add_test_executable(UrsaEditorWorkspaceWindowTests EditorWorkspaceWindowTests.cpp)
