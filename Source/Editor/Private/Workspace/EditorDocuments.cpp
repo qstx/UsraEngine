@@ -1,6 +1,9 @@
 #include <Ui/EditorIcons.hpp>
 #include <Workspace/EditorDocuments.hpp>
 #include <Assets/MaterialDraft.hpp>
+#include <Assets/SceneDraft.hpp>
+#include <Serialization/JsonResource.hpp>
+#include <Serialization/PrefabCapture.hpp>
 #include <Core/Log.hpp>
 #include <Serialization/ResourceFile.hpp>
 #include <Serialization/TextureResource.hpp>
@@ -9,6 +12,7 @@
 #include <Vfs/MemoryFileProvider.hpp>
 #include <iterator>
 #include <string>
+#include <utility>
 
 namespace Ursa::Editor
 {
@@ -40,7 +44,345 @@ String VirtualFileName(const VirtualPath& path)
 	return slash == String::npos ? path.relative : path.relative.substr(slash + 1);
 }
 
+using Json = nlohmann::json;
+constexpr Size maxInspectorSteps = 64;
+
+Result<Json> CaptureInspectorImage(const EditorDocument& document, SceneDraft& draft, const ComponentRegistry& registry)
+{
+	const String path = document.Path().ToString();
+	const MaterialIdResolver materials = [&draft](const auto& material) { return draft.MaterialId(material); };
+	try
+	{
+		if (auto* linked = draft.LinkedScene())
+		{
+			// The save capture updates only these three fields, not the live Scene. Restore them even if capture fails.
+			struct RestoreLinkedCapture
+			{
+				LinkedSceneResource& linked;
+				Json document;
+				Json snapshot;
+				Map<String, Map<String, String>> scopes;
+
+				~RestoreLinkedCapture()
+				{
+					linked.document = std::move(document);
+					linked.snapshot = std::move(snapshot);
+					linked.scopedIds = std::move(scopes);
+				}
+			} restore{*linked, linked->document, linked->snapshot, linked->scopedIds};
+
+			auto captured = CaptureLinkedSceneChanges(path, *linked, registry, materials);
+			return captured ? Result<Json>::Success({{"document", std::move(linked->document)},
+			                                         {"expanded", std::move(linked->snapshot)}})
+			                : Result<Json>::Failure(captured.error);
+		}
+		if (auto* prefab = draft.GetPrefabAsset())
+		{
+			// The encoder checks the filename extension, not a VFS URI (':' is a stream separator on Windows).
+			return EncodePrefabAssetDocument(document.Path().relative, PrefabAsset(document.Id(), prefab->Root()),
+			                                 registry, materials);
+		}
+		return EncodeSceneDocument(path, document.Id(), draft.GetScene(), registry, materials);
+	}
+	catch (const Json::exception& error)
+	{
+		return Result<Json>::Failure(ToUrsaString(error.what()));
+	}
+}
+
+bool SameInspectorStructure(const Json& before, const Json& after)
+{
+	// Linked scenes have a second, fully expanded image. Comparing only the source document would miss
+	// structure changes inside an instance. The identical parent/order/ID checks also guard array patch paths.
+	const auto& leftNodes = (before.contains("expanded") ? before.at("expanded") : before).at("gameObjects");
+	const auto& rightNodes = (after.contains("expanded") ? after.at("expanded") : after).at("gameObjects");
+	if (leftNodes.size() != rightNodes.size())
+	{
+		return false;
+	}
+	for (Size index = 0; index < leftNodes.size(); ++index)
+	{
+		const auto& left = leftNodes[index];
+		const auto& right = rightNodes[index];
+		if (left.at("id") != right.at("id") || left.at("parentId") != right.at("parentId"))
+		{
+			return false;
+		}
+		const auto& leftComponents = left.at("components");
+		const auto& rightComponents = right.at("components");
+		if (leftComponents.size() != rightComponents.size())
+		{
+			return false;
+		}
+		for (Size slot = 0; slot < leftComponents.size(); ++slot)
+		{
+			const auto& leftComponent = leftComponents[slot];
+			const auto& rightComponent = rightComponents[slot];
+			if (leftComponent.at("id") != rightComponent.at("id") ||
+			    leftComponent.at("type") != rightComponent.at("type") ||
+			    leftComponent.at("version") != rightComponent.at("version"))
+			{
+				return false;
+			}
+			if (leftComponent.at("type") == "ursa.ScriptBehaviour" &&
+			    leftComponent.at("data").at("typeName") != rightComponent.at("data").at("typeName"))
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 } // namespace
+
+void EditorDocument::InvalidateInspectorHistory()
+{
+	inspectorHistory.clear();
+	inspectorCursor = 0;
+	inspectorSavePoint = dirty ? std::nullopt : std::optional<Size>{0};
+	inspectorState = nullptr;
+	inspectorGesture.reset();
+	inspectorPicker.reset();
+}
+
+void EditorDocument::MarkDirty()
+{
+	if (inspectorCaptureActive)
+	{
+		// Managed serialized editors may request Dirty during Invoke. Let the enclosing edit classify the result.
+		inspectorDirtyRequested = true;
+		return;
+	}
+	dirty = true;
+	++revision;
+	InvalidateInspectorHistory();
+}
+
+void EditorDocument::UpdateInspectorDirty()
+{
+	dirty = inspectorSavePoint != inspectorCursor || (inspectorGesture && inspectorGesture->image != inspectorState);
+}
+
+void EditorDocument::FinishInspectorGesture()
+{
+	if (!inspectorGesture)
+	{
+		return;
+	}
+	if (inspectorGesture->image != inspectorState)
+	{
+		if (inspectorSavePoint && *inspectorSavePoint > inspectorCursor)
+		{
+			inspectorSavePoint.reset();
+		}
+		inspectorHistory.resize(inspectorCursor);
+		inspectorHistory.push_back(
+		    {Json::diff(inspectorState, inspectorGesture->image), Json::diff(inspectorGesture->image, inspectorState)});
+		++inspectorCursor;
+		if (inspectorHistory.size() > maxInspectorSteps)
+		{
+			inspectorHistory.erase(inspectorHistory.begin());
+			--inspectorCursor;
+			if (inspectorSavePoint == 0)
+			{
+				inspectorSavePoint.reset();
+			}
+			else if (inspectorSavePoint)
+			{
+				--*inspectorSavePoint;
+			}
+		}
+	}
+	inspectorGesture.reset();
+	UpdateInspectorDirty();
+}
+
+InspectorEditCapture EditorDocuments::BeginInspectorEdit(EditorDocument& document, const ComponentRegistry& registry,
+                                                         InspectorEditGesture gesture, bool inspecting)
+{
+	if (&document != current.get() || saveBlocked || promptPending)
+	{
+		return {};
+	}
+	if (document.inspectorGesture && (!inspecting || document.inspectorGesture->gesture != gesture))
+	{
+		document.FinishInspectorGesture();
+	}
+	InspectorEditCapture before;
+	before.revision = document.Revision();
+	before.gesture = gesture;
+	auto draft =
+	    inspecting && document.Path().scheme == projectResourceScheme ? document.Payload<SceneDraft>() : nullptr;
+	if (draft && document.inspectorPicker)
+	{
+		// A managed picker may mark the document dirty before this frame returns its commit status.
+		document.inspectorCaptureActive = true;
+	}
+	else if (draft)
+	{
+		// Keep a single clean baseline until the next write. An idle Inspector must not serialize the scene every frame.
+		if (document.inspectorState.is_null())
+		{
+			auto captured = CaptureInspectorImage(document, *draft, registry);
+			if (!captured)
+			{
+				return before;
+			}
+			document.inspectorState = std::move(captured.value);
+		}
+		before.image = std::move(document.inspectorState);
+		document.inspectorCaptureActive = true;
+	}
+	return before;
+}
+
+void EditorDocuments::EndInspectorEdit(EditorDocument& document, const ComponentRegistry& registry,
+                                       InspectorEditCapture before, InspectorEditGesture gesture, bool published,
+                                       bool pickerActive)
+{
+	document.inspectorCaptureActive = false;
+	const bool dirtyRequested = std::exchange(document.inspectorDirtyRequested, false);
+	if (&document != current.get() || saveBlocked)
+	{
+		return;
+	}
+	if (pickerActive)
+	{
+		document.FinishInspectorGesture();
+		if (!document.inspectorPicker && !before.image.is_null())
+		{
+			document.inspectorPicker.emplace(std::move(before));
+		}
+		return;
+	}
+	if (document.inspectorPicker)
+	{
+		// Native pickers may preview on the live target. Replay starts from the opening value, not the preview.
+		before = std::move(*document.inspectorPicker);
+		document.inspectorPicker.reset();
+		gesture = {};
+	}
+	if (!published && !before.image.is_null() && before.revision == document.Revision())
+	{
+		document.inspectorState = std::move(before.image);
+	}
+	if (!published && dirtyRequested)
+	{
+		document.MarkDirty();
+		return;
+	}
+	if (published)
+	{
+		auto draft = document.Payload<SceneDraft>();
+		auto after = draft && !before.image.is_null() && before.revision == document.Revision()
+		                 ? CaptureInspectorImage(document, *draft, registry)
+		                 : Result<Json>::Failure("Inspector replay capture unavailable");
+		if (!after || !SameInspectorStructure(before.image, after.value))
+		{
+			document.MarkDirty();
+			return;
+		}
+		if (before.image == after.value)
+		{
+			document.inspectorState = std::move(after.value);
+		}
+		else
+		{
+			if (!document.inspectorGesture)
+			{
+				before.gesture = gesture;
+				document.inspectorGesture.emplace(std::move(before));
+			}
+			document.inspectorState = std::move(after.value);
+			++document.revision;
+			document.UpdateInspectorDirty();
+		}
+	}
+	if (document.inspectorGesture && (!gesture.widget || document.inspectorGesture->gesture != gesture))
+	{
+		document.FinishInspectorGesture();
+	}
+}
+
+bool EditorDocuments::CanReplayInspectorEdit(bool redo) const
+{
+	return !saveBlocked && !promptPending && current && !current->inspectorCaptureActive &&
+	       !current->inspectorGesture && !current->inspectorPicker &&
+	       (redo ? current->inspectorCursor < current->inspectorHistory.size() : current->inspectorCursor > 0);
+}
+
+Result<void> EditorDocuments::ReplayInspectorEdit(ComponentRegistry& registry, bool redo)
+{
+	if (!CanReplayInspectorEdit(redo))
+	{
+		return Result<void>::Failure("No Inspector history is available in this direction");
+	}
+	auto& document = *current;
+	auto draft = document.Payload<SceneDraft>();
+	auto writable = workspace.CheckWritable(document.Path());
+	if (!draft || !writable)
+	{
+		return Result<void>::Failure(!writable ? writable.error : String("No Scene or Prefab draft is open"));
+	}
+	auto actual = CaptureInspectorImage(document, *draft, registry);
+	if (!actual || actual.value != document.inspectorState)
+	{
+		document.MarkDirty();
+		return Result<void>::Failure(actual ? "The Inspector history no longer matches the draft" : actual.error);
+	}
+	try
+	{
+		const auto& step = document.inspectorHistory[redo ? document.inspectorCursor : document.inspectorCursor - 1];
+		auto image = actual.value.patch(redo ? step.redo : step.undo);
+		const auto& serialized = image.contains("document") ? image.at("document") : image;
+		VirtualFileSystem staging;
+		auto written = staging.MountProvider(document.Path().scheme, std::make_shared<MemoryFileProvider>(),
+		                                     MountAccess::ReadWrite);
+		if (written)
+		{
+			written = WriteJsonResource(staging, document.Path(), serialized);
+		}
+		if (!written)
+		{
+			return written;
+		}
+		auto prepared =
+		    SceneDraft::Load(staging, document.Path(), document.Kind(), registry, Session(), draft->ContextSetup());
+		if (!prepared)
+		{
+			return Result<void>::Failure(prepared.error);
+		}
+		auto validated = CaptureInspectorImage(document, *prepared.value, registry);
+		if (!validated || validated.value != image)
+		{
+			return Result<void>::Failure(validated ? "Inspector replay would change other serialized data"
+			                                       : validated.error);
+		}
+		// Publish the validated multi-target draft and its matching writer together. No asset is written here.
+		document.writer = [draft = prepared.value](VirtualFileSystem& files, const VirtualPath& path, ResourceId id)
+		{ return draft->Save(files, path, id); };
+		document.SetPayload(std::move(prepared.value));
+		document.inspectorState = std::move(image);
+		document.inspectorCursor = redo ? document.inspectorCursor + 1 : document.inspectorCursor - 1;
+		++document.revision;
+		document.UpdateInspectorDirty();
+		return {};
+	}
+	catch (const Json::exception& error)
+	{
+		return Result<void>::Failure(ToUrsaString(error.what()));
+	}
+}
+
+void EditorDocuments::SetSaveBlocked(bool blocked)
+{
+	if (blocked && current)
+	{
+		current->FinishInspectorGesture();
+	}
+	saveBlocked = blocked;
+}
 
 Result<std::unique_ptr<EditorDocument>> EditorDocument::Create(ResourceKind documentKind, ResourceId documentId,
                                                                VirtualPath documentPath, DocumentWriter documentWriter)
@@ -82,6 +424,10 @@ Result<void> EditorDocuments::RequestOpen(std::unique_ptr<EditorDocument> docume
 	}
 	pending = std::move(document);
 	pendingClose = false;
+	if (current)
+	{
+		current->FinishInspectorGesture();
+	}
 	if (current && current->Dirty())
 	{
 		promptPending = true;
@@ -101,6 +447,10 @@ Result<void> EditorDocuments::RequestClose()
 	}
 	pending.reset();
 	pendingClose = true;
+	if (current)
+	{
+		current->FinishInspectorGesture();
+	}
 	if (current && current->Dirty())
 	{
 		promptPending = true;
@@ -162,6 +512,11 @@ Result<void> EditorDocuments::SaveCurrent()
 	{
 		return Result<void>::Failure("No Editor document is open");
 	}
+	if (current->inspectorPicker)
+	{
+		return Result<void>::Failure("Finish the Inspector reference picker before saving");
+	}
+	current->FinishInspectorGesture();
 	auto& filesystem = workspace.Index().Filesystem();
 	auto writable = filesystem.CheckWritable(current->Path());
 	if (!writable || current->Path().scheme != projectResourceScheme)
@@ -309,6 +664,7 @@ Result<void> EditorDocuments::SaveCurrent()
 	}
 	sessions.push_back(std::move(session.value));
 	current->dirty = false;
+	current->inspectorSavePoint = current->inspectorCursor;
 	++current->saveVersion;
 	lastError.clear();
 	URSA_LOG_INFO("Editor", "Saved asset " + current->Path().ToString());

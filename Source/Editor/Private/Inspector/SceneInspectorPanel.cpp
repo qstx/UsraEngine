@@ -40,6 +40,14 @@ using GroupCommitObserver =
 constexpr Float32 DegreesToRadians = 0.01745329251994329577f;
 constexpr Float32 RadiansToDegrees = 57.295779513082320876f;
 
+InspectorEditGesture CurrentInspectorGesture(const EditorSelectionContext* selection)
+{
+	const auto& gui = *ImGui::GetCurrentContext();
+	const bool dragging = gui.ActiveIdWindow && gui.ActiveIdWindow == ImGui::FindWindowByName("Inspector") &&
+	                      gui.ActiveIdSource == ImGuiInputSource_Mouse && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+	return {dragging ? gui.ActiveId : 0, selection ? selection->revision : 0};
+}
+
 bool DrawInspectorComponentFoldout(Icons::Icon icon, const char* label)
 {
 	Icons::Inline(icon);
@@ -3190,8 +3198,14 @@ Result<bool> DrawSceneInspector(
 		{
 			return hierarchyChanged;
 		}
-		bool changed = hierarchyChanged.value;
+		if (hierarchyChanged.value)
+		{
+			document.MarkDirty();
+		}
+		bool changed = false;
 		auto selected = hierarchy.SelectedGameObject(*asset);
+		auto before = documents.BeginInspectorEdit(document, registry, CurrentInspectorGesture(selection),
+		                                           drawInspector && selected && !hierarchyChanged.value);
 		if (drawInspector)
 		{
 			ImGui::Begin("Inspector", inspectorOpen);
@@ -3226,6 +3240,8 @@ Result<bool> DrawSceneInspector(
 				auto group = CreateGameObjectGroup(selectedObjects, object, serializedTargets);
 				if (!group)
 				{
+					ImGui::End();
+					documents.EndInspectorEdit(document, registry, std::move(before), {}, false);
 					return Result<bool>::Failure(group.error);
 				}
 				ComponentLoadContext loadContext(documents.Session());
@@ -3845,13 +3861,19 @@ Result<bool> DrawSceneInspector(
 			}
 			ImGui::End();
 		}
-		if (changed)
+		if (changed || hierarchyChanged.value)
 		{
 			auto refreshed = draft->RefreshPrefabPreview();
 			diagnostic = refreshed ? String{} : refreshed.error;
-			document.MarkDirty();
+			if (changed && !refreshed)
+			{
+				documents.EndInspectorEdit(document, registry, {}, {}, true);
+				return Result<bool>::Success(true);
+			}
 		}
-		return Result<bool>::Success(changed);
+		documents.EndInspectorEdit(document, registry, std::move(before), CurrentInspectorGesture(selection), changed,
+		                           HasActiveReferencePickerSession(ImGui::GetCurrentContext()));
+		return Result<bool>::Success(changed || hierarchyChanged.value);
 	}
 	Scene& scene = draft->GetScene();
 	EditorHierarchy::DuplicateObjectsAction duplicateObjects =
@@ -3869,7 +3891,11 @@ Result<bool> DrawSceneInspector(
 	{
 		return hierarchyChanged;
 	}
-	bool changed = hierarchyChanged.value;
+	if (hierarchyChanged.value)
+	{
+		document.MarkDirty();
+	}
+	bool changed = false;
 	ResourceId prefabOperation;
 	bool applyPrefab = false;
 	auto selected = hierarchy.SelectedGameObject(scene);
@@ -3916,6 +3942,8 @@ Result<bool> DrawSceneInspector(
 		inspectorContext.documentId = document.Id();
 		inspectorContext.loadContext = &loadContext;
 	}
+	auto before = documents.BeginInspectorEdit(document, registry, CurrentInspectorGesture(selection),
+	                                           drawInspector && selected && !hierarchyChanged.value);
 	if (drawInspector)
 	{
 		ImGui::Begin("Inspector", inspectorOpen);
@@ -4067,6 +4095,7 @@ Result<bool> DrawSceneInspector(
 					if (!components)
 					{
 						ImGui::End();
+						documents.EndInspectorEdit(document, registry, {}, {}, changed);
 						return Result<bool>::Failure(components.error);
 					}
 					for (Size componentIndex = 0; componentIndex < components.value.size(); ++componentIndex)
@@ -4081,6 +4110,7 @@ Result<bool> DrawSceneInspector(
 						if (!id)
 						{
 							ImGui::End();
+							documents.EndInspectorEdit(document, registry, {}, {}, changed);
 							return Result<bool>::Failure(id.error);
 						}
 						ImGui::PushID(id.value.ToString().c_str());
@@ -4663,6 +4693,8 @@ Result<bool> DrawSceneInspector(
 		}
 		ImGui::End();
 	}
+	documents.EndInspectorEdit(document, registry, std::move(before), CurrentInspectorGesture(selection), changed,
+	                           HasActiveReferencePickerSession(ImGui::GetCurrentContext()));
 	if (prefabOperation && draft->LinkedScene())
 	{
 		for (const auto& instance : draft->LinkedScene()->document["instances"])
@@ -4690,6 +4722,7 @@ Result<bool> DrawSceneInspector(
 				if (result)
 				{
 					hierarchy.ClearSelection();
+					document.MarkDirty();
 					changed = true;
 				}
 				break;
@@ -4697,11 +4730,7 @@ Result<bool> DrawSceneInspector(
 			break;
 		}
 	}
-	if (changed)
-	{
-		document.MarkDirty();
-	}
-	return Result<bool>::Success(changed);
+	return Result<bool>::Success(changed || hierarchyChanged.value);
 }
 
 void DrawRuntimeSceneInspector(Scene& scene, EditorHierarchy& hierarchy, bool* inspectorOpen, String& diagnostic,

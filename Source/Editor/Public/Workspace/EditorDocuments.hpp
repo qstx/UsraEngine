@@ -5,10 +5,34 @@
 #include <Vfs/VirtualPath.hpp>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <typeindex>
+
+namespace Ursa
+{
+class ComponentRegistry;
+}
 
 namespace Ursa::Editor
 {
+struct InspectorEditGesture
+{
+	UInt32 widget = 0;
+	UInt64 selectionRevision = 0;
+
+	bool operator!=(const InspectorEditGesture& other) const
+	{
+		return widget != other.widget || selectionRevision != other.selectionRevision;
+	}
+};
+
+struct InspectorEditCapture
+{
+	nlohmann::json image;
+	UInt64 revision = 0;
+	InspectorEditGesture gesture;
+};
+
 using DocumentWriter = std::function<Result<void>(VirtualFileSystem&, const VirtualPath&, ResourceId)>;
 
 class EditorDocument final
@@ -35,7 +59,7 @@ public:
 	void SetPath(VirtualPath newPath)
 	{
 		this->path = std::move(newPath);
-		dirty = true;
+		MarkDirty();
 	}
 
 	bool Dirty() const
@@ -43,11 +67,7 @@ public:
 		return dirty;
 	}
 
-	void MarkDirty()
-	{
-		dirty = true;
-		++revision;
-	}
+	void MarkDirty();
 
 	UInt64 Revision() const
 	{
@@ -86,6 +106,26 @@ private:
 	bool dirty = false;
 	UInt64 revision = 0;
 	UInt64 saveVersion = 0;
+
+	struct InspectorStep
+	{
+		nlohmann::json undo;
+		nlohmann::json redo;
+	};
+
+	void InvalidateInspectorHistory();
+	void FinishInspectorGesture();
+	void UpdateInspectorDirty();
+
+	Vector<InspectorStep> inspectorHistory;
+	Size inspectorCursor = 0;
+	std::optional<Size> inspectorSavePoint{0};
+	nlohmann::json inspectorState;
+	std::optional<InspectorEditCapture> inspectorGesture;
+	std::optional<InspectorEditCapture> inspectorPicker;
+	bool inspectorCaptureActive = false;
+	bool inspectorDirtyRequested = false;
+
 	std::shared_ptr<void> payload;
 	std::type_index payloadType{typeid(void)};
 };
@@ -116,10 +156,16 @@ public:
 
 	Result<void> FollowMovedSource();
 
-	void SetSaveBlocked(bool blocked)
-	{
-		saveBlocked = blocked;
-	}
+	void SetSaveBlocked(bool blocked);
+
+	// Called around the Inspector only, after Hierarchy commands have completed.
+	InspectorEditCapture BeginInspectorEdit(EditorDocument& document, const ComponentRegistry& registry,
+	                                        InspectorEditGesture gesture, bool inspecting);
+	void EndInspectorEdit(EditorDocument& document, const ComponentRegistry& registry, InspectorEditCapture before,
+	                      InspectorEditGesture gesture, bool published, bool pickerActive = false);
+
+	bool CanReplayInspectorEdit(bool redo) const;
+	Result<void> ReplayInspectorEdit(ComponentRegistry& registry, bool redo);
 
 	void DrawUnsavedPrompt();
 

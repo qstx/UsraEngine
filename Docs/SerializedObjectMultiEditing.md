@@ -17,6 +17,6 @@ group.value.Apply();
 
 批量适配器须实现完整的 `prepare`、`validate`、`publish` 和 `restore` 回调。`prepare` 返回 `SerializedTargetCheckpoint`，其中可保留原始序列化载荷、源数据、Prefab 覆盖、草稿 revision、Dirty、有效资源租约及适配器专属 token。Prepare 不得修改作者状态；Validate 检查全部准备结果；Publish 交付已准备候选并返回规范化载荷；任何目标失败时，事务会逆序调用 Restore，包括当前失败目标。缺少完整回调的自定义 adapter 可继续使用旧单目标 `Apply()`，但批量提交会拒绝该 adapter。
 
-全部目标发布成功后，`refresh` 回调对已更改目标各调用一次。被设回原快照值的属性不会保留为修改项；没有有效变化时不会 publish、刷新或推进目标 revision。Dirty 归目标文档/草稿适配器所有，失败恢复其原值；一次事务不设置 Undo/Redo 历史。
+全部目标发布成功后，`refresh` 回调对已更改目标各调用一次。被设回原快照值的属性不会保留为修改项；没有有效变化时不会 publish、刷新或推进目标 revision。Dirty 归目标文档/草稿适配器所有，失败恢复其原值；事务本身不设置撤销历史。Scene/Prefab Inspector 在事务成功发布后记录文档级差异，同一控件连续拖动只生成一步；非 Inspector 写入和未支持的结构操作会隔断历史。
 
 契约回归位于 `UrsaSerializedObjectTests`：覆盖公共字段与异类型同名字段、代表/混合值、引用别名、null/缺失引用、分量补丁、集合长度与重排、事务第 N 项验证/发布失败、资源租约、Prefab 覆盖、revision、Dirty 和刷新次数。C# Inspector 与原生多目标 Inspector 的接入由对应 OpenSpec 任务继续完成。

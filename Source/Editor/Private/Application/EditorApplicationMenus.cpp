@@ -789,6 +789,16 @@ void EditorApplication::DrawMainMenuBar()
 			DrawManagedMenus("File");
 			ImGui::EndMenu();
 		}
+		const auto canReplayInspectorEdit = [this](bool redo)
+		{
+			return project && documents && !play.Active() && documents->CanReplayInspectorEdit(redo) &&
+			       !HasActiveReferencePickerSession(ImGui::GetCurrentContext());
+		};
+		const auto replayInspectorEdit = [this](bool redo)
+		{
+			const auto replayed = documents->ReplayInspectorEdit(project->components, redo);
+			workspaceError = replayed ? String{} : replayed.error;
+		};
 		if (Icons::BeginMenu("Edit"))
 		{
 			if (Icons::MenuItem("Cut", "Ctrl+X", false, canCopyGameObjects))
@@ -839,10 +849,14 @@ void EditorApplication::DrawMainMenuBar()
 				workspaceError = selectionContext.Clear() ? String{} : String("Selection could not be cleared yet");
 			}
 			ImGui::Separator();
-			ImGui::BeginDisabled();
-			Icons::MenuItem("Undo", "Ctrl+Z");
-			Icons::MenuItem("Redo", "Ctrl+Y");
-			ImGui::EndDisabled();
+			if (Icons::MenuItem("Undo Inspector Edit", "Ctrl+Z", false, canReplayInspectorEdit(false)))
+			{
+				replayInspectorEdit(false);
+			}
+			if (Icons::MenuItem("Redo Inspector Edit", "Ctrl+Y", false, canReplayInspectorEdit(true)))
+			{
+				replayInspectorEdit(true);
+			}
 			if (Icons::MenuItem("External Tools", nullptr, showExternalTools))
 			{
 				showExternalTools = !showExternalTools;
@@ -1527,6 +1541,20 @@ void EditorApplication::DrawMainMenuBar()
 		ImGui::EndMainMenuBar();
 		if (editorShortcutsAllowed && !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive())
 		{
+			const bool historyShortcut =
+			    windowShortcutInput.KeyCtrl && !windowShortcutInput.KeyAlt &&
+			    !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+			const bool pressedZ = historyShortcut && ImGui::IsKeyPressed(ImGuiKey_Z, false);
+			if (pressedZ && !windowShortcutInput.KeyShift && canReplayInspectorEdit(false))
+			{
+				replayInspectorEdit(false);
+			}
+			else if (((pressedZ && windowShortcutInput.KeyShift) ||
+			          (historyShortcut && !windowShortcutInput.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Y, false))) &&
+			         canReplayInspectorEdit(true))
+			{
+				replayInspectorEdit(true);
+			}
 			if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
 			{
 				auto saved = fileCommands.Execute("file.save", menuCommandContext, menuCommandContext);
