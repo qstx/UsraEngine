@@ -1,5 +1,6 @@
 #include <Assets/ProjectBrowserPanel.hpp>
 #include <Ui/EditorIcons.hpp>
+#include <Ui/InspectorLayout.hpp>
 #include <Assets/ExternalProjectImport.hpp>
 #include <Core/StringInterop.hpp>
 #include <Inspector/SceneInspectorPanel.hpp>
@@ -43,6 +44,37 @@ void Expect(bool condition, const char* message)
 	if (!condition)
 	{
 		throw std::runtime_error(message);
+	}
+}
+
+void TestInspectorLayout()
+{
+	for (const float scale : {1.f, 1.5f, 2.f})
+	{
+		for (const float width : {280.f, 320.f, 420.f, 600.f})
+		{
+			const float fontSize = scale * 17.f;
+			const float content = (width - 28.f) * scale;
+			const auto scalar = InspectorLayout::Measure(content, fontSize);
+			Expect(!scalar.stacked && scalar.field >= 5.f * fontSize && scalar.label + scalar.field < content,
+			       "Inspector scalar columns exceed the content width");
+			for (const int axes : {2, 3, 4})
+			{
+				const float minimum = axes * fontSize * 3.4f;
+				const auto vector = InspectorLayout::Measure(content, fontSize, minimum);
+				Expect(vector.stacked ? vector.field == content && vector.label == content
+				                      : vector.field >= minimum && vector.field + vector.label < content,
+				       "Inspector vector stole space from the label or extended beyond the window");
+				if (axes == 3)
+				{
+					Expect(!vector.stacked, "Transform should fit in a single row at 280 logical pixels");
+				}
+				if (axes == 4 && width == 280.f)
+				{
+					Expect(vector.stacked, "Narrow four-component properties must wrap as a group");
+				}
+			}
+		}
 	}
 }
 
@@ -520,6 +552,7 @@ int main()
 		int width = 0;
 		int height = 0;
 		io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+		TestInspectorLayout();
 		TestPanels(root / "Scene", Ursa::ResourceKind::Scene);
 		TestPanels(root / "Prefab", Ursa::ResourceKind::Prefab);
 		TestProjectKeyboardRename(root / "ProjectKeyboardRename");
