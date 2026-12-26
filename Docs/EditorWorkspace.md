@@ -4,11 +4,17 @@
 
 编辑器使用深色主题。主窗口按可用宽高限制系统 DPI 放大比例，以 1280×720 和 17 像素基础字号为参照。工具栏左侧显示当前文件及未保存标记，中间为播放、暂停、单步，右侧为脚本编译进度和诊断入口。Scene 宽度不足时，部分设置仅显示图标，悬停可查看说明。
 
-Project 面板较宽时，路径和缩略图大小与导航按钮同行，面包屑与搜索框同行。面板缩窄后，路径和缩放控件移到底部，筛选按钮可换行。选中对象或资源后可在 Inspector 查看其属性。
+Project 顶栏用于创建、导航和搜索筛选，右侧内容区的面包屑用于切换目录。底栏放选中摘要与缩略图大小。Scene 将手形、平移、旋转和缩放排列在画面上方，工具栏空间不足时从更多菜单访问次要选项。选中对象或资源后可在 Inspector 查看其属性。
 
-以下为 Windows 200% 缩放下的 1280×720 实机截图，使用 Demo 的 Range 场景。另见[调整前的工作区](Images/EditorWorkspace/Before.png)和[播放中的 Game 视图](Images/EditorWorkspace/Game.png)。这些截图用于说明界面布局，游戏画面回归仍使用独立的 Game 渲染目标。
+下图是 1280×720 的 Debug 编辑器在 Demo 副本中选中 Ranger 的实机读回。默认右栏下，Transform、Character Controller、脚本引用和 Health 在首屏可见。RangeController 声明的 14 个字段按源码顺序显示，场景只保存了三个引用；未存储的 Health 显示默认值 100。查看不会产生未保存修改。
 
-![默认 Scene 工作区](Images/EditorWorkspace/Scene.png)
+![选中 Ranger 的工作区](Images/EditorWorkspace/Ranger.png)
+
+要复测，在 Engine 根目录构建 `UrsaEditorWorkspaceWindowTests`，用只含 Demo 的 `Assets` 和 `ProjectSettings` 的隔离副本替换下方路径。测试使用独立用户设置，待脚本可用后按持久 ID 选中实例，检查选择、诊断与 Dirty 状态并从编辑器交换链截取画面；它与游戏渲染目标的回归截图是两项不同的检查。
+
+```powershell
+Build/VS2026-Tests/Debug/UrsaEditorWorkspaceWindowTests.exe --capture-inspector "<Demo副本>" prj:Tests/Range/Range.ursascene c099dbeb-90a2-411b-9a76-5ba4ea70f378 "Build/Ranger.png"
+```
 
 窗口布局按项目保存在当前用户设置中；面板显隐状态保存在项目 `Library/Editor/Workspace/PanelVisibility.json`。清理项目 Library 会重置面板显隐设置；布局文件独立保存在用户数据目录。
 
@@ -21,7 +27,7 @@ Windows 的 `UrsaEditor.exe` 同时嵌入 `Source/Editor/Resources/UrsaEditor.ic
 ## 菜单与运行控制
 
 - **File**：保存当前文档、关闭文档或退出 Editor。关闭未保存文档时会询问保存、丢弃或取消。
-- **Edit**：Undo、Redo 目前保持禁用；External Tools 在打开时显示工具窗口。
+- **Edit**：Undo Inspector Edit、Redo Inspector Edit 用于撤销、重做场景与 Prefab 检视器属性编辑；External Tools 在打开时显示工具窗口。
 - **Assets**：刷新资源、创建文件夹/场景/Prefab/材质/纹理，以及重命名单个可写源资源（F2）。
 - **GameObject**：在当前 Scene 的选中节点下创建空对象；未选节点时创建 Scene 根对象。
 - **Component**：按类别显示当前 GameObject 可添加的组件，包括项目注册的 C# 组件。
@@ -45,11 +51,11 @@ Windows 的 `UrsaEditor.exe` 同时嵌入 `Source/Editor/Resources/UrsaEditor.ic
 
 右键菜单按命中目标捕获上下文：Hierarchy 行保留当前选择组，空白区以根级创建为目标；Project 资源/目录/空白区分别提供适用的 Open、Rename、Move、Delete、Reimport 或 Create；组件标题提供 Remove Component；Scene 画面提供 Create Empty；Console 日志提供 Copy Message 和有上下文时的 Locate。引用字段旁的 `...` 提供 Select、Clear 和可用时的 Locate，Select 打开带搜索、候选预览和接受/取消的对象选择器。面板背景菜单的 Close Panel 只改变面板可见状态，Reset Layout 恢复工作区布局。
 
-Undo/Redo 仍不可用并以禁用状态显示；文档/About 等尚未实现的帮助入口也显示为禁用。未实现操作不会作为可执行快捷键注册。
+Ctrl+Z 撤销当前 Scene 或 Prefab 的 Inspector 属性修改，Ctrl+Y 或 Ctrl+Shift+Z 重做。连续拖动按一次操作记录，最多保留 64 步；文本编辑和弹窗优先处理键盘。切换文档、增删组件、调整层级、Gizmo 编辑、向源 Prefab 应用或还原等未纳入历史的操作会隔断历史。资产草稿和 Play 副本不进入这条历史。
 
 ### 菜单交互验收
 
-Release UI 验收以 ImGui 多帧输入验证真实右键和菜单项点击：`UrsaReferencePickerTests` 覆盖引用字段 Clear、Select、Locate，并检查 Locate 不遗留选择弹窗；`UrsaEditorIconsTests` 覆盖 Console 日志右键复制/定位、导航上下文传递，以及关闭面板不改变文档 Dirty/Revision。该组在 2026-10-25 Release 配置通过。Undo/Redo 与未实现帮助入口通过菜单禁用状态和命令注册点检查；编辑操作不创建撤销历史。
+Release UI 验收以 ImGui 多帧输入验证真实右键和菜单项点击：`UrsaReferencePickerTests` 覆盖引用字段 Clear、Select、Locate，并检查 Locate 不遗留选择弹窗；`UrsaEditorIconsTests` 覆盖 Console 日志右键复制/定位、导航上下文传递，以及关闭面板不改变文档 Dirty/Revision。该组在 2026-10-25 Release 配置通过。历史测试见 `UrsaEditorDocumentsTests`。
 
 ## Project 面板
 
@@ -57,7 +63,7 @@ Release UI 验收以 ImGui 多帧输入验证真实右键和菜单项点击：`U
 
 Project 左侧显示 `Assets` 文件夹树，右侧显示所选文件夹中的直接内容。展开箭头展开子目录；选择文件夹会更新内容视图。顶部路径按钮可以返回 Assets 或跳到上级目录。搜索会按资源名称和相对路径查找项目资产。
 
-单击资源会选中它并在 Inspector 显示路径、GUID、资源类型和导入器信息。双击资源或在右键菜单选择 Open，会打开对应的 Scene、Prefab、材质、纹理或导入器视图。右键文件夹可在该目录下创建资源或子文件夹。选中单个可写源资源后按 F2，或从右键菜单选择 Rename Selected，可打开重命名对话框；多选、导入子资源和只读资源不可用。`.meta` 文件由资产数据库管理，不单独显示。
+单击资源会在 Inspector 显示名称和可用设置。展开 Details 可查看、复制路径、GUID 和 local ID。双击资源或在右键菜单选择 Open，会打开对应的 Scene、Prefab、材质、纹理或导入器视图。右键文件夹可在该目录下创建资源或子文件夹。选中单个可写源资源后按 F2，或从右键菜单选择 Rename Selected，可打开重命名对话框；多选、导入子资源和只读资源不可用。`.meta` 文件由资产数据库管理，不单独显示。
 
 创建资源时，留空 Asset path 会在当前文件夹使用默认名称。创建文件夹时，留空 New folder name 会创建 `New Folder`。重命名时在 Asset path 中输入目标虚拟相对路径；资产 GUID 在移动或改名后保持不变。
 
@@ -81,7 +87,7 @@ Scene 面板提供 Transform Gizmo。Game 面板在 Play 模式显示运行画�
 
 ## Console
 
-Console 实时显示 Engine、Editor 和脚本日志的日期时间、等级、来源分类与消息。Trace、Debug、Info、Warning 和 Error 复选框只筛选显示内容；Clear 清空 Editor 的内存历史，不会删除日志文件。若日志记录携带资源路径或 GameObject ID，选择 Locate 会跳到对应资源或对象。
+Console 优先显示消息、级别和重复次数，时间和来源可按需显示。Messages、Warnings、Errors 只筛选显示内容；Clear 清空 Editor 的内存历史，不会删除日志文件。若日志记录携带资源路径或 GameObject ID，选择 Locate 会跳到对应资源或对象。
 
 ## Editor 字体
 

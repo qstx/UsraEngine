@@ -1,3 +1,4 @@
+#include <Ui/InspectorLayout.hpp>
 #include <Ui/EditorIcons.hpp>
 #include <Ui/ImGuiInspectorUI.hpp>
 #include <imgui.h>
@@ -6,19 +7,23 @@ namespace Ursa::Editor
 {
 Result<bool> ImGuiInspectorUI::Checkbox(const String& label, bool& value)
 {
-	return Result<bool>::Success(ImGui::Checkbox(label.c_str(), &value));
+	InspectorLayout::Prefix(label.c_str());
+	const String id = "##" + label;
+	return Result<bool>::Success(ImGui::Checkbox(id.c_str(), &value));
 }
 
 Result<bool> ImGuiInspectorUI::Float(const String& label, Float32& value, Float32 minimum, Float32 maximum,
                                      Float32 speed)
 {
-	return Result<bool>::Success(ImGui::DragFloat(label.c_str(), &value, speed, minimum, maximum));
+	return Result<bool>::Success(InspectorLayout::DragFloat(label.c_str(), &value, speed, minimum, maximum));
 }
 
 Result<bool> ImGuiInspectorUI::Color(const String& label, Ursa::Color& value)
 {
 	Float32 channels[4]{value.red, value.green, value.blue, value.alpha};
-	if (!ImGui::ColorEdit4(label.c_str(), channels))
+	InspectorLayout::Prefix(label.c_str());
+	const String id = "##" + label;
+	if (!ImGui::ColorEdit4(id.c_str(), channels))
 	{
 		return Result<bool>::Success(false);
 	}
@@ -37,7 +42,9 @@ Result<bool> ImGuiInspectorUI::Select(const String& label, const Vector<Inspecto
 			break;
 		}
 	}
-	if (!ImGui::BeginCombo(label.c_str(), current.c_str()))
+	InspectorLayout::Prefix(label.c_str());
+	const String id = "##" + label;
+	if (!ImGui::BeginCombo(id.c_str(), current.c_str()))
 	{
 		return Result<bool>::Success(false);
 	}

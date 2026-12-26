@@ -1,3 +1,4 @@
+#include <Ui/InspectorLayout.hpp>
 #include <Assets/ProjectBrowserModel.hpp>
 #include <Assets/AssetPreviewContent.hpp>
 #include <Ui/EditorIcons.hpp>
@@ -50,10 +51,7 @@ InspectorEditGesture CurrentInspectorGesture(const EditorSelectionContext* selec
 
 bool DrawInspectorComponentFoldout(Icons::Icon icon, const char* label)
 {
-	Icons::Inline(icon);
-	ImGui::SameLine();
-	ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-	return ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen);
+	return InspectorLayout::Header(icon, label);
 }
 
 bool IsComponentMenuCommandAllowed(ComponentMenuCommand command, UInt32 capabilities)
@@ -87,11 +85,11 @@ bool DrawCameraInspectorFields(CameraComponent& camera, String& diagnostic)
 	Float32 fieldOfView = camera.verticalFovRadians * RadiansToDegrees;
 	Float32 nearPlane = camera.nearPlane;
 	Float32 farPlane = camera.farPlane;
-	bool edited = ImGui::DragFloat("Field of View", &fieldOfView, 0.5f, 1.f, 179.f, "%.1f°");
+	bool edited = InspectorLayout::DragFloat("Field of View", &fieldOfView, 0.5f, 1.f, 179.f, "%.1f°");
 	ImGui::TextUnformatted("Clipping Planes");
 	ImGui::Indent();
-	edited |= ImGui::DragFloat("Near", &nearPlane, 0.01f, 0.001f, 10000.f, "%.3f");
-	edited |= ImGui::DragFloat("Far", &farPlane, 0.1f, 0.002f, 100000.f, "%.3f");
+	edited |= InspectorLayout::DragFloat("Near", &nearPlane, 0.01f, 0.001f, 10000.f, "%.3f");
+	edited |= InspectorLayout::DragFloat("Far", &farPlane, 0.1f, 0.002f, 100000.f, "%.3f");
 	ImGui::Unindent();
 	if (!edited)
 	{
@@ -323,12 +321,21 @@ Result<bool> DrawGameObjectGroupProperties(
 			return Result<bool>::Failure(tag.error);
 		}
 		String tagValue = ToUrsaString(tag.value.at("Value").get<std::string>());
-		const Float32 tagLayerWidth = std::max(60.f, (ImGui::GetContentRegionAvail().x - 72.f) * 0.5f);
+		const float tagLabel = ImGui::CalcTextSize("Tag").x;
+		const float layerLabelWidth = ImGui::CalcTextSize("Layer").x;
+		const float availableWidth = ImGui::GetContentRegionAvail().x;
+		const float gap = ImGui::GetStyle().ItemSpacing.x;
+		const bool stacked = availableWidth < 15.f * ImGui::GetFontSize();
+		const Float32 tagLayerWidth =
+		    std::max(1.f, stacked ? availableWidth - layerLabelWidth - gap
+		                          : (availableWidth - tagLabel - layerLabelWidth - 3.f * gap) * 0.5f);
+		InspectorLayout::Label("Tag", stacked ? layerLabelWidth : tagLabel);
+		ImGui::SameLine();
 		ImGui::SetNextItemWidth(tagLayerWidth);
 		ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, tag.value.value("HasMultipleDifferentValues", false));
 		const char* selectedTag = tag.value.value("HasMultipleDifferentValues", false) ? "<Mixed>" : tagValue.c_str();
 		bool tagChanged = false;
-		if (ImGui::BeginCombo("Tag", selectedTag))
+		if (ImGui::BeginCombo("##Tag", selectedTag))
 		{
 			for (const auto& candidate : tagLayerSettings.tags)
 			{
@@ -361,7 +368,12 @@ Result<bool> DrawGameObjectGroupProperties(
 			}
 			changed = true;
 		}
-		Icons::SameLine();
+		if (!stacked)
+		{
+			ImGui::SameLine();
+		}
+		InspectorLayout::Label("Layer", layerLabelWidth);
+		ImGui::SameLine();
 		const auto layer = group.DescribeProperty("/Fields/layer");
 		if (!layer)
 		{
@@ -377,7 +389,7 @@ Result<bool> DrawGameObjectGroupProperties(
 		const String selectedLayerLabel = mixedLayer ? String("<Mixed>") : layerLabel(layerValue);
 		ImGui::SetNextItemWidth(tagLayerWidth);
 		String layerError;
-		if (ImGui::BeginCombo("Layer", selectedLayerLabel.c_str()))
+		if (ImGui::BeginCombo("##Layer", selectedLayerLabel.c_str()))
 		{
 			for (UInt32 candidate = 0; candidate < 32; ++candidate)
 			{
@@ -432,7 +444,8 @@ Result<bool> DrawGameObjectGroupProperties(
 		if (ImGui::BeginTable("##TransformVector", componentCount + 1,
 		                      ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings))
 		{
-			ImGui::TableSetupColumn("##Label", ImGuiTableColumnFlags_WidthFixed, 76.f);
+			ImGui::TableSetupColumn("##Label", ImGuiTableColumnFlags_WidthFixed,
+			                        std::min(ImGui::GetContentRegionAvail().x * 0.32f, ImGui::GetFontSize() * 9.f));
 			for (int index = 0; index < componentCount; ++index)
 			{
 				ImGui::TableSetupColumn(axisLabels[index], ImGuiTableColumnFlags_WidthStretch);
@@ -514,7 +527,8 @@ Result<bool> DrawGameObjectGroupProperties(
 		if (ImGui::BeginTable("##TransformRotation", 4,
 		                      ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings))
 		{
-			ImGui::TableSetupColumn("##Label", ImGuiTableColumnFlags_WidthFixed, 76.f);
+			ImGui::TableSetupColumn("##Label", ImGuiTableColumnFlags_WidthFixed,
+			                        std::min(ImGui::GetContentRegionAvail().x * 0.32f, ImGui::GetFontSize() * 9.f));
 			for (int index = 0; index < 3; ++index)
 			{
 				ImGui::TableSetupColumn(axisLabels[index], ImGuiTableColumnFlags_WidthStretch);
@@ -564,12 +578,9 @@ Result<bool> DrawGameObjectGroupProperties(
 		auto applied = apply(ToUrsaString("/Fields/rotation"));
 		return applied ? Result<bool>::Success(true) : Result<bool>::Failure(applied.error);
 	};
-	Icons::Inline(Icons::Icon::Move);
-	ImGui::SameLine();
-	ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-	const bool transformOpen = ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen);
+	const bool transformOpen = DrawInspectorComponentFoldout(Icons::Icon::Move, "Transform");
 	const bool managedActionsVisible = transformOpen && static_cast<bool>(managedTransformInspector);
-	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ImGui::GetFrameHeight());
+	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - std::max(28.f, ImGui::GetFrameHeight()));
 	if (Icons::Button("TransformActions", Icons::Icon::More, "Transform actions"))
 	{
 		ImGui::OpenPopup("TransformActions");
@@ -1027,8 +1038,9 @@ Result<bool> DrawGroupColor(SerializedObjectGroup& group, const GroupCommitObser
 }
 
 Result<bool> DrawDefaultScriptComponentGroup(const ComponentTargetGroup& componentGroup, Size primaryIndex,
-                                             const ComponentRegistry& registry, ComponentInspectorContext& context,
-                                             ComponentLoadContext& loadContext, ProjectWorkspace& workspace,
+                                             const ComponentRegistry& registry, ComponentEditors& componentEditors,
+                                             ComponentInspectorContext& context, ComponentLoadContext& loadContext,
+                                             ProjectWorkspace& workspace,
                                              const Vector<ScriptTypeDescriptor>* scriptTypes, Scene* scene,
                                              SceneDraft* draft)
 {
@@ -1039,7 +1051,8 @@ Result<bool> DrawDefaultScriptComponentGroup(const ComponentTargetGroup& compone
 	saveContext.serialization = &loadContext;
 	for (Component* component : componentGroup.targets)
 	{
-		auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext);
+		auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext,
+		                                           componentEditors.FindScriptType(*component));
 		if (!serialized)
 		{
 			return Result<bool>::Failure(serialized.error);
@@ -1095,10 +1108,7 @@ Result<bool> DrawDefaultScriptComponentGroup(const ComponentTargetGroup& compone
 		SerializedJson candidate = described.value.at("Value");
 		String elementKind = ToUrsaString(described.value.value("ElementKind", std::string("Unsupported")));
 		ImGui::PushID(fieldName.c_str());
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(fieldName.c_str());
-		ImGui::SameLine(150.0f);
-		ImGui::SetNextItemWidth(-1.0f);
+		InspectorLayout::Prefix(described.value.value("DisplayName", ToStdString(fieldName)).c_str());
 		ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, described.value.value("HasMultipleDifferentValues", false));
 		ReferencePickerTransaction pickerTransaction;
 		pickerTransaction.capture = [&group, path] { return group.TargetValues(path); };
@@ -1184,8 +1194,8 @@ Result<bool> DrawNativeComponentGroup(const ComponentTargetGroup& componentGroup
 		ImGui::SeparatorText(type.c_str());
 		if (!componentEditors.SupportsMultipleObjects(type))
 		{
-			return DrawDefaultScriptComponentGroup(componentGroup, primaryIndex, registry, inspectorContext,
-			                                       loadContext, workspace, scriptTypes, scene, draft);
+			return DrawDefaultScriptComponentGroup(componentGroup, primaryIndex, registry, componentEditors,
+			                                       inspectorContext, loadContext, workspace, scriptTypes, scene, draft);
 		}
 		const auto* editor = componentEditors.Find(type);
 		if (!editor || primaryIndex >= componentGroup.targets.size())
@@ -1249,7 +1259,8 @@ Result<bool> DrawNativeComponentGroup(const ComponentTargetGroup& componentGroup
 	saveContext.serialization = &loadContext;
 	for (Component* component : componentGroup.targets)
 	{
-		auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext);
+		auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext,
+		                                           componentEditors.FindScriptType(*component));
 		if (!serialized)
 		{
 			return Result<bool>::Failure(serialized.error);
@@ -1527,7 +1538,10 @@ bool DrawAddComponentBrowser(ComponentEditors& componentEditors, ComponentInspec
                              const Vector<ScriptTypeDescriptor>* scriptTypes,
                              const Vector<GameObject::Ptr>& selectedObjects)
 {
-	if (Icons::Button("Add Component"))
+	const float space = ImGui::GetContentRegionAvail().x;
+	const float buttonWidth = std::min(space, ImGui::GetFontSize() * 12.f);
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (space - buttonWidth) * 0.5f);
+	if (ImGui::Button("Add Component", {buttonWidth, 0.f}))
 	{
 		ImGui::OpenPopup("AddComponentPopup");
 	}
@@ -2020,21 +2034,21 @@ bool DrawDirectionalShadowControls(DirectionalLightComponent& light, String& dia
 		changed |= static_cast<bool>(set);
 	}
 	Float32 strength = light.ShadowStrength();
-	if (ImGui::DragFloat("Shadow Strength", &strength, 0.01f, 0.0f, 1.0f))
+	if (InspectorLayout::DragFloat("Shadow Strength", &strength, 0.01f, 0.0f, 1.0f))
 	{
 		auto set = light.SetShadowStrength(strength);
 		diagnostic = set ? String{} : set.error;
 		changed |= static_cast<bool>(set);
 	}
 	Float32 bias = light.ShadowBias();
-	if (ImGui::DragFloat("Shadow Bias", &bias, 0.0001f, 0.0f, 1.0f))
+	if (InspectorLayout::DragFloat("Shadow Bias", &bias, 0.0001f, 0.0f, 1.0f))
 	{
 		auto set = light.SetShadowBias(bias);
 		diagnostic = set ? String{} : set.error;
 		changed |= static_cast<bool>(set);
 	}
 	Float32 normalBias = light.ShadowNormalBias();
-	if (ImGui::DragFloat("Shadow Normal Bias", &normalBias, 0.001f, 0.0f, 10.0f))
+	if (InspectorLayout::DragFloat("Shadow Normal Bias", &normalBias, 0.001f, 0.0f, 10.0f))
 	{
 		auto set = light.SetShadowNormalBias(normalBias);
 		diagnostic = set ? String{} : set.error;
@@ -3057,9 +3071,9 @@ bool DrawSerializedScriptValue(nlohmann::json& value, const String& kind, const 
 	return false;
 }
 
-bool DrawSerializedScriptFields(Scripting::ScriptBehaviourComponent& component, ProjectWorkspace& workspace,
-                                const ComponentInspectorContext& context, String& diagnostic,
-                                const Vector<ScriptTypeDescriptor>* scriptTypes)
+bool DrawSerializedScriptFields(Scripting::ScriptBehaviourComponent& component, ComponentEditors& componentEditors,
+                                ProjectWorkspace& workspace, const ComponentInspectorContext& context,
+                                String& diagnostic, const Vector<ScriptTypeDescriptor>* scriptTypes)
 {
 	if (scriptTypes)
 	{
@@ -3085,62 +3099,37 @@ bool DrawSerializedScriptFields(Scripting::ScriptBehaviourComponent& component, 
 		}
 	}
 	auto serialized =
-	    SerializedObject::Create(component, context.loadContext ? &context.loadContext->Resources() : nullptr);
+	    SerializedObject::Create(component, context.loadContext ? &context.loadContext->Resources() : nullptr,
+	                             componentEditors.FindScriptType(component));
 	if (!serialized)
 	{
 		diagnostic = serialized.error;
 		ImGui::TextDisabled("Script fields are unavailable; serialized payload is preserved.");
 		return false;
 	}
-	nlohmann::json payload;
-	try
-	{
-		payload = nlohmann::json::parse(ToStdString(component.SerializedPayload()));
-	}
-	catch (const nlohmann::json::exception& error)
-	{
-		diagnostic = ToUrsaString(error.what());
-		return false;
-	}
-	if (!payload.contains("Fields") || !payload["Fields"].is_object() || !payload.contains("FieldTypes") ||
-	    !payload["FieldTypes"].is_object())
-	{
-		ImGui::TextDisabled("This script has no available field schema.");
-		return false;
-	}
 	bool staged = false;
-	for (const auto& field : payload["Fields"].items())
+	for (const auto& path : serialized.value->PropertyPaths())
 	{
-		const String name = ToUrsaString(field.key());
-		if (!payload["FieldTypes"].contains(field.key()))
+		auto property = serialized.value->FindProperty(path);
+		auto description = serialized.value->DescribeProperty(path);
+		if (!property || !description)
 		{
-			ImGui::TextDisabled("%s (unknown saved field; preserved)", name.c_str());
+			ImGui::TextDisabled("%s (unavailable)", path.c_str());
 			continue;
 		}
-		const auto& descriptor = payload["FieldTypes"][field.key()];
-		if (!descriptor.is_object() || !descriptor.contains("Kind") || !descriptor["Kind"].is_string())
+		auto current = property.value.Value();
+		if (!current)
 		{
-			ImGui::TextDisabled("%s (invalid field descriptor)", name.c_str());
+			ImGui::TextDisabled("%s (unavailable)", path.c_str());
 			continue;
 		}
-		String kind = ToUrsaString(descriptor["Kind"].get<std::string>());
-		String elementKind;
-		if (descriptor.contains("ElementKind") && descriptor["ElementKind"].is_string())
-		{
-			elementKind = ToUrsaString(descriptor["ElementKind"].get<std::string>());
-		}
-		auto property = serialized.value->FindProperty(String("/Fields/") + name);
-		if (!property)
-		{
-			ImGui::TextDisabled("%s (unavailable)", name.c_str());
-			continue;
-		}
-		ImGui::PushID(name.c_str());
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(name.c_str());
-		ImGui::SameLine(150.0f);
-		ImGui::SetNextItemWidth(-1.0f);
-		nlohmann::json candidate = field.value();
+		const auto& descriptor = description.value;
+		const String kind = ToUrsaString(descriptor.value("Kind", std::string("Unsupported")));
+		const String elementKind = ToUrsaString(descriptor.value("ElementKind", std::string{}));
+		const auto label = descriptor.value("DisplayName", ToStdString(path.substr(String("/Fields/").size())));
+		ImGui::PushID(path.c_str());
+		InspectorLayout::Prefix(label.c_str());
+		auto candidate = std::move(current.value);
 		if (DrawSerializedScriptValue(candidate, kind, elementKind, descriptor, workspace, context, scriptTypes))
 		{
 			auto set = property.value.SetValue(std::move(candidate));
@@ -3208,7 +3197,9 @@ Result<bool> DrawSceneInspector(
 		                                           drawInspector && selected && !hierarchyChanged.value);
 		if (drawInspector)
 		{
+			InspectorLayout::Density density;
 			ImGui::Begin("Inspector", inspectorOpen);
+
 			Icons::DrawPanelContextMenu("PrefabInspectorPanelActions", inspectorOpen);
 			if (!selected)
 			{
@@ -3478,7 +3469,8 @@ Result<bool> DrawSceneInspector(
 						{
 							ComponentSaveContext saveContext;
 							saveContext.serialization = &loadContext;
-							auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext);
+							auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext,
+							                                           componentEditors.FindScriptType(*component));
 							if (!serialized || !serialized.value->Snapshot().contains("Fields"))
 							{
 								diagnostic = serialized ? "Component has no serialized fields" : serialized.error;
@@ -3495,7 +3487,8 @@ Result<bool> DrawSceneInspector(
 						{
 							ComponentSaveContext saveContext;
 							saveContext.serialization = &loadContext;
-							auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext);
+							auto serialized = SerializedObject::Create(*component, registry, loadContext, saveContext,
+							                                           componentEditors.FindScriptType(*component));
 							if (!serialized)
 							{
 								diagnostic = serialized.error;
@@ -3615,7 +3608,7 @@ Result<bool> DrawSceneInspector(
 								ImGui::EndDragDropSource();
 							}
 						}
-						ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - 28.f);
+						ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - std::max(28.f, ImGui::GetFrameHeight()));
 						if (Icons::Button("ComponentActions", Icons::Icon::More, "Component actions"))
 						{
 							ImGui::OpenPopup("PrefabComponentActions");
@@ -3787,8 +3780,8 @@ Result<bool> DrawSceneInspector(
 							}
 							else if (auto* scriptData = dynamic_cast<Scripting::ScriptBehaviourComponent*>(component))
 							{
-								changed |= DrawSerializedScriptFields(*scriptData, workspace, inspectorContext,
-								                                      diagnostic, scriptTypes);
+								changed |= DrawSerializedScriptFields(*scriptData, componentEditors, workspace,
+								                                      inspectorContext, diagnostic, scriptTypes);
 							}
 							else if (HasMeshInspector(*component))
 							{
@@ -3809,7 +3802,7 @@ Result<bool> DrawSceneInspector(
 							else if (auto* light = dynamic_cast<DirectionalLightComponent*>(component))
 							{
 								Ursa::Float32 intensity = light->Intensity();
-								if (ImGui::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f))
+								if (InspectorLayout::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f))
 								{
 									light->SetIntensity(intensity);
 									changed = true;
@@ -3820,8 +3813,8 @@ Result<bool> DrawSceneInspector(
 							{
 								Ursa::Float32 intensity = pointLight->Intensity();
 								Ursa::Float32 range = pointLight->Range();
-								bool edited = ImGui::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f);
-								edited |= ImGui::DragFloat("Range", &range, 0.05f, 0.001f, 10000.f);
+								bool edited = InspectorLayout::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f);
+								edited |= InspectorLayout::DragFloat("Range", &range, 0.05f, 0.001f, 10000.f);
 								if (edited)
 								{
 									pointLight->SetIntensity(intensity);
@@ -3946,7 +3939,9 @@ Result<bool> DrawSceneInspector(
 	                                           drawInspector && selected && !hierarchyChanged.value);
 	if (drawInspector)
 	{
+		InspectorLayout::Density density;
 		ImGui::Begin("Inspector", inspectorOpen);
+
 		Icons::DrawPanelContextMenu("SceneInspectorPanelActions", inspectorOpen);
 		if (!selected)
 		{
@@ -4204,7 +4199,7 @@ Result<bool> DrawSceneInspector(
 								ImGui::EndDragDropSource();
 							}
 						}
-						ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - 28.f);
+						ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - std::max(28.f, ImGui::GetFrameHeight()));
 						if (Icons::Button("ComponentActions", Icons::Icon::More, "Component actions"))
 						{
 							ImGui::OpenPopup("SceneComponentActions");
@@ -4425,7 +4420,8 @@ Result<bool> DrawSceneInspector(
 							ComponentSaveContext saveContext;
 							saveContext.scene = &scene;
 							saveContext.serialization = &loadContext;
-							auto serialized = SerializedObject::Create(*object, registry, loadContext, saveContext);
+							auto serialized = SerializedObject::Create(*object, registry, loadContext, saveContext,
+							                                           componentEditors.FindScriptType(*object));
 							if (!serialized || !serialized.value->Snapshot().contains("Fields"))
 							{
 								diagnostic = serialized ? "Component has no serialized fields" : serialized.error;
@@ -4446,7 +4442,8 @@ Result<bool> DrawSceneInspector(
 							ComponentSaveContext saveContext;
 							saveContext.scene = &scene;
 							saveContext.serialization = &loadContext;
-							auto serialized = SerializedObject::Create(*object, registry, loadContext, saveContext);
+							auto serialized = SerializedObject::Create(*object, registry, loadContext, saveContext,
+							                                           componentEditors.FindScriptType(*object));
 							if (!serialized)
 							{
 								diagnostic = serialized.error;
@@ -4597,8 +4594,8 @@ Result<bool> DrawSceneInspector(
 							}
 							else if (auto* scriptData = dynamic_cast<Scripting::ScriptBehaviourComponent*>(object))
 							{
-								changed |= DrawSerializedScriptFields(*scriptData, workspace, inspectorContext,
-								                                      diagnostic, scriptTypes);
+								changed |= DrawSerializedScriptFields(*scriptData, componentEditors, workspace,
+								                                      inspectorContext, diagnostic, scriptTypes);
 							}
 							else if (HasMeshInspector(*object))
 							{
@@ -4633,7 +4630,7 @@ Result<bool> DrawSceneInspector(
 									changed |= static_cast<bool>(set);
 								}
 								Ursa::Float32 intensity = directional->Intensity();
-								if (ImGui::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f))
+								if (InspectorLayout::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f))
 								{
 									auto set = directional->SetIntensity(intensity);
 									diagnostic = set ? String{} : set.error;
@@ -4653,13 +4650,13 @@ Result<bool> DrawSceneInspector(
 								}
 								Ursa::Float32 intensity = point->Intensity();
 								Ursa::Float32 range = point->Range();
-								if (ImGui::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f))
+								if (InspectorLayout::DragFloat("Intensity", &intensity, 0.05f, 0.f, 10000.f))
 								{
 									auto set = point->SetIntensity(intensity);
 									diagnostic = set ? String{} : set.error;
 									changed |= static_cast<bool>(set);
 								}
-								if (ImGui::DragFloat("Range", &range, 0.05f, 0.001f, 10000.f))
+								if (InspectorLayout::DragFloat("Range", &range, 0.05f, 0.001f, 10000.f))
 								{
 									auto set = point->SetRange(range);
 									diagnostic = set ? String{} : set.error;
@@ -4742,7 +4739,9 @@ void DrawRuntimeSceneInspector(Scene& scene, EditorHierarchy& hierarchy, bool* i
 	{
 		return;
 	}
+	InspectorLayout::Density density;
 	ImGui::Begin("Inspector", inspectorOpen);
+
 	Icons::DrawPanelContextMenu("RuntimeInspectorPanelActions", inspectorOpen);
 	auto selected = hierarchy.SelectedGameObject(scene);
 	if (!selected)

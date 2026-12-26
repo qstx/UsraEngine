@@ -1,3 +1,4 @@
+#include <Ui/InspectorLayout.hpp>
 #include <Scripting/Bindings/EditorServices.hpp>
 #include <Ui/EditorIcons.hpp>
 #include <Assets/AssetPreviewExtension.hpp>
@@ -147,9 +148,7 @@ std::optional<Size> DrawReferencePicker(const String& controlScope, const String
                                         const String& currentKey)
 {
 	ImGui::BeginGroup();
-	ImGui::AlignTextToFramePadding();
-	ImGui::TextUnformatted(label.c_str());
-	ImGui::SameLine();
+	InspectorLayout::Prefix(label.c_str());
 	Vector<ReferencePickerOption> options;
 	options.reserve(candidates.size());
 	for (const auto& candidate : candidates)
@@ -471,10 +470,7 @@ Result<bool> EditorServices::InspectorComponentHeader(B::BindingCall& call, cons
 	RequireGui(call);
 	const String type = GuiString(componentType);
 	const String title = GuiString(label);
-	Icons::Inline(Icons::ForComponent(type, scriptComponent));
-	ImGui::SameLine();
-	ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-	const bool expanded = ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+	const bool expanded = InspectorLayout::Header(Icons::ForComponent(type, scriptComponent), title.c_str());
 	Scope(call).source.componentHeaderExpanded = expanded;
 	return Result<bool>::Success(expanded);
 }
@@ -519,11 +515,24 @@ Result<void> EditorServices::EndGroup(B::BindingCall& call)
 	return {};
 }
 
+namespace
+{
+String FieldLabel(EditorInvocation& scope, const String& label)
+{
+	if ((!scope.properties && !scope.propertyGroup) || label.empty() || label.rfind("##", 0) == 0)
+	{
+		return label;
+	}
+	InspectorLayout::Prefix(label.c_str());
+	return "##" + label;
+}
+} // namespace
+
 Result<bool> EditorServices::Toggle(B::BindingCall& call, const B::Utf8View& label, bool value, bool mixedValue)
 {
 	RequireGui(call);
 	MixedValueScope mixed(mixedValue);
-	Edited(call, ImGui::Checkbox(GuiString(label).c_str(), &value));
+	Edited(call, ImGui::Checkbox(FieldLabel(Scope(call), GuiString(label)).c_str(), &value));
 	return Result<bool>::Success(value);
 }
 
@@ -582,7 +591,7 @@ Result<Int64> EditorServices::IntField(B::BindingCall& call, const B::Utf8View& 
 {
 	RequireGui(call);
 	MixedValueScope mixed(mixedValue);
-	Edited(call, ImGui::InputScalar(GuiString(label).c_str(), ImGuiDataType_S64, &value));
+	Edited(call, ImGui::InputScalar(FieldLabel(Scope(call), GuiString(label)).c_str(), ImGuiDataType_S64, &value));
 	return Result<Int64>::Success(value);
 }
 
@@ -590,7 +599,7 @@ Result<UInt64> EditorServices::ULongField(B::BindingCall& call, const B::Utf8Vie
 {
 	RequireGui(call);
 	MixedValueScope mixed(mixedValue);
-	Edited(call, ImGui::InputScalar(GuiString(label).c_str(), ImGuiDataType_U64, &value));
+	Edited(call, ImGui::InputScalar(FieldLabel(Scope(call), GuiString(label)).c_str(), ImGuiDataType_U64, &value));
 	return Result<UInt64>::Success(value);
 }
 
@@ -600,7 +609,7 @@ Result<Float64> EditorServices::FloatField(B::BindingCall& call, const B::Utf8Vi
 	RequireGui(call);
 	MixedValueScope mixed(mixedValue);
 	Finite(value);
-	Edited(call, ImGui::InputDouble(GuiString(label).c_str(), &value));
+	Edited(call, ImGui::InputDouble(FieldLabel(Scope(call), GuiString(label)).c_str(), &value, 0.0, 0.0, "%.7g"));
 	Finite(value);
 	return Result<Float64>::Success(value);
 }
@@ -620,8 +629,9 @@ Result<Float64> EditorServices::SliderFloat(B::BindingCall& call, const B::Utf8V
 		throw std::runtime_error("SliderFloat requires finite, representable values and ordered bounds");
 	}
 	Float32 editedValue = static_cast<Float32>(value);
-	const bool changed = Edited(call, ImGui::SliderFloat(GuiString(label).c_str(), &editedValue,
-	                                                     static_cast<Float32>(minimum), static_cast<Float32>(maximum)));
+	const bool changed =
+	    Edited(call, ImGui::SliderFloat(FieldLabel(Scope(call), GuiString(label)).c_str(), &editedValue,
+	                                    static_cast<Float32>(minimum), static_cast<Float32>(maximum)));
 	return Result<Float64>::Success(changed ? editedValue : value);
 }
 
@@ -641,7 +651,7 @@ Result<Float64> EditorServices::DragFloat(B::BindingCall& call, const B::Utf8Vie
 		throw std::runtime_error("DragFloat requires finite, representable values and ordered bounds");
 	}
 	Float32 editedValue = static_cast<Float32>(value);
-	const String caption = GuiString(label);
+	const String caption = FieldLabel(Scope(call), GuiString(label));
 	const bool explicitSameValue = mixedValue && ExplicitMixedFloatInput(ImGui::GetID(caption.c_str()), editedValue);
 	const bool changed =
 	    ImGui::DragFloat(caption.c_str(), &editedValue, static_cast<Float32>(speed), static_cast<Float32>(minimum),
@@ -658,7 +668,7 @@ Result<B::Utf8View> EditorServices::TextField(B::BindingCall& call, const B::Utf
 	const String text = B::ReadString(value);
 	Vector<char> buffer(text.size() + 4096, 0);
 	std::memcpy(buffer.data(), text.data(), text.size());
-	const String caption = GuiString(label);
+	const String caption = FieldLabel(Scope(call), GuiString(label));
 	const ImGuiID id = ImGui::GetID(caption.c_str());
 	const bool changed = ImGui::InputText(caption.c_str(), buffer.data(), buffer.size());
 	const ImGuiInputTextState* input = ImGui::GetInputTextState(id);
@@ -677,11 +687,12 @@ Result<Int32> EditorServices::Popup(B::BindingCall& call, const B::Utf8View& lab
 	{
 		throw std::runtime_error("Popup selection is outside its options");
 	}
+	Scope(call).lastControlEdited = false;
 	const String preview = selected < 0 ? mixedValue ? "— Mixed —" : "" : names[static_cast<Size>(selected)];
 	bool opened = false;
 	{
 		MixedValueScope mixed(mixedValue);
-		opened = ImGui::BeginCombo(GuiString(label).c_str(), preview.c_str());
+		opened = ImGui::BeginCombo(FieldLabel(Scope(call), GuiString(label)).c_str(), preview.c_str());
 	}
 	if (opened)
 	{
@@ -708,7 +719,7 @@ Result<EditorServices::Vector2Value> EditorServices::Vector2Field(B::BindingCall
 	Finite(value.F_X);
 	Finite(value.F_Y);
 	Float32 values[]{value.F_X, value.F_Y};
-	Edited(call, ImGui::DragFloat2(GuiString(label).c_str(), values, 0.05f));
+	Edited(call, ImGui::DragFloat2(FieldLabel(Scope(call), GuiString(label)).c_str(), values, 0.05f));
 	return Result<Vector2Value>::Success({values[0], values[1]});
 }
 
@@ -721,7 +732,27 @@ Result<EditorServices::Vector3Value> EditorServices::Vector3Field(B::BindingCall
 	Finite(value.F_Y);
 	Finite(value.F_Z);
 	Float32 values[]{value.F_X, value.F_Y, value.F_Z};
-	Edited(call, ImGui::DragFloat3(GuiString(label).c_str(), values, 0.05f));
+	auto& scope = Scope(call);
+	if (scope.properties || scope.propertyGroup)
+	{
+		const String caption = GuiString(label);
+		InspectorLayout::Prefix(caption.c_str(), 3);
+		ImGui::PushID(caption.c_str());
+		bool edited = false;
+		for (int index = 0; index < 3; ++index)
+		{
+			ImGui::PushID(index);
+			InspectorLayout::Axis(index, 3);
+			edited |= ImGui::DragFloat("##Axis", values + index, 0.05f, 0.f, 0.f, "%.5g");
+			ImGui::PopID();
+		}
+		ImGui::PopID();
+		Edited(call, edited);
+	}
+	else
+	{
+		Edited(call, ImGui::DragFloat3(GuiString(label).c_str(), values, 0.05f));
+	}
 	return Result<Vector3Value>::Success({values[0], values[1], values[2]});
 }
 
@@ -735,7 +766,7 @@ Result<EditorServices::Vector4Value> EditorServices::Vector4Field(B::BindingCall
 	Finite(value.F_Z);
 	Finite(value.F_W);
 	Float32 values[]{value.F_X, value.F_Y, value.F_Z, value.F_W};
-	Edited(call, ImGui::DragFloat4(GuiString(label).c_str(), values, 0.05f));
+	Edited(call, ImGui::DragFloat4(FieldLabel(Scope(call), GuiString(label)).c_str(), values, 0.05f));
 	return Result<Vector4Value>::Success({values[0], values[1], values[2], values[3]});
 }
 
@@ -758,7 +789,7 @@ Result<EditorServices::ColorValue> EditorServices::ColorField(B::BindingCall& ca
 	Finite(value.F_A);
 	Float32 values[]{value.F_R, value.F_G, value.F_B, value.F_A};
 	const ImGuiColorEditFlags flags = hdr ? ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float : 0;
-	Edited(call, ImGui::ColorEdit4(GuiString(label).c_str(), values, flags));
+	Edited(call, ImGui::ColorEdit4(FieldLabel(Scope(call), GuiString(label)).c_str(), values, flags));
 	return Result<ColorValue>::Success({values[0], values[1], values[2], values[3]});
 }
 
@@ -850,7 +881,7 @@ Result<EditorServices::OptionalReference> EditorServices::ObjectField(B::Binding
 	{
 		if (candidates[index].reference.id == current.id)
 		{
-			currentName = candidates[index].name;
+			currentName = kind == K::V_Component ? candidates[index].source : candidates[index].name;
 			break;
 		}
 	}
@@ -1146,6 +1177,11 @@ Result<EditorServices::OptionalReference> EditorServices::AssetField(B::BindingC
 	else if (currentCandidate != candidates.end())
 	{
 		preview = currentCandidate->name;
+		const auto suffix = preview.rfind(" (");
+		if (suffix != String::npos && preview.back() == ')')
+		{
+			preview.resize(suffix);
+		}
 	}
 	else if (value.present)
 	{

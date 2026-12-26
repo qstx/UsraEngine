@@ -8,7 +8,14 @@ public sealed class SerializedObject
 	private readonly ulong generation = EditorApi.Generation;
 	private readonly object[] targetObjects;
 	internal ulong Revision { get; private set; } = EditorApi.Revision;
-	internal SerializedObject(object[] targets) { targetObjects = (object[])targets.Clone(); }
+	internal PropertyDrawers? Drawers { get; }
+	internal Type? DeclaredType { get; }
+	internal SerializedObject(object[] targets, PropertyDrawers? drawers = null, Type? declaredType = null)
+	{
+		targetObjects = (object[])targets.Clone();
+		Drawers = drawers;
+		DeclaredType = declaredType;
+	}
 	internal void RequireValid() => EditorApi.RequireGeneration(generation);
 	public EditorReference? TargetObject { get { RequireValid(); return EditorContext.Target; } }
 	public object[] TargetObjects { get { RequireValid(); return (object[])targetObjects.Clone(); } }

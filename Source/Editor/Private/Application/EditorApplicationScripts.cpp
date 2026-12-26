@@ -8,6 +8,7 @@
 #include <Application/EditorManagedSessions.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
 #include <Ui/ImGuiInspectorUI.hpp>
+#include <Ui/InspectorLayout.hpp>
 #include <Inspector/SceneInspectorPanel.hpp>
 #include <Scene/RenderingComponents.hpp>
 #include <Vfs/AssetRoots.hpp>
@@ -533,6 +534,19 @@ Result<void> EditorApplication::RegisterScriptComponentTypes(const Vector<Manage
 					    pendingManagedAsset = path;
 					    return Result<void>{};
 				    };
+				    if (const auto* script = context.componentEditors->FindScriptType(component))
+				    {
+					    InspectorLayout::Prefix("Script");
+					    const String sourceName = script->sourcePath.FileName();
+					    if (ImGui::Button(sourceName.c_str(), {ImGui::GetContentRegionAvail().x, 0.f}))
+					    {
+						    pendingManagedAsset = script->sourcePath;
+					    }
+					    if (ImGui::IsItemHovered())
+					    {
+						    ImGui::SetTooltip("Open %s", script->sourcePath.ToString().c_str());
+					    }
+				    }
 				    return InvokeManagedEditorExtension(*managedHost, sessionId, extensionId, context);
 			    },
 			    supportsMultipleObjects);
@@ -563,11 +577,6 @@ Result<void> EditorApplication::RegisterScriptComponentTypes(const Vector<Manage
 				    if (!invoked)
 				    {
 					    return Result<ComponentHeaderResult>::Failure(invoked.error);
-				    }
-				    if (!invoked.value)
-				    {
-					    return Result<ComponentHeaderResult>::Failure(
-					        "Managed Component Inspector header is unavailable");
 				    }
 				    const bool changed = wasEnabled != component.IsEnabled();
 				    if (!context.componentHeaderExpanded)
@@ -602,10 +611,6 @@ Result<void> EditorApplication::RegisterScriptComponentTypes(const Vector<Manage
 				    if (!invoked)
 				    {
 					    return Result<ComponentMenuCommand>::Failure(invoked.error);
-				    }
-				    if (!invoked.value)
-				    {
-					    return Result<ComponentMenuCommand>::Failure("Managed Component Inspector menu is unavailable");
 				    }
 				    return Result<ComponentMenuCommand>::Success(
 				        static_cast<ComponentMenuCommand>(context.componentMenuCommand));

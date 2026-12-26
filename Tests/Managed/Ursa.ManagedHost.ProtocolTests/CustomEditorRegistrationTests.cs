@@ -46,8 +46,29 @@ internal static class CustomEditorRegistrationTests
 		public override void OnInspectorGUI() { }
 	}
 
+	[CustomPropertyDrawer(typeof(float))]
+	public sealed class FloatDrawer : PropertyDrawer
+	{
+		public override void OnGUI(SerializedProperty property, string label) { }
+	}
+
+	[CustomPropertyDrawer(typeof(Ursa.RangeAttribute))]
+	public sealed class RangeDrawer : PropertyDrawer
+	{
+		public override void OnGUI(SerializedProperty property, string label) { }
+	}
+
 	internal static void Run()
 	{
+		var drawers = new PropertyDrawers();
+		drawers.Register(typeof(FloatDrawer));
+		var field = typeof(InspectorProbeBehaviour).GetField(nameof(InspectorProbeBehaviour.step))!;
+		if (drawers.Resolve(field, typeof(float)) is not FloatDrawer)
+			throw new InvalidOperationException("Property type drawer was not discovered.");
+		drawers.Register(typeof(RangeDrawer));
+		if (drawers.Resolve(field, typeof(float)) is not RangeDrawer { Attribute: Ursa.RangeAttribute } ||
+		    new PropertyDrawers().Resolve(field, typeof(float)) != null)
+			throw new InvalidOperationException("Field attributes must win over type drawers only within their session.");
 		ExpectRejected(() => new CustomEditorAttribute(null!), "Null CustomEditor target was accepted.");
 		ExpectRejected(() => new CustomEditorAttribute(typeof(string)), "Non-component CustomEditor target was accepted.");
 		ExpectRejected(() => new CustomEditorAttribute(typeof(GenericBehaviour<>)), "Open generic CustomEditor target was accepted.");

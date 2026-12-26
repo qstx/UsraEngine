@@ -254,6 +254,7 @@ protected:
 
 private:
 	friend struct EditorPlayToolbarTest;
+	friend class InspectorCaptureTest;
 
 	String MainWindowTitle() const;
 

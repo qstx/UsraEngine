@@ -99,7 +99,8 @@ public abstract class Inspector
 		bool edited = EditorGui.Toggle("##ComponentEnabled", enabled);
 		if (edited != enabled || EditorGui.IsLastControlEdited) behaviour.Enabled = edited;
 		EditorGui.SameLine();
-		EditorGui.InspectorComponentHeader(behaviour.TypeId, TargetType.Name, scriptComponent: true);
+		string caption = ScriptFieldInspectorMetadata.DisplayName(TargetType.Name);
+		EditorGui.InspectorComponentHeader(behaviour.TypeId, caption + " (Script)", scriptComponent: true);
 	}
 	public virtual void OnGameObjectHeaderGUI()
 	{
@@ -121,7 +122,7 @@ public abstract class Inspector
 		bool changed = false;
 
 		double dpiScale = EditorGui.FontSize / 16;
-		EditorGui.SameLineAtContentX(66 * dpiScale);
+		EditorGui.SameLine();
 		bool editedActive = EditorGui.Toggle("##GameObjectActive", active.BoolValue,
 			active.HasMultipleDifferentValues);
 		if (editedActive != active.BoolValue || active.HasMultipleDifferentValues && EditorGui.IsLastControlEdited)
@@ -132,7 +133,7 @@ public abstract class Inspector
 
 		EditorGui.SameLine();
 		bool multipleTargets = SerializedObject.TargetObjects.Length > 1;
-		EditorGui.SetNextItemWidth((multipleTargets ? -144 : -104) * dpiScale);
+		EditorGui.SetNextItemWidth((multipleTargets ? -119 : -78) * dpiScale);
 		string editedName = EditorGui.TextField("##GameObjectName", gameObjectNameDraft,
 			name.HasMultipleDifferentValues);
 		bool nameFieldActive = EditorGui.IsLastControlActive();
@@ -182,50 +183,45 @@ public abstract class Inspector
 		Array.Copy(tags, tagOptions, tags.Length);
 		tagOptions[^1] = "Add Tag...";
 		int selectedTag = Array.IndexOf(tags, tag.StringValue ?? string.Empty);
-		EditorGui.NewLine();
-		double tagLayerIndent = 34 * dpiScale;
-		EditorGui.Indent(tagLayerIndent);
-		try
+		bool stacked = EditorGui.ContentRegionAvailableWidth < 246 * dpiScale;
+		double tagLayerWidth = stacked ? EditorGui.ContentRegionAvailableWidth - 51 * dpiScale :
+			(EditorGui.ContentRegionAvailableWidth - 89 * dpiScale) * 0.5;
+		EditorGui.Text("Tag");
+		EditorGui.SameLine();
+		EditorGui.SetNextItemWidth(tagLayerWidth);
+		int editedTag = EditorGui.Popup("##Tag", selectedTag, tagOptions, tag.HasMultipleDifferentValues);
+		if (editedTag == tags.Length)
 		{
-			double tagLayerWidth = Math.Max(60 * dpiScale,
-				(EditorGui.ContentRegionAvailableWidth - 72 * dpiScale) * 0.5);
-			EditorGui.SetNextItemWidth(tagLayerWidth);
-			int editedTag = EditorGui.Popup("Tag", selectedTag, tagOptions, tag.HasMultipleDifferentValues);
-			if (editedTag == tags.Length)
-			{
-				EditorContext.OpenTagLayerSettings(false);
-			}
-			else if (editedTag >= 0 && editedTag < tags.Length &&
-			         (editedTag != selectedTag || tag.HasMultipleDifferentValues && EditorGui.IsLastControlEdited))
-			{
-				tag.StringValue = tags[editedTag];
-				changed = true;
-			}
-
-			SerializedProperty layer = SerializedObject.FindProperty("layer");
-			string[] layerNames = EditorContext.ProjectLayers;
-			string[] layers = layerNames.Select((value, index) =>
-				string.IsNullOrEmpty(value) ? $"Layer {index}" : value).ToArray();
-			Array.Resize(ref layers, layers.Length + 1);
-			layers[^1] = "Add Layer...";
-			int selectedLayer = layer.ULongValue < (ulong)layerNames.Length ? (int)layer.ULongValue : -1;
-			EditorGui.SameLine();
-			EditorGui.SetNextItemWidth(tagLayerWidth);
-			int editedLayer = EditorGui.Popup("Layer", selectedLayer, layers, layer.HasMultipleDifferentValues);
-			if (editedLayer == layerNames.Length)
-			{
-				EditorContext.OpenTagLayerSettings(true);
-			}
-			else if (editedLayer >= 0 && editedLayer < layerNames.Length &&
-			         (editedLayer != selectedLayer || layer.HasMultipleDifferentValues && EditorGui.IsLastControlEdited))
-			{
-				layer.ULongValue = (ulong)editedLayer;
-				changed = true;
-			}
+			EditorContext.OpenTagLayerSettings(false);
 		}
-		finally
+		else if (editedTag >= 0 && editedTag < tags.Length &&
+		         (editedTag != selectedTag || tag.HasMultipleDifferentValues && EditorGui.IsLastControlEdited))
 		{
-			EditorGui.Unindent(tagLayerIndent);
+			tag.StringValue = tags[editedTag];
+			changed = true;
+		}
+
+		SerializedProperty layer = SerializedObject.FindProperty("layer");
+		string[] layerNames = EditorContext.ProjectLayers;
+		string[] layers = layerNames.Select((value, index) =>
+			string.IsNullOrEmpty(value) ? $"Layer {index}" : value).ToArray();
+		Array.Resize(ref layers, layers.Length + 1);
+		layers[^1] = "Add Layer...";
+		int selectedLayer = layer.ULongValue < (ulong)layerNames.Length ? (int)layer.ULongValue : -1;
+		if (!stacked) EditorGui.SameLine();
+		EditorGui.Text("Layer");
+		EditorGui.SameLine();
+		EditorGui.SetNextItemWidth(tagLayerWidth);
+		int editedLayer = EditorGui.Popup("##Layer", selectedLayer, layers, layer.HasMultipleDifferentValues);
+		if (editedLayer == layerNames.Length)
+		{
+			EditorContext.OpenTagLayerSettings(true);
+		}
+		else if (editedLayer >= 0 && editedLayer < layerNames.Length &&
+		         (editedLayer != selectedLayer || layer.HasMultipleDifferentValues && EditorGui.IsLastControlEdited))
+		{
+			layer.ULongValue = (ulong)editedLayer;
+			changed = true;
 		}
 
 		if (changed) SerializedObject.ApplyModifiedProperties();
@@ -259,12 +255,13 @@ internal sealed class ExtensionRegistry : IEditorExtensionSession
 	private readonly Dictionary<string, (Type Inspector, Type? MultiInspector, Type Target)> inspectorTypes = new(StringComparer.Ordinal);
 	private readonly Dictionary<ulong, (string Id, Inspector Value)> previews = new();
 	private readonly HashSet<ulong> failedPreviews = new();
-	private static SerializedObject CreateSerializedObject(Inspector inspector)
+	private readonly PropertyDrawers drawers = new();
+	private SerializedObject CreateSerializedObject(Inspector inspector)
 		=> inspector is AssetImporterEditor
-			? new SerializedObject(Array.Empty<object>())
-			: new SerializedObject(inspector.Targets);
+			? new SerializedObject(Array.Empty<object>(), drawers, inspector.TargetType)
+			: new SerializedObject(inspector.Targets, drawers, inspector.TargetType);
 
-	private static void InvokeInspector(Inspector inspector, Inspector? multiInspector, Action<Inspector> draw)
+	private void InvokeInspector(Inspector inspector, Inspector? multiInspector, Action<Inspector> draw)
 	{
 		Inspector activeInspector = inspector;
 		SerializedObject serializedObject = CreateSerializedObject(inspector);
@@ -287,7 +284,7 @@ internal sealed class ExtensionRegistry : IEditorExtensionSession
 		}
 	}
 
-	private static Type ResolvePreviewInspectorType((Type Inspector, Type? MultiInspector, Type Target) binding)
+	private Type ResolvePreviewInspectorType((Type Inspector, Type? MultiInspector, Type Target) binding)
 	{
 		if (binding.MultiInspector == null || binding.MultiInspector == binding.Inspector) return binding.Inspector;
 		var probe = (Inspector)Activator.CreateInstance(binding.Inspector)!;
@@ -314,6 +311,7 @@ internal sealed class ExtensionRegistry : IEditorExtensionSession
 			registry.callbacks.Add("editor-input", EditorGui.DrawEditorInput);
 			foreach (Type type in types)
 			{
+				registry.drawers.Register(type);
 				foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
 				{
 					MenuItemAttribute? menu = method.GetCustomAttribute<MenuItemAttribute>();

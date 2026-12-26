@@ -343,115 +343,17 @@ public static class EditorGui
 		_ = EditorApi.Generation;
 		return NativeEditorBindings.AssetField(label, value?.value, kind, expectedType, mixedValue) is { } edited ? new(edited) : null;
 	}
-	private static bool SameReference(EditorReference? left, EditorReference? right)
-	{
-		if (left == null || right == null) return left == null && right == null;
-		if (left.Kind != right.Kind || !StringComparer.Ordinal.Equals(left.PersistentId, right.PersistentId)) return false;
-		AssetReference? leftAsset = left.AssetReference;
-		AssetReference? rightAsset = right.AssetReference;
-		return leftAsset == null || rightAsset == null
-			? leftAsset == null && rightAsset == null
-			: StringComparer.OrdinalIgnoreCase.Equals(leftAsset.Value.Guid, rightAsset.Value.Guid) &&
-			  leftAsset.Value.LocalFileId == rightAsset.Value.LocalFileId;
-	}
 	public static void PropertyField(SerializedProperty property, string? label = null)
 	{
 		ArgumentNullException.ThrowIfNull(property);
 		property.RequireValid();
 		string caption = label ?? property.DisplayName;
+		var owner = property.SerializedObject;
+		if (owner.Drawers?.Draw(owner.DeclaredType, property, caption) == true) return;
 		switch (property.PropertyType)
 		{
-			case SerializedPropertyType.Boolean:
-				bool originalBoolean = property.BoolValue;
-				bool editedBoolean = Toggle(caption, originalBoolean, property.HasMultipleDifferentValues);
-				if (editedBoolean != originalBoolean) property.BoolValue = editedBoolean;
-				break;
-			case SerializedPropertyType.Integer:
-				long originalInteger = property.LongValue;
-				long editedInteger = IntField(caption, originalInteger, property.HasMultipleDifferentValues);
-				if (editedInteger != originalInteger || property.HasMultipleDifferentValues && WasLastControlEdited())
-					property.LongValue = editedInteger;
-				break;
-			case SerializedPropertyType.UnsignedInteger:
-				ulong originalUnsigned = property.ULongValue;
-				ulong editedUnsigned = ULongField(caption, originalUnsigned, property.HasMultipleDifferentValues);
-				if (editedUnsigned != originalUnsigned || property.HasMultipleDifferentValues && WasLastControlEdited())
-					property.ULongValue = editedUnsigned;
-				break;
-			case SerializedPropertyType.Float:
-				double originalFloat = property.DoubleValue;
-				double editedFloat = property.HasRange
-					? SliderFloat(caption, originalFloat, property.Minimum, property.Maximum, property.HasMultipleDifferentValues)
-					: FloatField(caption, originalFloat, property.HasMultipleDifferentValues);
-				if (editedFloat != originalFloat || property.HasMultipleDifferentValues && WasLastControlEdited())
-					property.DoubleValue = editedFloat;
-				break;
-			case SerializedPropertyType.String:
-				string originalText = property.StringValue ?? string.Empty;
-				string editedText = TextField(caption, originalText, property.HasMultipleDifferentValues);
-				if (!StringComparer.Ordinal.Equals(editedText, originalText) ||
-				    property.HasMultipleDifferentValues && WasLastControlEdited()) property.StringValue = editedText;
-				break;
-			case SerializedPropertyType.Enum:
-				int originalIndex = property.HasMultipleDifferentValues ? -1 : property.EnumValueIndex;
-				int editedIndex = Popup(caption, originalIndex, property.EnumNames, property.HasMultipleDifferentValues);
-				if (editedIndex >= 0 && editedIndex != originalIndex) property.EnumValueIndex = editedIndex;
-				break;
-			case SerializedPropertyType.Vector2:
-				if (property.SerializedObject.IsEditingMultipleObjects)
-				{
-					NativeEditorBindings.PropertyField(property.Revision, property.StoragePath, caption);
-					break;
-				}
-				Vector2 originalVector2 = property.Vector2Value;
-				Vector2 editedVector2 = Vector2Field(caption, originalVector2, property.HasMultipleDifferentValues);
-				if (!editedVector2.Equals(originalVector2) ||
-				    property.HasMultipleDifferentValues && WasLastControlEdited()) property.Vector2Value = editedVector2;
-				break;
-			case SerializedPropertyType.Vector3:
-				if (property.SerializedObject.IsEditingMultipleObjects)
-				{
-					NativeEditorBindings.PropertyField(property.Revision, property.StoragePath, caption);
-					break;
-				}
-				Vector3 originalVector3 = property.Vector3Value;
-				Vector3 editedVector3 = Vector3Field(caption, originalVector3, property.HasMultipleDifferentValues);
-				if (!editedVector3.Equals(originalVector3) ||
-				    property.HasMultipleDifferentValues && WasLastControlEdited()) property.Vector3Value = editedVector3;
-				break;
-			case SerializedPropertyType.Vector4:
-				if (property.SerializedObject.IsEditingMultipleObjects)
-				{
-					NativeEditorBindings.PropertyField(property.Revision, property.StoragePath, caption);
-					break;
-				}
-				Vector4 originalVector4 = property.Vector4Value;
-				Vector4 editedVector4 = Vector4Field(caption, originalVector4, property.HasMultipleDifferentValues);
-				if (!editedVector4.Equals(originalVector4) ||
-				    property.HasMultipleDifferentValues && WasLastControlEdited()) property.Vector4Value = editedVector4;
-				break;
 			case SerializedPropertyType.Quaternion:
 				EulerAnglesField(caption, property);
-				break;
-			case SerializedPropertyType.Color:
-				Color originalColor = property.ColorValue;
-				Color editedColor = ColorField(caption, originalColor, property.HasMultipleDifferentValues, hdr: property.Hdr);
-				if (!editedColor.Equals(originalColor) || property.HasMultipleDifferentValues && WasLastControlEdited())
-					property.ColorValue = editedColor;
-				break;
-			case SerializedPropertyType.ObjectReference:
-				EditorReference? originalObject = property.ObjectReferenceValue;
-				EditorReference? editedObject = ObjectField(caption, originalObject, property.ReferenceKind, property.TypeName,
-					property.HasMultipleDifferentValues);
-				if (!SameReference(editedObject, originalObject) ||
-				    property.HasMultipleDifferentValues && WasLastControlEdited()) property.ObjectReferenceValue = editedObject;
-				break;
-			case SerializedPropertyType.AssetReference:
-				EditorReference? originalAsset = property.AssetReferenceValue;
-				EditorReference? editedAsset = AssetField(caption, originalAsset, property.ReferenceKind, property.TypeName,
-					property.HasMultipleDifferentValues);
-				if (!SameReference(editedAsset, originalAsset) ||
-				    property.HasMultipleDifferentValues && WasLastControlEdited()) property.AssetReferenceValue = editedAsset;
 				break;
 			case SerializedPropertyType.Array:
 			case SerializedPropertyType.List:
@@ -459,7 +361,7 @@ public static class EditorGui
 				int originalSize = property.ArraySize;
 				string sizeLabel = property.HasMultipleDifferentArraySizes ? "—" : originalSize.ToString(
 					System.Globalization.CultureInfo.InvariantCulture);
-				string foldoutLabel = caption + " (" + sizeLabel + ")##" + property.PropertyPath;
+				string foldoutLabel = caption.Split("##", 2)[0] + " (" + sizeLabel + ")###" + property.PropertyPath;
 				if (!FoldoutHeader(foldoutLabel)) break;
 				try
 				{
@@ -481,7 +383,15 @@ public static class EditorGui
 						SameLine();
 						SerializedProperty element = property.GetArrayElementAtIndex(index);
 						PropertyField(element, "Element " + index + "##" + elementId + ".value");
-						NewLine();
+					}
+					if (!property.HasMultipleDifferentArraySizes)
+					{
+						if (SmallButton("+##add" + property.PropertyPath)) ++property.ArraySize;
+						if (property.ArraySize > 0)
+						{
+							SameLine();
+							if (SmallButton("-##remove" + property.PropertyPath)) --property.ArraySize;
+						}
 					}
 				}
 				finally { EndFoldout(); }

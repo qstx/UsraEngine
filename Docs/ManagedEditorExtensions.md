@@ -2,6 +2,33 @@
 
 项目编辑器脚本放在 Assets 中含有 Editor 目录段的路径下，例如 Demo 的 Assets/Scripts/Editor/MoveWithInputInspector.cs。Editor 组引用 Game、Ursa.Runtime 和 Ursa.Editor；Player 仅加载 Game 组。
 
+## 默认字段与 PropertyDrawer
+
+默认 Inspector 先显示基类再显示派生类，类内遵循字段声明顺序。`[SerializeField]` 允许保存私有字段；`[HideInInspector]` 只隐藏显示，不能代替 `[NonSerialized]`。`[Header("Motion")]`、`[Tooltip("Speed")]`、`[Space]`、`[Ursa.Range(0, 20)]`、`[Min(0)]`、`[TextArea(2, 5)]` 和 `[ColorUsage(false, true)]` 随脚本目录提供。字段名拆词显示，不改写存储键和 GUID。已存为 null 的字段不会自动填上默认值。
+
+单字段绘制器放入项目的 `Assets/Scripts/Editor/`，示例：
+
+```csharp
+using Ursa.Editor;
+
+[CustomPropertyDrawer(typeof(float))]
+public sealed class SpeedDrawer : PropertyDrawer
+{
+    public override void OnGUI(SerializedProperty property, string label)
+    {
+        if (FieldInfo.Name != "speed")
+        {
+            EditorGui.PropertyField(property, label);
+            return;
+        }
+        double value = EditorGui.SliderFloat(label, property.FloatValue, 0, 20, property.HasMultipleDifferentValues);
+        if (EditorGui.IsLastControlEdited) property.FloatValue = (float)value;
+    }
+}
+```
+
+字段特性的绘制器优先于精确类型绘制器，同一目标的重复注册会被拒绝。绘制器按 ImGui 实际控件自动占行；在绘制器内部对同一路径调用 PropertyField 会直接走默认控件。修改 `SerializedProperty` 后由外层 Inspector 统一提交。不要把本次调用的属性句柄存到下一帧。更新引擎后请同时重建 Editor、Player、托管程序集和项目脚本，刷新项目导入结果。
+
 ## 自定义 Inspector
 
 多对象自定义 Inspector 可在类上声明 `[CanEditMultipleObjects]`。该声明随 Inspector 注册描述传给原生编辑器；只有声明过的扩展才会被允许进入多选回调。未声明的扩展按单目标规则处理。目标集合与组属性接口仍在接入中，当前声明本身不会把单目标字段写入扩展成批量修改。

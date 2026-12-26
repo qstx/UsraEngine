@@ -1,3 +1,4 @@
+#include <Ui/InspectorLayout.hpp>
 #include <Inspector/ReferencePicker.hpp>
 #include <Assets/AssetPreviewContent.hpp>
 #include <Assets/AssetPreviewExtension.hpp>
@@ -497,8 +498,23 @@ std::optional<Size> DrawReferencePickerButton(const String& controlId, const Str
 		}
 	};
 	std::optional<Size> accepted;
-	ImGui::SetNextItemWidth(std::max(60.0f, ImGui::GetContentRegionAvail().x - 34.0f));
-	if (ImGui::Button(currentName.c_str()))
+	const auto& style = ImGui::GetStyle();
+	const float action = ImGui::CalcTextSize("...").x + style.FramePadding.x * 2.f;
+	const float buttonWidth = std::max(1.f, ImGui::GetContentRegionAvail().x - style.ItemSpacing.x - action);
+	const bool clicked = ImGui::Button("##ReferenceValue", {buttonWidth, 0.f});
+	const ImVec2 origin = ImGui::GetItemRectMin();
+	const ImVec2 limit = ImGui::GetItemRectMax();
+	if (buttonWidth > 2.f * style.FramePadding.x)
+	{
+		ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(),
+		                          {origin.x + style.FramePadding.x, origin.y + style.FramePadding.y}, limit, limit.x,
+		                          currentName.c_str(), currentName.c_str() + currentName.size(), nullptr);
+	}
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+	{
+		ImGui::SetTooltip("%s (%s)", currentName.c_str(), expectedType.c_str());
+	}
+	if (clicked)
 	{
 		beginSession();
 	}

@@ -895,6 +895,53 @@ private:
 };
 } // namespace
 
+namespace Ursa::Editor
+{
+// Exercise the actual docked Inspector after script compilation, without relying on desktop focus or mouse position.
+class InspectorCaptureTest final : public EditorApplication
+{
+public:
+	ResourceId selected;
+	std::filesystem::path output;
+	int readyFrames = 0;
+
+	Result<void> OnGui() override
+	{
+		if (EditingRenderReady() && Documents()->Current() && !ScriptCompilationPending())
+		{
+			auto* document = Documents()->Current();
+			if (readyFrames == 0)
+			{
+				auto draft = document->Payload<SceneDraft>();
+				if (!draft || !draft->GetScene().GameObjectById(selected))
+				{
+					return Result<void>::Failure("Capture object is not in the selected Scene");
+				}
+				selectionContext.SelectGameObject(document->Id(), selected);
+			}
+			if (++readyFrames == 6)
+			{
+				auto configured = SetFrameCapture(output, 1);
+				if (!configured)
+				{
+					return configured;
+				}
+			}
+			if (readyFrames == 9)
+			{
+				if (document->Dirty() || SelectionState().objectId != selected || !InspectorStatus().empty())
+				{
+					return Result<void>::Failure("Inspector changed the document, lost selection, or failed: " +
+					                             InspectorStatus());
+				}
+				window->RequestClose();
+			}
+		}
+		return EditorApplication::OnGui();
+	}
+};
+} // namespace Ursa::Editor
+
 int main(int argc, char** argv)
 {
 	const bool crossViewportDragOnly = argc > 1 && std::string(argv[1]) == "--cross-viewport-drag-only";
@@ -909,6 +956,27 @@ int main(int argc, char** argv)
 	{
 		std::cerr << "Could not isolate the Editor window test user settings\n";
 		return 1;
+	}
+	if (argc == 6 && std::string(argv[1]) == "--capture-inspector")
+	{
+		auto path = Ursa::VirtualPath::Parse(argv[3]);
+		auto id = Ursa::ResourceId::Parse(argv[4]);
+		if (!path || !id)
+		{
+			return 2;
+		}
+		Ursa::Editor::InspectorCaptureTest editor;
+		editor.SetStartupAsset(path.value);
+		editor.selected = id.value;
+		editor.output = std::filesystem::absolute(argv[5]);
+		auto opened = editor.OpenProject(argv[2]);
+		auto result = opened ? editor.Run(1280, 720, "Inspector Capture", false, 2400) : opened;
+		if (!result || editor.readyFrames < 9)
+		{
+			std::cerr << "Inspector capture failed: " << result.error.c_str() << '\n';
+			return 1;
+		}
+		return 0;
 	}
 	std::error_code error;
 	std::filesystem::create_directories(root / "Assets", error);

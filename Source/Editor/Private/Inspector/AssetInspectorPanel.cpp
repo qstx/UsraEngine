@@ -1,3 +1,4 @@
+#include <Ui/InspectorLayout.hpp>
 #include <Ui/EditorIcons.hpp>
 #include <Inspector/AssetInspectorPanel.hpp>
 #include <Inspector/ReferencePicker.hpp>
@@ -826,8 +827,10 @@ void AssetInspectorPanel::Draw(
 	}
 	const auto flags =
 	    footer ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None;
+	InspectorLayout::Density density;
 	const bool visible = ImGui::Begin("Inspector", &open, flags);
 	Icons::DrawPanelContextMenu("AssetInspectorPanelActions", &open);
+
 	if (!visible)
 	{
 		ImGui::End();
@@ -893,8 +896,20 @@ void AssetInspectorPanel::Draw(
 		Icons::Text(Icons::ForAsset(asset->folder, asset->kind, asset->importer, asset->path.relative),
 		            asset->name.c_str());
 		ImGui::Separator();
-		ImGui::Text("Path: %s", asset->path.ToString().c_str());
-		ImGui::Text("GUID: %s", asset->guid.ToString().c_str());
+		const String path = asset->path.ToString();
+		const auto base = path.find_last_of("/:");
+		ImGui::TextWrapped("%s", path.substr(base == String::npos ? 0 : base + 1).c_str());
+		if (ImGui::TreeNode("Details"))
+		{
+			const String identity = "Path: " + path + "\nGUID: " + asset->guid.ToString() +
+			                        "\nLocal ID: " + ToUrsaString(std::to_string(selection.assetLocalFileId));
+			ImGui::TextWrapped("%s", identity.c_str());
+			if (ImGui::SmallButton("Copy details"))
+			{
+				ImGui::SetClipboardText(identity.c_str());
+			}
+			ImGui::TreePop();
+		}
 		if (selection.assetLocalFileId)
 		{
 			const auto artifact =

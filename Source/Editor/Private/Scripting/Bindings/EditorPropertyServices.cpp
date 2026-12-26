@@ -1,3 +1,4 @@
+#include <Ui/InspectorLayout.hpp>
 #include <Scripting/Bindings/EditorServices.hpp>
 #include <Scripting/Bindings/BindingAssets.hpp>
 #include <Scripting/Bindings/BindingCollections.hpp>
@@ -808,11 +809,35 @@ void EditorServices::DrawProperty(B::BindingCall& call, const String& path, cons
 {
 	auto& scope = Scope(call);
 	const auto fieldPath = call.arena.StringValue(path);
-	const auto caption = call.arena.StringValue(label);
 	auto state = B::TakeBindingResult(GetProperty(call, scope.revision, fieldPath));
 	auto value = state.F_Value;
 	ImGui::PushID(path.c_str());
 	PropertyIdScope idScope;
+	const auto descriptor = Descriptor(scope, scope.revision, path);
+	const auto header = descriptor.value("Header", std::string{});
+	if (!header.empty())
+	{
+		ImGui::SeparatorText(header.c_str());
+	}
+	const float spacing = descriptor.value("Space", 0.f);
+	if (spacing > 0.f)
+	{
+		ImGui::Dummy({0.f, spacing * ImGui::GetFontSize() / 17.f});
+	}
+	const auto tooltip = descriptor.value("Tooltip", std::string{});
+	const bool reference = state.F_Type == P::V_ObjectReference || state.F_Type == P::V_AssetReference;
+	const bool collection = state.F_Type == P::V_Array || state.F_Type == P::V_List;
+	if (!reference && !collection)
+	{
+		const int axes = state.F_Type == P::V_Vector2                                      ? 2
+		                 : state.F_Type == P::V_Vector3                                    ? 3
+		                 : state.F_Type == P::V_Vector4 || state.F_Type == P::V_Quaternion ? 4
+		                                                                                   : 0;
+		InspectorLayout::Prefix(label.c_str(), axes, tooltip.c_str());
+	}
+	const auto caption = call.arena.StringValue(reference ? label : String("##Value"));
+	const bool mixedValue = state.F_HasMultipleDifferentValues != 0;
+	scope.lastControlEdited = false;
 	if (scope.propertyGroup &&
 	    (state.F_Type == P::V_Vector2 || state.F_Type == P::V_Vector3 || state.F_Type == P::V_Vector4))
 	{
@@ -827,19 +852,16 @@ void EditorServices::DrawProperty(B::BindingCall& call, const String& path, cons
 		Vector<std::pair<String, Float32>> edits;
 		ImGui::BeginGroup();
 		ImGui::PushID(label.c_str());
-		ImGui::PushMultiItemsWidths(count, ImGui::CalcItemWidth());
+
 		for (int index = 0; index < count; ++index)
 		{
 			ImGui::PushID(index);
-			if (index > 0)
-			{
-				ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-			}
+			InspectorLayout::Axis(index, count);
 			Float32 component = static_cast<Float32>(components[index].F_Value.F_Float);
 			const bool mixed = components[index].F_HasMultipleDifferentValues != 0;
 			const bool explicitSameValue = mixed && ExplicitMixedFloatInput(ImGui::GetID(""), component);
 			ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-			const bool edited = ImGui::DragFloat("", &component, 0.05f);
+			const bool edited = ImGui::DragFloat("", &component, 0.05f, 0.f, 0.f, "%.5g");
 			const bool committedSameValue = MixedFloatInputCommitted(explicitSameValue);
 			if (edited || committedSameValue)
 			{
@@ -847,15 +869,8 @@ void EditorServices::DrawProperty(B::BindingCall& call, const String& path, cons
 			}
 			ImGui::PopItemFlag();
 			ImGui::PopID();
-			ImGui::PopItemWidth();
 		}
 		ImGui::PopID();
-		const char* labelEnd = ImGui::FindRenderedTextEnd(label.c_str());
-		if (labelEnd != label.c_str())
-		{
-			ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-			ImGui::TextUnformatted(label.c_str(), labelEnd);
-		}
 		ImGui::EndGroup();
 		for (const auto& [componentPath, component] : edits)
 		{
@@ -875,37 +890,58 @@ void EditorServices::DrawProperty(B::BindingCall& call, const String& path, cons
 			                      : 0u;
 			break;
 		case P::V_Integer:
-			value.F_Integer = B::TakeBindingResult(IntField(call, caption, value.F_Integer));
+			value.F_Integer = B::TakeBindingResult(IntField(call, caption, value.F_Integer, mixedValue));
 			break;
 		case P::V_UnsignedInteger:
-			ImGui::InputScalar(label.c_str(), ImGuiDataType_U64, &value.F_UnsignedInteger);
+			value.F_UnsignedInteger =
+			    B::TakeBindingResult(ULongField(call, caption, value.F_UnsignedInteger, mixedValue));
 			break;
 		case P::V_Float:
 		{
-			const auto descriptor = Descriptor(scope, scope.revision, path);
-			if (descriptor.contains("Minimum") && descriptor.contains("Maximum"))
+			if (state.F_HasRange)
 			{
-				Float32 number = static_cast<Float32>(value.F_Float);
-				if (ImGui::SliderFloat(label.c_str(), &number, descriptor.at("Minimum").get<Float32>(),
-				                       descriptor.at("Maximum").get<Float32>()))
-				{
-					value.F_Float = number;
-				}
+				value.F_Float = B::TakeBindingResult(
+				    SliderFloat(call, caption, value.F_Float, state.F_Minimum, state.F_Maximum, mixedValue));
 			}
 			else
 			{
-				value.F_Float = B::TakeBindingResult(FloatField(call, caption, value.F_Float));
+				value.F_Float = B::TakeBindingResult(FloatField(call, caption, value.F_Float, mixedValue));
+			}
+			if (scope.lastControlEdited && descriptor.contains("Minimum"))
+			{
+				value.F_Float = std::max(value.F_Float, descriptor.at("Minimum").get<Float64>());
 			}
 			break;
 		}
 		case P::V_String:
 		{
 			const auto text = value.F_IsNull ? call.arena.StringValue("") : value.F_String;
-			const auto edited = B::TakeBindingResult(TextField(call, caption, text));
-			if (B::ReadString(text) != B::ReadString(edited))
+			if (descriptor.contains("TextAreaMinLines"))
+			{
+				const auto input = B::ReadString(text);
+				Vector<char> buffer(input.size() + 4096, 0);
+				std::copy(input.begin(), input.end(), buffer.begin());
+				const int lines = 1 + static_cast<int>(std::count(input.begin(), input.end(), '\n'));
+				const int minimum = std::clamp(descriptor.value("TextAreaMinLines", 1), 1, 100);
+				const int maximum = std::clamp(descriptor.value("TextAreaMaxLines", minimum), minimum, 100);
+				ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixedValue);
+				scope.lastControlEdited = ImGui::InputTextMultiline(
+				    "##Value", buffer.data(), buffer.size(),
+				    {ImGui::CalcItemWidth(), ImGui::GetTextLineHeight() * std::clamp(lines, minimum, maximum) +
+				                                 ImGui::GetStyle().FramePadding.y * 2.f});
+				ImGui::PopItemFlag();
+				if (scope.lastControlEdited)
+				{
+					value.F_String = call.arena.StringValue(String(buffer.data()));
+				}
+			}
+			else
+			{
+				value.F_String = B::TakeBindingResult(TextField(call, caption, text, mixedValue));
+			}
+			if (scope.lastControlEdited)
 			{
 				value.F_IsNull = 0;
-				value.F_String = edited;
 			}
 			break;
 		}
@@ -965,40 +1001,43 @@ void EditorServices::DrawProperty(B::BindingCall& call, const String& path, cons
 		}
 		case P::V_Color:
 		{
-			if (Descriptor(scope, scope.revision, path).value("HDR", false))
+			Float32 channels[]{value.F_Vector.F_X, value.F_Vector.F_Y, value.F_Vector.F_Z, value.F_Vector.F_W};
+			ImGuiColorEditFlags flags = ImGuiColorEditFlags_NoInputs;
+			if (state.F_Hdr)
 			{
-				Float32 color[]{value.F_Vector.F_X, value.F_Vector.F_Y, value.F_Vector.F_Z, value.F_Vector.F_W};
-				if (ImGui::ColorEdit4(label.c_str(), color, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float))
-				{
-					value.F_Vector = {color[0], color[1], color[2], color[3]};
-				}
+				flags |= ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float;
 			}
-			else
+			if (!descriptor.value("ColorAlpha", true))
 			{
-				const auto edited = B::TakeBindingResult(ColorField(
-				    call, caption, {value.F_Vector.F_X, value.F_Vector.F_Y, value.F_Vector.F_Z, value.F_Vector.F_W},
-				    state.F_HasMultipleDifferentValues != 0, false));
-				value.F_Vector = {edited.F_R, edited.F_G, edited.F_B, edited.F_A};
+				flags |= ImGuiColorEditFlags_NoAlpha;
+			}
+			ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixedValue);
+			scope.lastControlEdited = ImGui::ColorEdit4("##Value", channels, flags);
+			ImGui::PopItemFlag();
+			if (scope.lastControlEdited)
+			{
+				value.F_Vector = {channels[0], channels[1], channels[2], channels[3]};
 			}
 			break;
 		}
 		case P::V_ObjectReference:
 		{
-			const auto descriptor = Descriptor(scope, scope.revision, path);
+
 			ExpectedObjectTypeScope expectedObjectType(scope,
 			                                           ToUrsaString(descriptor.value("TypeName", std::string{})));
 			value.F_Reference =
 			    B::TakeBindingResult(ObjectField(call, caption, value.F_Reference, state.F_ReferenceKind,
-			                                     call.arena.StringValue(scope.expectedObjectType)));
+			                                     call.arena.StringValue(scope.expectedObjectType), mixedValue));
 			value.F_IsNull = !value.F_Reference.present;
 			break;
 		}
 		case P::V_AssetReference:
 		{
-			const auto descriptor = Descriptor(scope, scope.revision, path);
+
 			ExpectedAssetTypeScope expectedAssetType(scope, ToUrsaString(descriptor.value("TypeName", std::string{})));
-			value.F_Reference = B::TakeBindingResult(AssetField(call, caption, value.F_Reference, state.F_ReferenceKind,
-			                                                    call.arena.StringValue(scope.expectedAssetType)));
+			value.F_Reference =
+			    B::TakeBindingResult(AssetField(call, caption, value.F_Reference, state.F_ReferenceKind,
+			                                    call.arena.StringValue(scope.expectedAssetType), mixedValue));
 			value.F_IsNull = !value.F_Reference.present;
 			break;
 		}
@@ -1006,9 +1045,23 @@ void EditorServices::DrawProperty(B::BindingCall& call, const String& path, cons
 		case P::V_List:
 		{
 			Int32 size = value.F_ArraySize;
-			if (ImGui::InputInt(label.c_str(), &size) && size >= 0)
+			const float available = ImGui::GetContentRegionAvail().x;
+			const float sizeWidth = std::min(available * 0.4f, ImGui::GetFontSize() * 5.f);
+			ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+			const bool expanded =
+			    ImGui::TreeNodeEx("##Collection", ImGuiTreeNodeFlags_NoTreePushOnOpen, "%s", label.c_str());
+			ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - sizeWidth);
+			ImGui::SetNextItemWidth(sizeWidth);
+			ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, state.F_HasMultipleDifferentArraySizes != 0);
+			const bool resized = ImGui::InputInt("##Size", &size, 0, 0, ImGuiInputTextFlags_EnterReturnsTrue);
+			ImGui::PopItemFlag();
+			if (resized && size >= 0)
 			{
 				B::CompleteBindingResult(ResizeArray(call, scope.revision, fieldPath, size));
+			}
+			if (!expanded)
+			{
+				return;
 			}
 			const auto refreshed = B::TakeBindingResult(GetProperty(call, scope.revision, fieldPath));
 			for (Int32 index = 0; index < refreshed.F_Value.F_ArraySize; ++index)
@@ -1071,10 +1124,22 @@ void EditorServices::DrawProperty(B::BindingCall& call, const String& path, cons
 			ImGui::TextDisabled("%s: preserved unsupported field", label.c_str());
 			return;
 	}
-	const auto descriptor = Descriptor(scope, scope.revision, path);
+
+	if (!scope.lastControlEdited)
+	{
+		return;
+	}
+	if (descriptor.contains("Minimum") && state.F_Type == P::V_Integer)
+	{
+		const auto limit = std::ceil(descriptor.at("Minimum").get<Float64>());
+		if (limit >= -0x1p63 && limit < 0x1p63)
+		{
+			value.F_Integer = std::max(value.F_Integer, static_cast<Int64>(limit));
+		}
+	}
 	const auto before = B::TakeBindingResult(ReadPropertyJson(scope, path));
 	const auto after = WriteValue(scope, value, descriptor, false);
-	if (before != after)
+	if (before != after || (mixedValue && scope.lastControlEdited))
 	{
 		B::CompleteBindingResult(SetProperty(call, scope.revision, fieldPath, value));
 	}
@@ -1122,14 +1187,11 @@ Result<void> EditorServices::EulerAnglesPropertyField(B::BindingCall& call, UInt
 	const String caption = B::ReadString(label);
 	ImGui::BeginGroup();
 	ImGui::PushID(caption.c_str());
-	ImGui::PushMultiItemsWidths(3, ImGui::CalcItemWidth());
+	InspectorLayout::Prefix(caption.c_str(), 3);
 	for (int axis = 0; axis < 3; ++axis)
 	{
 		ImGui::PushID(axis);
-		if (axis > 0)
-		{
-			ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-		}
+		InspectorLayout::Axis(axis, 3);
 		const bool mixed = std::any_of(targetAngles.begin(), targetAngles.end(),
 		                               [&](Vec3 angle)
 		                               {
@@ -1138,19 +1200,12 @@ Result<void> EditorServices::EulerAnglesPropertyField(B::BindingCall& call, UInt
 		                               });
 		const bool explicitSameValue = mixed && ExplicitMixedFloatInput(ImGui::GetID(""), edited[axis]);
 		ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-		const bool modified = ImGui::DragFloat("", &edited[axis], 0.05f);
+		const bool modified = ImGui::DragFloat("", &edited[axis], 0.05f, 0.f, 0.f, "%.5g");
 		changed[axis] = (modified || MixedFloatInputCommitted(explicitSameValue)) && std::isfinite(edited[axis]);
 		ImGui::PopItemFlag();
 		ImGui::PopID();
-		ImGui::PopItemWidth();
 	}
 	ImGui::PopID();
-	const char* labelEnd = ImGui::FindRenderedTextEnd(caption.c_str());
-	if (labelEnd != caption.c_str())
-	{
-		ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-		ImGui::TextUnformatted(caption.c_str(), labelEnd);
-	}
 	ImGui::EndGroup();
 	if (!changed[0] && !changed[1] && !changed[2])
 	{
