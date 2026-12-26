@@ -162,7 +162,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 			return key.empty() ? window->ID : ImHashStr(key.c_str(), 0, window->ID);
 		};
 		const auto editScalar = [&](const char* label, const char* text)
-		{ editScalarId(ImHashStr(label, 0, selectionSeed()), text); };
+		{ editScalarId(ImHashStr((String("##") + label).c_str(), 0, selectionSeed()), text); };
 		editScalar("Field of View", "60");
 		Expect(std::abs(camera->verticalFovRadians - 1.04719755f) < 0.001f &&
 		           std::abs(otherCamera->verticalFovRadians - 1.04719755f) < 0.001f,
@@ -197,7 +197,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		Expect(light->ShadowStrength() == 0.5f && otherLight->ShadowStrength() == 0.5f && light->CastsShadows() &&
 		           !otherLight->CastsShadows() && light->Color().red == 1.f && otherLight->Color().red == 0.2f,
 		       "Editing shadow strength lost unedited light color or shadow enable state");
-		const ImGuiID lightColorGroup = ImHashStr("Color", 0, selectionSeed());
+		const ImGuiID lightColorGroup = ImHashStr("##Color", 0, selectionSeed());
 		editScalarId(ImHashStr("##X", 0, lightColorGroup), "128");
 		Expect(std::abs(light->Color().red - 128.f / 255.f) < 0.001f &&
 		           std::abs(otherLight->Color().red - light->Color().red) < 0.0001f &&
@@ -284,7 +284,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		secondListPayload["Fields"]["modes"] = {3, 1};
 		script->SetSerializedPayload(ToUrsaString(firstListPayload.dump()));
 		otherScript->SetSerializedPayload(ToUrsaString(secondListPayload.dump()));
-		const ImGuiID listFoldout = ImHashStr("modes (2)##modes", 0, selectionSeed());
+		const ImGuiID listFoldout = ImHashStr("###modes", 0, selectionSeed());
 		window->StateStorage.SetInt(listFoldout, 1);
 		drawBuiltin();
 		const ImGuiID listHandle0 = ImHashStr("::##modes.drag.0", 0, listFoldout);
@@ -350,6 +350,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		Expect(ImGui::GetCurrentContext()->DragDropActive, "The collection cancel test did not start a drag");
 		io.AddKeyEvent(ImGuiKey_Escape, true);
 		drawBuiltin();
+		Expect(!ImGui::GetCurrentContext()->DragDropActive, "Escape did not cancel the collection drag");
 		io.AddKeyEvent(ImGuiKey_Escape, false);
 		io.AddMousePosEvent(secondHandle.x, secondHandle.y);
 		drawBuiltin();
@@ -366,7 +367,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		secondListPayload["Fields"]["modes"] = {3, 1, 3, 1};
 		script->SetSerializedPayload(ToUrsaString(firstListPayload.dump()));
 		otherScript->SetSerializedPayload(ToUrsaString(secondListPayload.dump()));
-		const ImGuiID mixedListFoldout = ImHashStr("modes (\xe2\x80\x94)##modes", 0, selectionSeed());
+		const ImGuiID mixedListFoldout = ImHashStr("###modes", 0, selectionSeed());
 		window->StateStorage.SetInt(mixedListFoldout, 1);
 		drawBuiltin();
 		const ImVec2 mixedFirst = findHandle(ImHashStr("::##modes.drag.0", 0, mixedListFoldout));
@@ -383,11 +384,14 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		drawBuiltin();
 		drawBuiltin();
-		Expect(nlohmann::json::parse(ToStdString(script->SerializedPayload()))["Fields"]["modes"] ==
-		               nlohmann::json::array({3, 1, 1}) &&
-		           nlohmann::json::parse(ToStdString(otherScript->SerializedPayload()))["Fields"]["modes"] ==
-		               nlohmann::json::array({1, 3, 3, 1}),
-		       "Reordering mixed-size collections changed values outside their common range");
+		const auto firstModes = nlohmann::json::parse(ToStdString(script->SerializedPayload()))["Fields"]["modes"];
+		const auto secondModes =
+		    nlohmann::json::parse(ToStdString(otherScript->SerializedPayload()))["Fields"]["modes"];
+		if (firstModes != nlohmann::json::array({3, 1, 1}) || secondModes != nlohmann::json::array({1, 3, 3, 1}))
+		{
+			throw std::runtime_error("Unexpected mixed-size collection reorder: " + firstModes.dump() + " / " +
+			                         secondModes.dump());
+		}
 		drawBuiltin();
 		const ImGuiID propertyGroup = ImHashStr("/Fields/position", 0, selectionSeed());
 		const ImGuiID vectorGroup = ImHashStr("position", 0, propertyGroup);
@@ -455,7 +459,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		Expect(ImGui::GetCurrentContext()->DragDropActive,
 		       "The collection selection-switch test did not start dragging");
 		context.componentTargets = {script, thirdScript};
-		const ImGuiID switchedFoldout = ImHashStr("modes (\xe2\x80\x94)##modes", 0, selectionSeed());
+		const ImGuiID switchedFoldout = ImHashStr("###modes", 0, selectionSeed());
 		window->StateStorage.SetInt(switchedFoldout, 1);
 		drawBuiltin();
 		const auto switchedHandle = findHandle(ImHashStr("::##modes.drag.2", 0, switchedFoldout));
@@ -905,7 +909,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		           localCopy->Parameters().baseColor.green == sourceMaterial->Parameters().baseColor.green &&
 		           localCopy->Parameters().baseColor.blue == sourceMaterial->Parameters().baseColor.blue,
 		       "Clicking Make Local Copy did not bind a distinct local material with copied values");
-		const ImGuiID smoothnessField = window->GetID("Smoothness##_Smoothness");
+		const ImGuiID smoothnessField = window->GetID("##Smoothness##_Smoothness");
 		ImGui::ActivateItemByID(smoothnessField);
 		ImGui::GetCurrentContext()->NavNextActivateFlags = ImGuiActivateFlags_PreferInput;
 		drawBuiltin();
@@ -947,7 +951,7 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 		context.selection.roots = draft->GetScene().RootGameObjects();
 		inspectorId = "inspector:ursa.MeshFilter";
 		drawBuiltin();
-		const ImGuiID meshAssetPathField = ImHashStr("Asset path", 0, window->ID);
+		const ImGuiID meshAssetPathField = ImHashStr("##Asset path", 0, window->ID);
 		ImGui::ActivateItemByID(meshAssetPathField);
 		drawBuiltin();
 		Expect(ImGui::GetCurrentContext()->ActiveId == meshAssetPathField,
@@ -1284,6 +1288,9 @@ void TestEditorExtensions(DotNetHost& host, VirtualFileSystem& source, const std
 	const String splitPath = "/Fields/cascadeSplits";
 	const String secondSplitPath = splitPath + "/1";
 	const ImGuiID splitFieldId = ImHashStr(splitPath.c_str(), 0, rendererDataWindow->ID);
+	ImGui::ActivateItemByID(ImHashStr("##Collection", 0, splitFieldId));
+	Expect(!Take(drawRendererData()) && !rendererDataInspector->Dirty(),
+	       "Expanding the split list changed its contents");
 	const ImGuiID secondSplitId = ImHashStr(secondSplitPath.c_str(), 0, splitFieldId);
 	ImGui::ActivateItemByID(ImHashStr("^", 0, secondSplitId));
 	Expect(Take(drawRendererData()) && rendererDataInspector->Dirty(),

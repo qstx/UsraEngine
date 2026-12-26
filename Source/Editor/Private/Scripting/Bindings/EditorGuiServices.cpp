@@ -392,6 +392,17 @@ Result<Int32> EditorServices::DragDropArrayElement(B::BindingCall& call, const B
 	const String nativeId = GuiString(id);
 	const ImGuiID arrayId = ImGui::GetID(nativeId.c_str());
 	const String label = String("::##") + nativeId + ".drag." + ToUrsaString(std::to_string(index));
+	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+	{
+		const auto* payload = ImGui::GetDragDropPayload();
+		if (payload && payload->IsDataType("UrsaSerializedArrayElement") &&
+		    payload->DataSize == sizeof(ArrayElementDragPayload) &&
+		    static_cast<const ArrayElementDragPayload*>(payload->Data)->arrayId == arrayId)
+		{
+			ImGui::ClearDragDrop();
+			ImGui::ClearActiveID();
+		}
+	}
 	ImGui::SmallButton(label.c_str());
 	if (ImGui::BeginDragDropSource())
 	{

@@ -1200,7 +1200,7 @@ Result<void> EditorServices::EulerAnglesPropertyField(B::BindingCall& call, UInt
 		                               });
 		const bool explicitSameValue = mixed && ExplicitMixedFloatInput(ImGui::GetID(""), edited[axis]);
 		ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-		const bool modified = ImGui::DragFloat("", &edited[axis], 0.05f, 0.f, 0.f, "%.5g");
+		const bool modified = ImGui::DragFloat("", &edited[axis], 0.05f, 0.f, 0.f, mixed ? "%.3f" : "%.5g");
 		changed[axis] = (modified || MixedFloatInputCommitted(explicitSameValue)) && std::isfinite(edited[axis]);
 		ImGui::PopItemFlag();
 		ImGui::PopID();
