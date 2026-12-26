@@ -65,6 +65,7 @@ internal sealed class ScriptFieldRecord
 	public List<object> EnumNumericValues { get; set; } = new();
 	public string EnumUnderlyingType { get; set; } = string.Empty;
 	public List<string> FormerNames { get; set; } = new();
+	public IReadOnlyDictionary<string, object> Inspector { get; set; } = new Dictionary<string, object>();
 }
 
 internal sealed class Catalog
@@ -491,12 +492,17 @@ internal static class Program
 		INamedTypeSymbol? formerNameAttribute, INamedTypeSymbol? nonSerializedAttribute)
 	{
 		var fields = new List<ScriptFieldRecord>();
+		var hierarchy = new Stack<INamedTypeSymbol>();
+		var names = new HashSet<string>(StringComparer.Ordinal);
 		for (INamedTypeSymbol? current = scriptType;
 		     current != null && !SymbolEqualityComparer.Default.Equals(current, behaviorBase) &&
 	     !SymbolEqualityComparer.Default.Equals(current, componentBase) &&
 	     !SymbolEqualityComparer.Default.Equals(current, assetBase);
 		     current = current.BaseType)
+			hierarchy.Push(current);
+		foreach (INamedTypeSymbol current in hierarchy)
 		{
+			// Roslyn's member order matches emission order, including variable declarators and partial files.
 			foreach (IFieldSymbol field in current.GetMembers().OfType<IFieldSymbol>())
 			{
 				bool optedIn = serializeFieldAttribute != null && field.GetAttributes().Any(attribute =>
@@ -509,6 +515,8 @@ internal static class Program
 					continue;
 				}
 
+				if (!names.Add(field.Name))
+					throw new InvalidDataException($"Duplicate serialized field '{scriptType}.{field.Name}'.");
 				(string kind, string elementKind) = FieldKind(field.Type);
 				var record = new ScriptFieldRecord
 				{
@@ -516,7 +524,12 @@ internal static class Program
 					Kind = kind,
 					ElementKind = elementKind,
 					TypeName = FieldTypeName(field.Type),
-					DefaultValueJson = DefaultValueJson(field, compilation, kind)
+					DefaultValueJson = DefaultValueJson(field, compilation, kind),
+					Inspector = Ursa.ScriptFieldInspectorMetadata.Describe(field.Name, field.GetAttributes()
+						.Where(attribute => attribute.AttributeClass != null &&
+							SymbolEqualityComparer.Default.Equals(attribute.AttributeClass.ContainingAssembly, behaviorBase?.ContainingAssembly))
+						.Select(attribute => (FieldTypeName(attribute.AttributeClass!),
+							attribute.ConstructorArguments.Select(argument => argument.Value).ToArray())))
 				};
 				ITypeSymbol scalarType = field.Type is IArrayTypeSymbol arrayField ? arrayField.ElementType :
 					field.Type is INamedTypeSymbol listField && kind == "List" ? listField.TypeArguments[0] : field.Type;
@@ -543,7 +556,6 @@ internal static class Program
 				fields.Add(record);
 			}
 		}
-		fields.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
 		return fields;
 	}
 

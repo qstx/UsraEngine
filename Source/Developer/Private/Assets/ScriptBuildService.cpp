@@ -461,7 +461,7 @@ Result<void> ScriptBuildService::GenerateCatalog(const ScriptProjectInput& input
 				    !field["TypeName"].is_string() || !field.contains("DefaultValueJson") ||
 				    !field["DefaultValueJson"].is_string() || !field.contains("EnumValues") ||
 				    !field["EnumValues"].is_array() || !field.contains("FormerNames") ||
-				    !field["FormerNames"].is_array())
+				    !field["FormerNames"].is_array() || !field.contains("Inspector") || !field["Inspector"].is_object())
 				{
 					return Result<void>::Failure("ScriptCatalog contains an invalid serialized field descriptor");
 				}
@@ -472,6 +472,29 @@ Result<void> ScriptBuildService::GenerateCatalog(const ScriptProjectInput& input
 				descriptor.typeName = ToUrsaString(field["TypeName"].get<std::string>());
 				descriptor.elementTypeName = ToUrsaString(field.value("ElementTypeName", std::string{}));
 				descriptor.defaultValueJson = ToUrsaString(field["DefaultValueJson"].get<std::string>());
+				const auto& inspector = field["Inspector"];
+				if (!inspector.contains("DisplayName") || !inspector["DisplayName"].is_string())
+				{
+					return Result<void>::Failure("ScriptCatalog is missing a field display name for " +
+					                             descriptor.name);
+				}
+				for (const auto& property : inspector.items())
+				{
+					const auto& name = property.key();
+					const auto& value = property.value();
+					const bool valid =
+					    (name == "DisplayName" || name == "Header" || name == "Tooltip") ? value.is_string()
+					    : (name == "Hidden" || name == "ColorAlpha" || name == "HDR")    ? value.is_boolean()
+					    : (name == "Space" || name == "Minimum" || name == "Maximum")
+					        ? value.is_number()
+					        : (name == "TextAreaMinLines" || name == "TextAreaMaxLines") && value.is_number_integer();
+					if (!valid)
+					{
+						return Result<void>::Failure("ScriptCatalog has invalid field inspector metadata for " +
+						                             descriptor.name);
+					}
+				}
+				descriptor.inspectorMetadataJson = ToUrsaString(inspector.dump());
 				try
 				{
 					(void)Json::parse(ToStdString(descriptor.defaultValueJson));

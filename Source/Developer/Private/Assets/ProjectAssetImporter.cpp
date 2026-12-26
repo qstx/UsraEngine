@@ -256,9 +256,17 @@ bool ScriptFieldValueMatches(const nlohmann::json& value, const String& kind, co
 
 String ScriptTypeFieldSchemaFingerprint(const ScriptTypeDescriptor& type)
 {
-	nlohmann::json fields = nlohmann::json::array();
-	for (const ScriptFieldTypeDescriptor& field : type.fields)
+	// Field declaration order and Inspector attributes are presentation, not import semantics.
+	Vector<const ScriptFieldTypeDescriptor*> fieldsByName;
+	for (const auto& field : type.fields)
 	{
+		fieldsByName.push_back(&field);
+	}
+	std::sort(fieldsByName.begin(), fieldsByName.end(), [](const auto* a, const auto* b) { return a->name < b->name; });
+	nlohmann::json fields = nlohmann::json::array();
+	for (const auto* entry : fieldsByName)
+	{
+		const auto& field = *entry;
 		nlohmann::json enumValues = nlohmann::json::array();
 		for (const String& value : field.enumValues)
 		{

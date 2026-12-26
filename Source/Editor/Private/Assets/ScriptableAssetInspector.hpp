@@ -37,6 +37,7 @@ private:
 	std::unique_ptr<AssetDatabase> database;
 	VirtualPath source;
 	ScriptableAsset asset;
+	std::shared_ptr<const ScriptTypeDescriptor> scriptType;
 	nlohmann::json payload;
 	nlohmann::json baselinePayload;
 	Vector<UInt8> baselineBytes;

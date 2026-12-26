@@ -18,6 +18,8 @@ struct ScriptFieldTypeDescriptor
 	Vector<String> enumNumericValuesJson;
 	String enumUnderlyingType;
 	Vector<String> formerNames;
+	// Editor presentation only, never part of the stored field types.
+	String inspectorMetadataJson;
 };
 
 enum class ScriptAssemblyGroup
@@ -43,6 +45,7 @@ struct ScriptTypeDescriptor
 	String clrTypeName;
 	VirtualPath sourcePath;
 	ScriptAssemblyGroup group = ScriptAssemblyGroup::Game;
+	// Ordered base-to-derived, then by declaration within each type.
 	Vector<ScriptFieldTypeDescriptor> fields;
 	ScriptTypeKind kind = ScriptTypeKind::Behaviour;
 	bool isRenderPipeline = false;

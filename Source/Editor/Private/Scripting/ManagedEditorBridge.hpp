@@ -23,6 +23,7 @@ struct ManagedEditorContext
 	EditorDocuments* documents = nullptr;
 	ProjectWorkspace* workspace = nullptr;
 	const Vector<ScriptTypeDescriptor>* scriptTypes = nullptr;
+	const ComponentEditors* componentEditors = nullptr;
 	ComponentRegistry* registry = nullptr;
 	Component* target = nullptr;
 	Vector<Component*> componentTargets;
@@ -67,6 +68,8 @@ struct ManagedEditorContext
 	bool importerControlsDrawn = false;
 };
 
+const ScriptTypeDescriptor* ManagedComponentScriptType(const ManagedEditorContext& context, const Component& component);
+const ScriptTypeDescriptor* ManagedAssetScriptType(const ManagedEditorContext& context);
 String ManagedInspectorSelectionKey(const ManagedEditorContext& context);
 Result<bool> InvokeManagedEditorExtension(Scripting::DotNetHost& host, UInt64 sessionId, const String& extensionId,
                                           ManagedEditorContext& context);

@@ -120,6 +120,7 @@ struct ComponentTypeDescriptor
 	ComponentAvailability available;
 	bool allowMultiple = true;
 	UInt32 version = 1;
+	std::shared_ptr<const ScriptTypeDescriptor> scriptType;
 };
 
 class ComponentEditors final
@@ -141,6 +142,7 @@ public:
 	bool SupportsMultipleObjects(const String& type) const;
 
 	const ComponentTypeDescriptor* FindType(const String& type) const;
+	const ScriptTypeDescriptor* FindScriptType(const Component& component) const;
 
 	Vector<ComponentTypeDescriptor> Types() const;
 

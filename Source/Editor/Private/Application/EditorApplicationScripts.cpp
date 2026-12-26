@@ -517,6 +517,8 @@ Result<void> EditorApplication::RegisterScriptComponentTypes(const Vector<Manage
 				    context.documents = documents.get();
 				    context.workspace = workspace.get();
 				    context.registry = &project->components;
+				    context.componentEditors = &project->componentEditors;
+				    context.scriptTypes = &scriptBuildService->ScriptTypes();
 				    context.target = &component;
 				    context.componentTargets = selection.targets;
 				    context.componentPrimaryIndex = selection.primaryIndex;
@@ -548,6 +550,8 @@ Result<void> EditorApplication::RegisterScriptComponentTypes(const Vector<Manage
 				    context.documents = documents.get();
 				    context.workspace = workspace.get();
 				    context.registry = &project->components;
+				    context.componentEditors = &project->componentEditors;
+				    context.scriptTypes = &scriptBuildService->ScriptTypes();
 				    context.target = &component;
 				    context.componentTargets = selection.targets;
 				    context.componentPrimaryIndex = selection.primaryIndex;
@@ -586,6 +590,8 @@ Result<void> EditorApplication::RegisterScriptComponentTypes(const Vector<Manage
 				    context.documents = documents.get();
 				    context.workspace = workspace.get();
 				    context.registry = &project->components;
+				    context.componentEditors = &project->componentEditors;
+				    context.scriptTypes = &scriptBuildService->ScriptTypes();
 				    context.target = &component;
 				    context.componentTargets = selection.targets;
 				    context.componentPrimaryIndex = selection.primaryIndex;

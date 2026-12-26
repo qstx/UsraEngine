@@ -3,6 +3,7 @@
 #include <Core/Containers.hpp>
 #include <Core/Result.hpp>
 #include <Scripting/ScriptBehaviourComponent.hpp>
+#include <Scripting/ScriptTypeDescriptor.hpp>
 #include <Serialization/ComponentRegistry.hpp>
 #include <functional>
 #include <nlohmann/json.hpp>
@@ -37,6 +38,7 @@ struct SerializedTargetAdapter
 	std::function<Result<void>(const SerializedTargetCheckpoint&)> restore;
 	std::function<void(const nlohmann::json&)> refresh;
 	ResourceSession* resources = nullptr;
+	std::shared_ptr<const ScriptTypeDescriptor> scriptType;
 };
 
 class SerializedProperty final
@@ -67,14 +69,17 @@ private:
 class SerializedObject final
 {
 public:
-	static Result<std::unique_ptr<SerializedObject>> Create(SerializedTargetAdapter adapter);
+	static Result<std::unique_ptr<SerializedObject>> Create(SerializedTargetAdapter adapter,
+	                                                        const ScriptTypeDescriptor* scriptType = nullptr);
 
 	static Result<std::unique_ptr<SerializedObject>> Create(Scripting::ScriptBehaviourComponent& target,
-	                                                        ResourceSession* resources = nullptr);
+	                                                        ResourceSession* resources = nullptr,
+	                                                        const ScriptTypeDescriptor* scriptType = nullptr);
 
 	static Result<std::unique_ptr<SerializedObject>> Create(Component& target, const ComponentRegistry& registry,
 	                                                        ComponentLoadContext& context,
-	                                                        const ComponentSaveContext& saveContext = {});
+	                                                        const ComponentSaveContext& saveContext = {},
+	                                                        const ScriptTypeDescriptor* scriptType = nullptr);
 
 	Result<SerializedProperty> FindProperty(const String& path);
 
@@ -112,7 +117,10 @@ private:
 	{
 	}
 
+	void SetScriptSchema(const ScriptTypeDescriptor& scriptType);
+	const nlohmann::json* FieldDescriptor(const nlohmann::json& payload, const String& name) const;
 	Result<nlohmann::json> PropertyValue(const String& path) const;
+	Result<nlohmann::json> PropertyValue(const nlohmann::json& payload, const String& path) const;
 
 	Result<void> SetPropertyValue(const String& path, nlohmann::json value);
 
@@ -136,6 +144,13 @@ private:
 	ComponentLoadContext* referenceContext = nullptr;
 	nlohmann::json originalPayload;
 	nlohmann::json pendingPayload;
+	// Independent of raw snapshots, transaction checkpoints, and persisted FieldTypes.
+	Vector<String> fieldOrder;
+	nlohmann::json declaredFieldTypes = nlohmann::json::object();
+	nlohmann::json declaredDefaults = nlohmann::json::object();
+	nlohmann::json inspectorMetadata = nlohmann::json::object();
+	bool hasScriptSchema = false;
+	bool writeDeclaredTypes = false;
 	Map<String, nlohmann::json> modifiedProperties;
 };
 

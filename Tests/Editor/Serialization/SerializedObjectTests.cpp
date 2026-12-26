@@ -38,6 +38,87 @@ void Done(Result<void> result)
 	}
 }
 
+void SparseScriptDeclaration()
+{
+	using Json = nlohmann::json;
+	Scripting::ScriptBehaviourComponent ranger("Ursa.Demo.Tests.RangeController, Ursa.Game");
+	ScriptTypeDescriptor schema;
+	schema.scriptType = "demo.range";
+	schema.clrTypeName = ranger.TypeName();
+	const auto field = [&](String name, String kind, String type, String fallback, String metadata = {})
+	{
+		ScriptFieldTypeDescriptor descriptor;
+		descriptor.name = std::move(name);
+		descriptor.kind = std::move(kind);
+		descriptor.elementKind = "Unsupported";
+		descriptor.typeName = std::move(type);
+		descriptor.defaultValueJson = std::move(fallback);
+		descriptor.inspectorMetadataJson = std::move(metadata);
+		schema.fields.push_back(std::move(descriptor));
+	};
+	field("followCamera", "ComponentReference", "Ursa.CameraComponent", "null", R"({"DisplayName":"Follow Camera"})");
+	field("target", "GameObjectReference", "Ursa.GameObject", "null");
+	field("boltPrefab", "AssetReference", "Ursa.AssetReference", "null");
+	field("health", "SignedInteger", "System.Int32", "100", R"({"DisplayName":"Health","Minimum":0,"Maximum":100})");
+	field("shots", "SignedInteger", "System.Int32", "0");
+	field("hits", "SignedInteger", "System.Int32", "0");
+	field("coolingDown", "Boolean", "System.Boolean", "false");
+	field("paused", "Boolean", "System.Boolean", "false");
+	field("activeScenePath", "String", "System.String", R"("")");
+	field("grounded", "Boolean", "System.Boolean", "false");
+	field("sliding", "Boolean", "System.Boolean", "false");
+	field("position", "Vector3", "Ursa.Vector3", "[0,0,0]");
+	field("cameraPosition", "Vector3", "Ursa.Vector3", "[0,0,0]");
+	field("heading", "FloatingPoint", "System.Single", "0");
+	field("internalValue", "SignedInteger", "System.Int32", "9", R"({"Hidden":true})");
+	const auto raw = Json::parse(R"({"FormatVersion":1,"ScriptType":"demo.range","Version":1,"Fields":{
+	  "followCamera":{"$ursaReference":{"Kind":"Component","Id":"8e703c95-ea31-43fd-bb04-16dcaa3bc057"}},
+	  "target":{"$ursaReference":{"Kind":"GameObject","Id":"c0f00c83-570d-4102-9693-605a75881c6c"}},
+	  "boltPrefab":{"guid":"c4d358a9-e5fa-41b6-ae6c-8e46beb66b84","localFileId":0}}})");
+	const String source = ToUrsaString(raw.dump());
+	ranger.SetSerializedPayload(source);
+	auto properties = Take(SerializedObject::Create(ranger, nullptr, &schema));
+	const Vector<String> expected{"/Fields/followCamera",   "/Fields/target",  "/Fields/boltPrefab",
+	                              "/Fields/health",         "/Fields/shots",   "/Fields/hits",
+	                              "/Fields/coolingDown",    "/Fields/paused",  "/Fields/activeScenePath",
+	                              "/Fields/grounded",       "/Fields/sliding", "/Fields/position",
+	                              "/Fields/cameraPosition", "/Fields/heading"};
+	Expect(properties->PropertyPaths() == expected, "Sparse script enumeration did not follow the declaration");
+	Expect(Take(properties->DescribeProperty(expected[0])).at("DisplayName") == "Follow Camera" &&
+	           Take(properties->DescribeProperty(expected[3])).at("Maximum") == 100,
+	       "Declaration metadata did not reach the inspector descriptor");
+	auto health = Take(properties->FindProperty(expected[3]));
+	Expect(Take(health.Value()) == 100 && properties->Snapshot() == raw && ranger.SerializedPayload() == source,
+	       "Reading defaults wrote to the draft or source");
+	auto group = Take(SerializedObjectGroup::Create({properties.get()}));
+	Expect(Take(group.DescribeProperty(expected[3])).at("Value") == 100,
+	       "Group property could not read a missing declared field");
+	Done(health.SetValue(80));
+	Done(health.SetValue(100));
+	Expect(!properties->HasModifiedProperties() && properties->Snapshot() == raw,
+	       "A reverted default edit left an authored field");
+	Done(health.SetValue(75));
+	Done(properties->Apply());
+	auto expectedPayload = raw;
+	expectedPayload["Fields"]["health"] = 75;
+	Expect(Json::parse(ToStdString(ranger.SerializedPayload())) == expectedPayload,
+	       "Editing a missing field changed an unrelated field, reference, or identity");
+	auto reopened = Take(SerializedObject::Create(ranger, nullptr, &schema));
+	Expect(Take(Take(reopened->FindProperty(expected[3])).Value()) == 75 && reopened->Snapshot() == expectedPayload,
+	       "Reopening the sparse payload discarded an edit");
+	expectedPayload["Fields"]["activeScenePath"] = nullptr;
+	expectedPayload["Fields"]["unknown"] = "untouched";
+	ranger.SetSerializedPayload(ToUrsaString(expectedPayload.dump()));
+	Done(reopened->Update());
+	Expect(Take(Take(reopened->FindProperty(expected[8])).Value()).is_null(),
+	       "An explicit null was replaced by a declaration default");
+	Done(Take(reopened->FindProperty("/Fields/position/0")).SetValue(9.0));
+	Done(reopened->Apply());
+	expectedPayload["Fields"]["position"] = {9.0, 0, 0};
+	Expect(Json::parse(ToStdString(ranger.SerializedPayload())) == expectedPayload,
+	       "Editing one default vector component did not preserve the untouched data");
+}
+
 void AtomicAdapters()
 {
 	using Json = nlohmann::json;
@@ -529,6 +610,7 @@ int main()
 {
 	try
 	{
+		SparseScriptDeclaration();
 		AtomicAdapters();
 		TransactionCheckpointRestore();
 		AggregateProperties();

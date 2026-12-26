@@ -3,7 +3,11 @@
 #include <Core/StringInterop.hpp>
 #include <Serialization/ResourceId.hpp>
 #include <Serialization/RenderResourceReferences.hpp>
+#include <Animation/AnimatorComponent.hpp>
+#include <Scene/CharacterControllerComponent.hpp>
 #include <Scene/MeshFilterComponent.hpp>
+#include <Scene/PhysicsComponents.hpp>
+#include <Scene/RenderingComponents.hpp>
 #include <Scene/Lighting.hpp>
 #include <Scene/RendererComponent.hpp>
 #include <Scene/SkinnedMeshRendererComponent.hpp>
@@ -153,50 +157,104 @@ Result<Json> DefaultCollectionElement(const Json& descriptor)
 	return Result<Json>::Failure("Collection element type has no supported default value: " + kind);
 }
 
-Json DescribeNativePayload(const Json& data)
-{
-	Json payload{{"Fields", data}, {"FieldTypes", Json::object()}};
-	for (const auto& field : data.items())
-	{
-		const Json& value = field.value();
-		const String kind = value.is_boolean()                                                 ? "Boolean"
-		                    : value.is_string()                                                ? "String"
-		                    : value.is_number_unsigned()                                       ? "UnsignedInteger"
-		                    : value.is_number_integer()                                        ? "SignedInteger"
-		                    : value.is_number_float()                                          ? "FloatingPoint"
-		                    : value.is_array()                                                 ? "Array"
-		                    : value.is_null() || (value.is_object() && value.contains("guid")) ? "AssetReference"
-		                                                                                       : "Unsupported";
-		payload["FieldTypes"][field.key()] = {{"Kind", ToStdString(kind)},
-		                                      {"ElementKind", value.is_array() ? "FloatingPoint" : "Unsupported"}};
-	}
-	return payload;
-}
-
 Json DescribeNativeComponentPayload(const Component& component, const Json& data)
 {
-	Json payload = DescribeNativePayload(data);
-	if ((dynamic_cast<const DirectionalLightComponent*>(&component) ||
-	     dynamic_cast<const PointLightComponent*>(&component)) &&
-	    payload["FieldTypes"].contains("color"))
+	Json payload{{"Fields", data}, {"FieldTypes", Json::object()}, {"FieldOrder", Json::array()}};
+	const auto field = [&](const char* name, const char* label, const char* kind, const char* type,
+	                       const char* elementKind = "Unsupported", const char* elementType = "")
 	{
-		payload["FieldTypes"]["color"] = {
-		    {"Kind", "Color"}, {"ElementKind", "Unsupported"}, {"TypeName", "Ursa.Color"}};
+		if (data.contains(name))
+		{
+			payload["FieldOrder"].push_back(name);
+			payload["FieldTypes"][name] = {{"DisplayName", label},
+			                               {"Kind", kind},
+			                               {"TypeName", type},
+			                               {"ElementKind", elementKind},
+			                               {"ElementTypeName", elementType}};
+		}
+	};
+	const auto number = [&](const char* name, const char* label)
+	{ field(name, label, "FloatingPoint", "System.Single"); };
+	const auto boolean = [&](const char* name, const char* label) { field(name, label, "Boolean", "System.Boolean"); };
+	if (dynamic_cast<const CharacterControllerComponent*>(&component))
+	{
+		number("height", "Height");
+		number("radius", "Radius");
+		number("slopeLimit", "Slope Limit");
+		number("stepOffset", "Step Offset");
 	}
-	if (dynamic_cast<const MeshFilterComponent*>(&component) && payload["FieldTypes"].contains("mesh"))
+	else if (dynamic_cast<const RigidbodyComponent*>(&component))
 	{
-		payload["FieldTypes"]["mesh"] = {
-		    {"Kind", "NativeMeshBinding"}, {"ElementKind", "Unsupported"}, {"TypeName", "Ursa.Mesh"}};
+		number("mass", "Mass");
+		boolean("useGravity", "Use Gravity");
 	}
-	else if (dynamic_cast<const RendererComponent*>(&component) && payload["FieldTypes"].contains("materials"))
+	else if (dynamic_cast<const BoxColliderComponent*>(&component))
 	{
-		payload["FieldTypes"]["materials"] = {
-		    {"Kind", "Array"}, {"ElementKind", "NativeMaterialBinding"}, {"ElementTypeName", "Ursa.MaterialBinding"}};
+		boolean("isTrigger", "Is Trigger");
+		field("size", "Size", "Vector3", "Ursa.Vector3");
 	}
-	if (dynamic_cast<const SkinnedMeshRendererComponent*>(&component) && payload["FieldTypes"].contains("mesh"))
+	else if (dynamic_cast<const SphereColliderComponent*>(&component))
 	{
-		payload["FieldTypes"]["mesh"] = {
-		    {"Kind", "NativeMeshBinding"}, {"ElementKind", "Unsupported"}, {"TypeName", "Ursa.Mesh"}};
+		boolean("isTrigger", "Is Trigger");
+		number("radius", "Radius");
+	}
+	else if (dynamic_cast<const CameraComponent*>(&component))
+	{
+		boolean("orthographic", "Orthographic");
+		number("verticalFovRadians", "Vertical FOV (Radians)");
+		number("orthographicSize", "Orthographic Size");
+		number("nearPlane", "Near Plane");
+		number("farPlane", "Far Plane");
+		// The dedicated Camera inspector owns the rendering object until property trees are supported.
+		field("rendering", "Rendering", "Unsupported", "Ursa.Rendering.CameraSettings");
+	}
+	else if (dynamic_cast<const DirectionalLightComponent*>(&component))
+	{
+		field("color", "Color", "Color", "Ursa.Color");
+		number("intensity", "Intensity");
+		boolean("castsShadows", "Cast Shadows");
+		number("shadowStrength", "Shadow Strength");
+		number("shadowBias", "Shadow Bias");
+		number("shadowNormalBias", "Shadow Normal Bias");
+		boolean("softShadows", "Soft Shadows");
+	}
+	else if (dynamic_cast<const PointLightComponent*>(&component))
+	{
+		field("color", "Color", "Color", "Ursa.Color");
+		number("intensity", "Intensity");
+		number("range", "Range");
+	}
+	else if (dynamic_cast<const MeshFilterComponent*>(&component))
+	{
+		field("mesh", "Mesh", "NativeMeshBinding", "Ursa.Mesh");
+		boolean("instantiated", "Instantiated");
+	}
+	else if (dynamic_cast<const RendererComponent*>(&component))
+	{
+		if (dynamic_cast<const SkinnedMeshRendererComponent*>(&component))
+		{
+			field("mesh", "Mesh", "NativeMeshBinding", "Ursa.Mesh");
+		}
+		field("materials", "Materials", "Array", "", "NativeMaterialBinding", "Ursa.MaterialBinding");
+		boolean("castShadows", "Cast Shadows");
+		boolean("receiveShadows", "Receive Shadows");
+	}
+	else if (dynamic_cast<const AnimatorComponent*>(&component))
+	{
+		field("skeleton", "Skeleton", "AssetReference", "Ursa.AssetReference");
+		field("clip", "Clip", "AssetReference", "Ursa.AssetReference");
+		field("timeSeconds", "Time (Seconds)", "FloatingPoint", "System.Double");
+		number("speed", "Speed");
+		boolean("loop", "Loop");
+		boolean("playing", "Playing");
+	}
+	for (const auto& entry : data.items())
+	{
+		if (!payload["FieldTypes"].contains(entry.key()))
+		{
+			// No value-shape guessing for unregistered fields; preserve their raw data.
+			field(entry.key().c_str(), entry.key().c_str(), "Unsupported", "");
+		}
 	}
 	return payload;
 }
@@ -719,9 +777,89 @@ Result<void> ValidateLiveReferences(const Json& value, const Json& descriptor, c
 	return Result<void>::Failure("Object/component reference does not resolve in this editing graph: " + id);
 }
 
+String FieldPath(const std::string& name)
+{
+	String path = "/Fields/";
+	for (char value : name)
+	{
+		path += value == '~' ? String("~0") : value == '/' ? String("~1") : String(1, value);
+	}
+	return path;
+}
+
+Size ChildPathStart(const String& path)
+{
+	return path.find('/', String("/Fields/").size());
+}
+
+bool MatchesScriptIdentity(const Json& payload, const ScriptTypeDescriptor& type)
+{
+	return payload.contains("ScriptType") && payload["ScriptType"] == ToStdString(type.scriptType) &&
+	       payload.contains("Version") && payload["Version"] == type.version &&
+	       (!payload.contains("SourceGuid") || payload["SourceGuid"] == ToStdString(type.sourceGuid.ToString())) &&
+	       (!payload.contains("LocalFileId") || payload["LocalFileId"] == type.localFileId);
+}
 } // namespace
 
-Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(SerializedTargetAdapter adapter)
+void SerializedObject::SetScriptSchema(const ScriptTypeDescriptor& type)
+{
+	if (!MatchesScriptIdentity(originalPayload, type))
+	{
+		return;
+	}
+	hasScriptSchema = true;
+	writeDeclaredTypes = type.kind == ScriptTypeKind::ScriptableObject;
+	for (const auto& field : type.fields)
+	{
+		const std::string name = ToStdString(field.name);
+		fieldOrder.push_back(field.name);
+		declaredDefaults[name] = Json::parse(ToStdString(field.defaultValueJson));
+		Json descriptor{{"Kind", ToStdString(field.kind)},
+		                {"ElementKind", ToStdString(field.elementKind)},
+		                {"TypeName", ToStdString(field.typeName)},
+		                {"ElementTypeName", ToStdString(field.elementTypeName)},
+		                {"EnumUnderlyingType", ToStdString(field.enumUnderlyingType)},
+		                {"EnumValues", Json::array()},
+		                {"EnumNumericValues", Json::array()},
+		                {"FormerNames", Json::array()}};
+		for (const auto& value : field.enumValues)
+		{
+			descriptor["EnumValues"].push_back(ToStdString(value));
+		}
+		for (const auto& value : field.enumNumericValuesJson)
+		{
+			descriptor["EnumNumericValues"].push_back(Json::parse(ToStdString(value)));
+		}
+		for (const auto& value : field.formerNames)
+		{
+			descriptor["FormerNames"].push_back(ToStdString(value));
+		}
+		declaredFieldTypes[name] = std::move(descriptor);
+		if (!field.inspectorMetadataJson.empty())
+		{
+			inspectorMetadata[name] = Json::parse(ToStdString(field.inspectorMetadataJson));
+		}
+	}
+}
+
+const Json* SerializedObject::FieldDescriptor(const Json& payload, const String& name) const
+{
+	const auto key = ToStdString(name);
+	if (hasScriptSchema)
+	{
+		const auto declared = declaredFieldTypes.find(key);
+		return declared != declaredFieldTypes.end() ? &*declared : nullptr;
+	}
+	if (const auto types = payload.find("FieldTypes"); types != payload.end() && types->is_object())
+	{
+		const auto stored = types->find(key);
+		return stored != types->end() ? &*stored : nullptr;
+	}
+	return nullptr;
+}
+
+Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(SerializedTargetAdapter adapter,
+                                                                   const ScriptTypeDescriptor* scriptType)
 {
 	if (!adapter.capture)
 	{
@@ -736,6 +874,10 @@ Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(SerializedTar
 		    payload ? "Serialized target requires typed Fields and FieldTypes" : payload.error);
 	}
 	auto result = std::unique_ptr<SerializedObject>(new SerializedObject(std::move(payload.value)));
+	if (const auto* schema = adapter.scriptType ? adapter.scriptType.get() : scriptType)
+	{
+		result->SetScriptSchema(*schema);
+	}
 	result->captureCurrent = std::move(adapter.capture);
 	result->adapterApply = std::move(adapter.apply);
 	result->adapterReference = std::move(adapter.validateReference);
@@ -749,7 +891,8 @@ Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(SerializedTar
 }
 
 Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(Scripting::ScriptBehaviourComponent& target,
-                                                                   ResourceSession* resources)
+                                                                   ResourceSession* resources,
+                                                                   const ScriptTypeDescriptor* scriptType)
 {
 	if (!target.HasSerializedPayload())
 	{
@@ -765,6 +908,10 @@ Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(Scripting::Sc
 		}
 		auto object = std::unique_ptr<SerializedObject>(new SerializedObject(target, std::move(payload)));
 		object->resources = resources;
+		if (scriptType)
+		{
+			object->SetScriptSchema(*scriptType);
+		}
 		object->captureCurrent = [&target]() -> Result<Json>
 		{
 			try
@@ -787,11 +934,12 @@ Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(Scripting::Sc
 
 Result<std::unique_ptr<SerializedObject>> SerializedObject::Create(Component& target, const ComponentRegistry& registry,
                                                                    ComponentLoadContext& context,
-                                                                   const ComponentSaveContext& saveContext)
+                                                                   const ComponentSaveContext& saveContext,
+                                                                   const ScriptTypeDescriptor* scriptType)
 {
 	if (auto* script = dynamic_cast<Scripting::ScriptBehaviourComponent*>(&target))
 	{
-		auto created = Create(*script, &context.Resources());
+		auto created = Create(*script, &context.Resources(), scriptType);
 		if (created)
 		{
 			created.value->referenceContext = &context;
@@ -907,12 +1055,21 @@ Result<Json> SerializedObject::DescribeProperty(const String& path) const
 		return Result<Json>::Failure(value.error);
 	}
 	const String field = FieldName(path);
-	if (!pendingPayload.contains("FieldTypes") || !pendingPayload["FieldTypes"].contains(ToStdString(field)))
+	const auto* type = FieldDescriptor(pendingPayload, field);
+	if (!type)
 	{
 		return Result<Json>::Success({{"Kind", "Unsupported"}, {"ElementKind", "Unsupported"}});
 	}
-	Json descriptor = pendingPayload["FieldTypes"].at(ToStdString(field));
-	Size separator = path.find('/', String("/Fields/").size());
+	Json descriptor = *type;
+	Size separator = ChildPathStart(path);
+	if (separator == String::npos)
+	{
+		const auto metadata = inspectorMetadata.find(ToStdString(field));
+		if (metadata != inspectorMetadata.end())
+		{
+			descriptor.update(*metadata);
+		}
+	}
 	while (separator != String::npos)
 	{
 		const auto kind = descriptor.value("Kind", std::string{});
@@ -939,19 +1096,47 @@ Result<Json> SerializedObject::DescribeProperty(const String& path) const
 Vector<String> SerializedObject::PropertyPaths() const
 {
 	Vector<String> paths;
-	for (const auto& field : pendingPayload.at("Fields").items())
+	const auto add = [&](const std::string& name)
 	{
-		String escaped;
-		for (const char value : field.key())
+		const auto metadata = inspectorMetadata.find(name);
+		const auto* fieldType = FieldDescriptor(pendingPayload, ToUrsaString(name));
+		if ((metadata != inspectorMetadata.end() && metadata->value("Hidden", false)) ||
+		    (fieldType && fieldType->is_object() && fieldType->value("Hidden", false)))
 		{
-			escaped += value == '~' ? String("~0") : value == '/' ? String("~1") : String(1, value);
+			return;
 		}
-		paths.push_back("/Fields/" + escaped);
+		paths.push_back(FieldPath(name));
+	};
+	if (hasScriptSchema)
+	{
+		for (const auto& name : fieldOrder)
+		{
+			add(ToStdString(name));
+		}
+	}
+	else if (nativeApply && pendingPayload.contains("FieldOrder"))
+	{
+		for (const auto& name : pendingPayload.at("FieldOrder"))
+		{
+			add(name.get_ref<const std::string&>());
+		}
+	}
+	else
+	{
+		for (const auto& field : pendingPayload.at("Fields").items())
+		{
+			add(field.key());
+		}
 	}
 	return paths;
 }
 
 Result<Json> SerializedObject::PropertyValue(const String& path) const
+{
+	return PropertyValue(pendingPayload, path);
+}
+
+Result<Json> SerializedObject::PropertyValue(const Json& payload, const String& path) const
 {
 	auto pointer = ParsePropertyPath(path);
 	if (!pointer)
@@ -960,49 +1145,96 @@ Result<Json> SerializedObject::PropertyValue(const String& path) const
 	}
 	try
 	{
-		return Result<Json>::Success(pendingPayload.at(pointer.value));
+		const auto name = ToStdString(FieldName(path));
+		const auto& fields = payload.at("Fields");
+		const auto stored = fields.find(name);
+		if (stored != fields.end())
+		{
+			return Result<Json>::Success(payload.at(pointer.value));
+		}
+		const auto fallback = declaredDefaults.find(name);
+		if (fallback != declaredDefaults.end())
+		{
+			const Json* effective = &*fallback;
+			for (const auto& former : declaredFieldTypes.at(name).at("FormerNames"))
+			{
+				const auto old = fields.find(former.get_ref<const std::string&>());
+				if (old != fields.end())
+				{
+					effective = &*old;
+					break;
+				}
+			}
+			const Size child = ChildPathStart(path);
+			return Result<Json>::Success(child == String::npos
+			                                 ? *effective
+			                                 : effective->at(Json::json_pointer(ToStdString(path.substr(child)))));
+		}
 	}
 	catch (const Json::exception& error)
 	{
-		return Result<Json>::Failure("Unknown serialized script property " + path + ": " + ToUrsaString(error.what()));
+		return Result<Json>::Failure("Unknown serialized property " + path + ": " + ToUrsaString(error.what()));
 	}
+	return Result<Json>::Failure("Unknown serialized property " + path);
 }
 
 Result<void> SerializedObject::SetPropertyValue(const String& path, Json value)
 {
-	auto pointer = ParsePropertyPath(path);
-	if (!pointer)
+	const auto existing = PropertyValue(path);
+	if (!existing)
 	{
-		return Result<void>::Failure(pointer.error);
+		return Result<void>::Failure(existing.error);
 	}
-	try
+	if (existing.value == value)
 	{
-		(void)pendingPayload.at(pointer.value);
-		Json originalValue;
-		bool hasOriginalValue = true;
-		try
+		return {};
+	}
+	const String fieldName = FieldName(path);
+	const std::string field = ToStdString(fieldName);
+	const String root = FieldPath(field);
+	if (hasScriptSchema && !declaredFieldTypes.contains(field))
+	{
+		return Result<void>::Failure("Serialized target field is not in its current schema: " + fieldName);
+	}
+	const Size child = ChildPathStart(path);
+	if (child != String::npos)
+	{
+		const auto descriptor = DescribeProperty(path);
+		if (!descriptor || descriptor.value.value("Kind", std::string("Unsupported")) == "Unsupported")
 		{
-			originalValue = originalPayload.at(pointer.value);
+			return Result<void>::Failure("Serialized child path has no declared type: " + path);
 		}
-		catch (const Json::out_of_range&)
+		Json rootValue = PropertyValue(root).value;
+		rootValue.at(Json::json_pointer(ToStdString(path.substr(child)))) = std::move(value);
+		value = std::move(rootValue);
+	}
+	const auto original = PropertyValue(originalPayload, root);
+	if (original && value == original.value)
+	{
+		if (originalPayload.at("Fields").contains(field))
 		{
-			hasOriginalValue = false;
-		}
-		pendingPayload[pointer.value] = value;
-		if (hasOriginalValue && pendingPayload.at(pointer.value) == originalValue)
-		{
-			modifiedProperties.erase(path);
+			pendingPayload["Fields"][field] = original.value;
 		}
 		else
 		{
-			modifiedProperties[path] = std::move(value);
+			pendingPayload["Fields"].erase(field);
 		}
-		return {};
+		if (writeDeclaredTypes && !originalPayload.at("FieldTypes").contains(field))
+		{
+			pendingPayload["FieldTypes"].erase(field);
+		}
+		modifiedProperties.erase(root);
 	}
-	catch (const Json::exception& error)
+	else
 	{
-		return Result<void>::Failure("Unknown serialized script property " + path + ": " + ToUrsaString(error.what()));
+		pendingPayload["Fields"][field] = value;
+		if (writeDeclaredTypes && !pendingPayload.at("FieldTypes").contains(field))
+		{
+			pendingPayload["FieldTypes"][field] = declaredFieldTypes.at(field);
+		}
+		modifiedProperties[root] = std::move(value);
 	}
+	return {};
 }
 
 Result<void> SerializedObject::ValidateCandidate(const Json& candidate) const
@@ -1015,12 +1247,12 @@ Result<void> SerializedObject::ValidateCandidate(const Json& candidate) const
 			return Result<void>::Failure(pointer.error);
 		}
 		const String field = FieldName(modified.first);
-		if (!candidate.contains("FieldTypes") || !candidate["FieldTypes"].is_object() ||
-		    !candidate["FieldTypes"].contains(ToStdString(field)))
+		const auto* fieldType = FieldDescriptor(candidate, field);
+		if (!fieldType)
 		{
 			return Result<void>::Failure("Script payload has no field descriptor for " + field);
 		}
-		const Json& descriptor = candidate["FieldTypes"][ToStdString(field)];
+		const Json& descriptor = *fieldType;
 		if (!descriptor.is_object() || !descriptor.contains("Kind") || !descriptor["Kind"].is_string() ||
 		    !descriptor.contains("ElementKind") || !descriptor["ElementKind"].is_string())
 		{
@@ -1225,24 +1457,14 @@ Result<bool> SerializedObject::ApplyFields(const Json& fields)
 	const auto modified = modifiedProperties;
 	for (const auto& field : fields.items())
 	{
-		if (!pendingPayload.at("FieldTypes").contains(field.key()) ||
-		    !pendingPayload.at("Fields").contains(field.key()))
+		if (!FieldDescriptor(pendingPayload, ToUrsaString(field.key())))
 		{
 			pendingPayload = previous;
 			modifiedProperties = modified;
 			return Result<bool>::Failure("Serialized target field is not in its current schema: " +
 			                             ToUrsaString(field.key()));
 		}
-		if (pendingPayload["Fields"][field.key()] == field.value())
-		{
-			continue;
-		}
-		String escaped;
-		for (char value : field.key())
-		{
-			escaped += value == '~' ? String("~0") : value == '/' ? String("~1") : String(1, value);
-		}
-		const auto edited = SetPropertyValue("/Fields/" + escaped, field.value());
+		const auto edited = SetPropertyValue(FieldPath(field.key()), field.value());
 		if (!edited)
 		{
 			pendingPayload = previous;
@@ -1273,14 +1495,13 @@ Result<void> SerializedObject::ValidateAll() const
 	}
 	SerializedObject validation = *this;
 	validation.modifiedProperties.clear();
-	for (const auto& path : PropertyPaths())
+	for (const auto& field : pendingPayload.at("Fields").items())
 	{
-		const auto name = FieldName(path);
-		if (!pendingPayload.at("FieldTypes").contains(ToStdString(name)))
+		const auto* descriptor = FieldDescriptor(pendingPayload, ToUrsaString(field.key()));
+		if (descriptor && (!nativeApply || descriptor->value("Kind", std::string{}) != "Unsupported"))
 		{
-			continue;
+			validation.modifiedProperties[FieldPath(field.key())] = field.value();
 		}
-		validation.modifiedProperties[path] = pendingPayload.at("Fields").at(ToStdString(name));
 	}
 	return validation.ValidateCandidate(pendingPayload);
 }

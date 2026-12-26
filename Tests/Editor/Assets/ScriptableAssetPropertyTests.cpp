@@ -62,9 +62,16 @@ int main()
 		mode.enumNumericValuesJson = {"2", "7"};
 		mode.enumUnderlyingType = "System.Int32";
 		type.fields.push_back(mode);
+		type.fields.push_back({"newField", "SignedInteger", "Unsupported", "System.Int32", "11"});
+		type.fields.push_back({"untouchedField", "SignedInteger", "Unsupported", "System.Int32", "22"});
 		auto asset = Take(CreateScriptableAssetWithDefaults(guid, type));
 		auto payload = asset.Payload();
 		payload["Fields"]["unknown"] = "preserved";
+		for (const auto* name : {"newField", "untouchedField"})
+		{
+			payload["Fields"].erase(name);
+			payload["FieldTypes"].erase(name);
+		}
 		Done(asset.SetDescription(guid, 42, type.scriptType, 1, payload));
 		Done(SaveScriptableAssetSource(files, path, asset));
 		const auto original = Take(files.Read(path));
@@ -72,6 +79,10 @@ int main()
 		auto properties = Take(SerializedObject::Create(target->Properties()));
 		Expect(Take(properties->DescribeProperty("/Fields/mode"))["EnumNumericValues"] == nlohmann::json::array({2, 7}),
 		       "Source asset Inspector dropped enum names or nonsequential values");
+		Expect(Take(Take(properties->FindProperty("/Fields/newField")).Value()) == 11 && !target->Dirty() &&
+		           properties->Snapshot() == payload,
+		       "ScriptableObject read wrote back a missing declaration default");
+		Done(Take(properties->FindProperty("/Fields/newField")).SetValue(12));
 		Done(Take(properties->FindProperty("/Fields/strength")).SetValue(4.0));
 		Done(Take(properties->FindProperty("/Fields/samples/1")).SetValue(9));
 		Done(properties->Apply());
@@ -95,7 +106,10 @@ int main()
 		Done(target->Save());
 		const auto saved = Take(LoadScriptableAssetSource(files, path, guid));
 		Expect(!target->Dirty() && saved.Payload()["Fields"]["samples"][1] == 9 &&
-		           saved.Payload()["Fields"]["unknown"] == "preserved" && saved.SourceGuid() == guid,
+		           saved.Payload()["Fields"]["unknown"] == "preserved" && saved.SourceGuid() == guid &&
+		           saved.Payload()["Fields"]["newField"] == 12 && saved.Payload()["FieldTypes"].contains("newField") &&
+		           !saved.Payload()["Fields"].contains("untouchedField") &&
+		           !saved.Payload()["FieldTypes"].contains("untouchedField"),
 		       "Unified source save lost collection data, unknown fields or asset identity");
 		const auto imported = Take(VirtualPath::Parse("lib:Artifact.ursaasset"));
 		Expect(!ScriptableAssetInspector::Open(*workspace, imported, type),

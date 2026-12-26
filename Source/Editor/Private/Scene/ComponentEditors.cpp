@@ -365,6 +365,13 @@ Result<void> RegisterBuiltinComponentEditors(ComponentEditors& editors)
 	return result;
 }
 
+const ScriptTypeDescriptor* ComponentEditors::FindScriptType(const Component& component) const
+{
+	const auto* script = dynamic_cast<const Scripting::ScriptBehaviourComponent*>(&component);
+	const auto* descriptor = script ? FindType(script->TypeName()) : nullptr;
+	return descriptor ? descriptor->scriptType.get() : nullptr;
+}
+
 Result<void> RegisterScriptComponentType(ComponentEditors& editors, const ScriptTypeDescriptor& scriptType)
 {
 	if (scriptType.group != ScriptAssemblyGroup::Game || scriptType.kind != ScriptTypeKind::Behaviour ||
@@ -384,8 +391,10 @@ Result<void> RegisterScriptComponentType(ComponentEditors& editors, const Script
 	descriptor.category = "Scripts";
 	descriptor.allowMultiple = true;
 	descriptor.version = scriptType.version;
-	descriptor.create = [scriptType](ComponentInspectorContext& context) -> Result<Component*>
+	descriptor.scriptType = std::make_shared<const ScriptTypeDescriptor>(scriptType);
+	descriptor.create = [type = descriptor.scriptType](ComponentInspectorContext& context) -> Result<Component*>
 	{
+		const auto& scriptType = *type;
 		auto added = context.object->AddComponent<Scripting::ScriptBehaviourComponent>(scriptType.clrTypeName);
 		if (!added)
 		{

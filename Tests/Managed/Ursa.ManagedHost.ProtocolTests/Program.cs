@@ -591,6 +591,21 @@ internal static unsafe partial class Program
 		                                  field.Name != "transientValue" && field.Name != "propertyValue" &&
 		                                  field.Name != "unmarkedPrivateValue"),
 		    "Managed script field schema included a transient, static, read-only, property, or unmarked private field");
+		var inspectorFields = ScriptFieldSchema.Describe(typeof(InspectorProbeBehaviour));
+		Expect(inspectorFields.Select(field => field.Name).SequenceEqual(new[] { "zBase", "bBase", "step", "aNotes", "debugColor" }),
+		    "Reflection schema did not keep base and declaration order");
+		Expect(inspectorFields[0].InspectorMetadata["Hidden"] is true &&
+		       inspectorFields[1].InspectorMetadata["DisplayName"] is "B Base" &&
+		       inspectorFields[1].InspectorMetadata["Header"] is "Motion" &&
+		       inspectorFields[1].InspectorMetadata["Tooltip"] is "Jumps" &&
+		       inspectorFields[1].InspectorMetadata["Space"] is 8f &&
+		       inspectorFields[1].InspectorMetadata["Minimum"] is 0f &&
+		       inspectorFields[2].InspectorMetadata["Maximum"] is 4f &&
+		       inspectorFields[3].InspectorMetadata["TextAreaMinLines"] is 2 &&
+		       inspectorFields[3].InspectorMetadata["TextAreaMaxLines"] is 5 &&
+		       inspectorFields[4].InspectorMetadata["ColorAlpha"] is false &&
+		       inspectorFields[4].InspectorMetadata["HDR"] is true,
+		    "Reflection schema lost field Inspector attributes");
 		var sourcePayload =
 		    new PayloadProbeBehaviour { publicValue = 42,
 			                            values = new[] { 2, 5, 8 },
@@ -983,6 +998,21 @@ public sealed class ThrowOnDisableBehaviour : Behaviour
 public sealed class ThrowOnDestroyBehaviour : Behaviour
 {
 	public override void OnDestroy() => throw new InvalidOperationException("Synthetic OnDestroy failure");
+}
+
+public abstract class InspectorProbeBase : Behaviour
+{
+	[SerializeField, HideInInspector] private int zBase = 1;
+	[Header("Motion"), Tooltip("Jumps"), Space, Min(0)] public int bBase;
+
+	public int ReadHidden() => zBase;
+}
+
+public sealed class InspectorProbeBehaviour : InspectorProbeBase
+{
+	[Ursa.Range(0, 4)] public float step = 1.0f;
+	[TextArea(2, 5)] public string aNotes = string.Empty;
+	[ColorUsage(false, true)] public Color debugColor;
 }
 
 public sealed class SchemaProbeBehaviour : Behaviour

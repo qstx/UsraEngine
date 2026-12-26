@@ -132,8 +132,14 @@ int main(int argumentCount, char** arguments)
 		}
 		WriteSource(assets / "Scripts" / "GameMover.cs",
 		            "using Ursa; namespace DemoScripts; "
-		            "public sealed class GameMover : Behaviour { "
-		            "public float step = 1.0f; public override void Update() { if (Input.GetKeyDown(KeyCode.Right)) "
+		            "public abstract class BaseMover : Behaviour { "
+		            "[SerializeField, HideInInspector] private int zBase = 1; public int ReadHidden() => zBase; "
+		            "[Header(\"Motion\"), Tooltip(\"Jumps\"), Space, Min(0)] public int bBase; } "
+		            "public sealed class GameMover : BaseMover { "
+		            "[Range(0, 4)] public float step = 1.0f; "
+		            "[TextArea(2, 5)] public string aNotes = string.Empty; "
+		            "[ColorUsage(false, true)] public Color debugColor; "
+		            " public override void Update() { if (Input.GetKeyDown(KeyCode.Right)) "
 		            "{ Vector3 position = Transform.LocalPosition; position.X += step; Transform.LocalPosition = "
 		            "position; } } } "
 		            "public sealed class Follower : Behaviour { } "
@@ -210,6 +216,22 @@ int main(int argumentCount, char** arguments)
 			                                     "; available: " + available));
 		};
 		const ScriptTypeRecord moverType = findType("demo.mover");
+		Vector<String> fieldNames;
+		for (const auto& field : moverType.fields)
+		{
+			fieldNames.push_back(field.name);
+		}
+		Expect(fieldNames == Vector<String>{"zBase", "bBase", "step", "aNotes", "debugColor"},
+		       "Script catalog did not keep base and declaration order");
+		const auto inspector = [&](Size index)
+		{ return nlohmann::json::parse(ToStdString(moverType.fields[index].inspectorMetadataJson)); };
+		Expect(inspector(0).at("Hidden") == true && inspector(1).at("DisplayName") == "B Base" &&
+		           inspector(1).at("Header") == "Motion" && inspector(1).at("Tooltip") == "Jumps" &&
+		           inspector(1).at("Space") == 8 && inspector(1).at("Minimum") == 0 &&
+		           inspector(2).at("Maximum") == 4 && inspector(3).at("TextAreaMinLines") == 2 &&
+		           inspector(3).at("TextAreaMaxLines") == 5 && inspector(4).at("ColorAlpha") == false &&
+		           inspector(4).at("HDR") == true,
+		       "Script catalog lost field Inspector attributes");
 		const ScriptTypeRecord followerType = findType("demo.follower");
 		const ScriptTypeRecord editorType = findType("editor.scene-tool");
 		const ScriptTypeRecord settingsType = findType("demo.settings");
@@ -300,9 +322,8 @@ int main(int argumentCount, char** arguments)
 		       "CreateAssetMenu was not restored after the type source reloaded");
 		Expect(moverType.group == ScriptAssemblyGroup::Game && moverType.version == 2 && moverType.localFileId != 0 &&
 		           followerType.group == ScriptAssemblyGroup::Game && editorType.group == ScriptAssemblyGroup::Editor &&
-		           moverType.fields.size() == 1 && moverType.fields[0].name == "step" &&
-		           moverType.fields[0].kind == "FloatingPoint" &&
-		           nlohmann::json::parse(ToStdString(moverType.fields[0].defaultValueJson)).get<double>() == 1.0,
+		           moverType.fields[2].kind == "FloatingPoint" &&
+		           nlohmann::json::parse(ToStdString(moverType.fields[2].defaultValueJson)).get<double>() == 1.0,
 		       "Script catalog lost GUID/local-file-ID/version/group identity");
 		const String gameProject = ReadText(filesystem, projects.value.gameProject);
 		const String editorProject = ReadText(filesystem, projects.value.editorProject);

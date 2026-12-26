@@ -3,11 +3,53 @@
 
 #include <Scripting/Bindings/EditorServices.hpp>
 #include <Editor.generated.hpp>
+#include <algorithm>
 #include <imgui.h>
 #include <imgui_internal.h>
 
 namespace Ursa::Editor
 {
+const ScriptTypeDescriptor* ManagedComponentScriptType(const ManagedEditorContext& context, const Component& component)
+{
+	if (context.componentEditors)
+	{
+		if (const auto* type = context.componentEditors->FindScriptType(component))
+		{
+			return type;
+		}
+	}
+	const auto* script = dynamic_cast<const Scripting::ScriptBehaviourComponent*>(&component);
+	if (!script || !context.scriptTypes)
+	{
+		return nullptr;
+	}
+	const auto& types = *context.scriptTypes;
+	const auto found =
+	    std::find_if(types.begin(), types.end(), [&](const auto& type)
+	                 { return type.kind == ScriptTypeKind::Behaviour && type.clrTypeName == script->TypeName(); });
+	return found == types.end() ? nullptr : &*found;
+}
+
+const ScriptTypeDescriptor* ManagedAssetScriptType(const ManagedEditorContext& context)
+{
+	if (!context.scriptTypes || context.targetIdentity.empty())
+	{
+		return nullptr;
+	}
+	const auto& types = *context.scriptTypes;
+	const auto found =
+	    std::find_if(types.begin(), types.end(),
+	                 [&](const auto& type)
+	                 {
+		                 return (type.kind == ScriptTypeKind::ScriptableObject &&
+		                         context.targetIdentity == "asset:" + type.scriptType) ||
+		                        (type.kind == ScriptTypeKind::ScriptedImporter &&
+		                         context.targetIdentity == "importer:script:" + type.sourceGuid.ToString() + ":" +
+		                                                       ToUrsaString(std::to_string(type.localFileId)));
+	                 });
+	return found == types.end() ? nullptr : &*found;
+}
+
 String ManagedInspectorSelectionKey(const ManagedEditorContext& context)
 {
 	if (context.componentTargets.size() <= 1 && context.gameObjectTargets.size() <= 1)

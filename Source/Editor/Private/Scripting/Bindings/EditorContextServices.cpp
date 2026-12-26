@@ -167,7 +167,8 @@ EditorInvocation::EditorInvocation(ManagedEditorContext& editorContext, UInt64 s
 		{
 			adapter.resources = &Resources();
 		}
-		ownedProperties = B::TakeBindingResult(SerializedObject::Create(std::move(adapter)));
+		ownedProperties =
+		    B::TakeBindingResult(SerializedObject::Create(std::move(adapter), ManagedAssetScriptType(source)));
 		properties = ownedProperties.get();
 	}
 	else if (!source.componentTargets.empty())
@@ -196,8 +197,9 @@ EditorInvocation::EditorInvocation(ManagedEditorContext& editorContext, UInt64 s
 			{
 				throw std::runtime_error("Managed Inspector target group contains a missing component");
 			}
-			auto serialized = SerializedObject::Create(*component, *source.registry, *source.selection.loadContext,
-			                                           source.saveContext);
+			auto serialized =
+			    SerializedObject::Create(*component, *source.registry, *source.selection.loadContext,
+			                             source.saveContext, ManagedComponentScriptType(source, *component));
 			if (!serialized)
 			{
 				throw std::runtime_error(ToStdString(serialized.error));
@@ -234,8 +236,9 @@ EditorInvocation::EditorInvocation(ManagedEditorContext& editorContext, UInt64 s
 		{
 			throw std::runtime_error("Inspector context has no serialization services");
 		}
-		ownedProperties = B::TakeBindingResult(SerializedObject::Create(
-		    *source.target, *source.registry, *source.selection.loadContext, source.saveContext));
+		ownedProperties = B::TakeBindingResult(
+		    SerializedObject::Create(*source.target, *source.registry, *source.selection.loadContext,
+		                             source.saveContext, ManagedComponentScriptType(source, *source.target)));
 		properties = ownedProperties.get();
 	}
 }
@@ -569,12 +572,13 @@ Result<bool> EditorServices::ApplyComponentFields(B::BindingCall& call,
 		return Result<bool>::Failure("Component is not a managed field target");
 	}
 	ComponentLoadContext fallback(scope.Resources());
-	auto properties = scope.source.registry
-	                      ? SerializedObject::Create(
-	                            *script, *scope.source.registry,
-	                            scope.source.selection.loadContext ? *scope.source.selection.loadContext : fallback,
-	                            scope.source.saveContext)
-	                      : SerializedObject::Create(*script, &scope.Resources());
+	auto properties =
+	    scope.source.registry
+	        ? SerializedObject::Create(*script, *scope.source.registry,
+	                                   scope.source.selection.loadContext ? *scope.source.selection.loadContext
+	                                                                      : fallback,
+	                                   scope.source.saveContext, ManagedComponentScriptType(scope.source, *script))
+	        : SerializedObject::Create(*script, &scope.Resources(), ManagedComponentScriptType(scope.source, *script));
 	if (!properties)
 	{
 		return Result<bool>::Failure(properties.error);

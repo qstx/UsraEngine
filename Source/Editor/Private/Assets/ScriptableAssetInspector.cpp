@@ -30,7 +30,6 @@ ScriptableAssetInspector::Open(ProjectWorkspace& workspace, const VirtualPath& s
 		Scripting::Bindings::CompleteBindingResult(database->Refresh());
 		const auto metadata = Take(database->Metadata(source));
 		auto asset = Take(LoadScriptableAssetSource(workspace.Index().Filesystem(), source, metadata.guid));
-		const auto defaults = Take(CreateScriptableAssetWithDefaults(metadata.guid, type)).Payload();
 		const auto& saved = asset.Payload();
 		if (asset.TypeId() != type.scriptType || asset.TypeVersion() != type.version ||
 		    saved.value("SourceGuid", std::string{}) != ToStdString(type.sourceGuid.ToString()) ||
@@ -45,24 +44,8 @@ ScriptableAssetInspector::Open(ProjectWorkspace& workspace, const VirtualPath& s
 		result->workspace = &workspace;
 		result->database = std::move(database);
 		result->source = source;
-		result->payload = defaults;
-		result->payload["Fields"] = saved["Fields"];
-		for (const auto& field : type.fields)
-		{
-			const auto name = ToStdString(field.name);
-			if (!result->payload["Fields"].contains(name))
-			{
-				result->payload["Fields"][name] = defaults["Fields"][name];
-				for (const auto& alias : field.formerNames)
-				{
-					if (saved["Fields"].contains(ToStdString(alias)))
-					{
-						result->payload["Fields"][name] = saved["Fields"][ToStdString(alias)];
-						break;
-					}
-				}
-			}
-		}
+		result->payload = saved;
+		result->scriptType = std::make_shared<const ScriptTypeDescriptor>(type);
 		result->asset = std::move(asset);
 		result->baselinePayload = result->payload;
 		result->baselineBytes = Take(workspace.Index().Filesystem().Read(source));
@@ -90,6 +73,7 @@ SerializedTargetAdapter ScriptableAssetInspector::Properties()
 	const std::weak_ptr<ScriptableAssetInspector> owner = shared_from_this();
 	SerializedTargetAdapter adapter;
 	adapter.resources = resources.get();
+	adapter.scriptType = scriptType;
 	adapter.capture = [owner]() -> Result<nlohmann::json>
 	{
 		const auto target = owner.lock();

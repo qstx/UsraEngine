@@ -32,6 +32,54 @@ public sealed class FormerlySerializedAsAttribute : Attribute
 	public string OldName { get; }
 }
 
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class HideInInspectorAttribute : Attribute {}
+
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class HeaderAttribute(string header) : Attribute
+{
+	public string Header { get; } = header;
+}
+
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class SpaceAttribute(float height = 8) : Attribute
+{
+	public float Height { get; } = height;
+}
+
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class TooltipAttribute(string tooltip) : Attribute
+{
+	public string Tooltip { get; } = tooltip;
+}
+
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class RangeAttribute(float minimum, float maximum) : Attribute
+{
+	public float Minimum { get; } = minimum;
+	public float Maximum { get; } = maximum;
+}
+
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class MinAttribute(float minimum) : Attribute
+{
+	public float Minimum { get; } = minimum;
+}
+
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class TextAreaAttribute(int minLines = 3, int maxLines = 3) : Attribute
+{
+	public int MinLines { get; } = minLines;
+	public int MaxLines { get; } = maxLines;
+}
+
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class ColorUsageAttribute(bool showAlpha, bool hdr = false) : Attribute
+{
+	public bool ShowAlpha { get; } = showAlpha;
+	public bool HDR { get; } = hdr;
+}
+
 public enum ScriptSerializedFieldKind
 {
 	Unsupported,
@@ -71,6 +119,10 @@ public sealed class ScriptFieldDescriptor
 		ElementKind = elementKind;
 		Diagnostic = diagnostic;
 		FormerNames = formerNames;
+		InspectorMetadata = ScriptFieldInspectorMetadata.Describe(field.Name, field.CustomAttributes
+			.Where(attribute => attribute.AttributeType.Assembly == typeof(Behaviour).Assembly)
+			.Select(attribute => (attribute.AttributeType.FullName!,
+				attribute.ConstructorArguments.Select(argument => argument.Value).ToArray())));
 	}
 
 	public FieldInfo Field { get; }
@@ -90,6 +142,8 @@ public sealed class ScriptFieldDescriptor
 	public string Diagnostic { get; }
 
 	public IReadOnlyList<string> FormerNames { get; }
+
+	public IReadOnlyDictionary<string, object> InspectorMetadata { get; }
 }
 
 public static class ScriptFieldSchema
@@ -352,12 +406,17 @@ public static class ScriptFieldSchema
 		}
 
 		var fields = new List<ScriptFieldDescriptor>();
+		var names = new HashSet<string>(StringComparer.Ordinal);
+		var hierarchy = new Stack<Type>();
 		for (Type? current = scriptType; current != null && current != typeof(Behaviour) && current != typeof(Component) &&
 		     current != typeof(ScriptableObject);
 		     current = current.BaseType)
+			hierarchy.Push(current);
+		foreach (Type current in hierarchy)
 		{
 			foreach (FieldInfo field in current.GetFields(BindingFlags.Instance | BindingFlags.Public |
-			                                              BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+			                                              BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+			                                   .OrderBy(field => field.MetadataToken))
 			{
 				bool optedIn = field.IsDefined(typeof(SerializeFieldAttribute), inherit: true);
 				if ((!field.IsPublic && !optedIn) || field.IsStatic || field.IsLiteral || field.IsInitOnly ||
@@ -377,10 +436,11 @@ public static class ScriptFieldSchema
 				                         .Select(attribute => attribute.OldName)
 				                         .Distinct(StringComparer.Ordinal)
 				                         .ToArray();
+				if (!names.Add(field.Name))
+					throw new InvalidOperationException($"Duplicate serialized field '{scriptType.FullName}.{field.Name}'.");
 				fields.Add(new ScriptFieldDescriptor(field, kind, elementKind, diagnostic, formerNames));
 			}
 		}
-		fields.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
 		return fields;
 	}
 
@@ -393,7 +453,8 @@ public static class ScriptFieldSchema
 				return (ScriptSerializedFieldKind.Unsupported, ScriptSerializedFieldKind.Unsupported);
 			}
 			ScriptSerializedFieldKind element = DescribeType(type.GetElementType()!).Kind;
-			return (ScriptSerializedFieldKind.Array, element);
+			return (ScriptSerializedFieldKind.Array,
+			        element == ScriptSerializedFieldKind.List ? ScriptSerializedFieldKind.Unsupported : element);
 		}
 		if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
 		{
