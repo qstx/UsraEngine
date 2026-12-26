@@ -44,33 +44,33 @@ def main():
         write_json(project / 'ProjectSettings/Graphics.json', settings)
         invoke(args.importer, ['--project', project, '--configuration', args.configuration])
     def capture(name, scene='MaterialShowcase.ursascene', pak=None):
-        invoke(args.player, ['--pak' if pak else '--project', pak or project, '--scene', scene, '--hidden', '--frames', '8', '--capture', project / f'{name}.png', '--capture-frame', '5'])
+        arguments = ['--pak' if pak else '--project', pak or project, '--scene', scene, '--hidden', '--frames', '8',
+                     '--capture', project / f'{name}.png', '--capture-frame', '5']
+        if scene == 'Snake/Snake.ursascene':
+            # Compare the same simulation tick. Wall-clock frame 5 can straddle a movement step on a cold GPU.
+            replay = project / f'{name}.replay.json'
+            write_json(replay, dict(format='UrsaFrameReplay', version=1, framesPerSecond=60,
+                                    output=f'{name}.result.json', steps=[dict(frame=5)]))
+            arguments.extend(['--replay', replay])
+        invoke(args.player, arguments)
     def green(pixel):
         return all(abs(a - b) <= 1 for a, b in zip(pixel, (25, 204, 76)))
     points = ((290, 350), (512, 350), (732, 350), (512, 475), (512, 283))
     with environment(URSA_USER_DATA_ROOT=project / 'UserData'):
         composite = selection('ShowcasePipeline')
         universal = selection('UniversalPipelineSample')
-        import_content(None); capture('Default')
-        import_content(composite); capture('Composite')
+        # Run all consumers of a configuration before switching it. Reimporting the exact same
+        # settings for the second scene also made the two samples depend on unrelated build work.
+        import_content(None)
+        capture('Default')
+        capture('SnakeDefault', 'Snake/Snake.ursascene')
+        import_content(composite)
+        capture('Composite')
         with Bitmap(project / 'Default.png') as baseline, Bitmap(project / 'Composite.png') as output:
             expect(baseline.size == (1024, 720) and output.size == baseline.size, 'Unexpected Player target dimensions')
             expect(green(output.pixel(2, 2)), 'Project fullscreen shader omitted green frame')
             for point in points:
                 expect(sum(baseline.pixel(*point)) >= 100 and sum(output.pixel(*point)) >= 100, f'Pipeline omitted showcase geometry at {point}')
-        import_content(None); capture('SnakeDefault', 'Snake/Snake.ursascene')
-        import_content(universal); capture('SnakeUniversal', 'Snake/Snake.ursascene')
-        with Bitmap(project / 'SnakeDefault.png') as baseline, Bitmap(project / 'SnakeUniversal.png') as output:
-            expect(baseline.size == output.size, 'Universal sample changed target dimensions')
-            red = dark_green = dark_blue = 0
-            for y in range(0, baseline.height, 3):
-                for x in range(0, baseline.width, 3):
-                    a, b = baseline.pixel(x, y), output.pixel(x, y)
-                    red += abs(a[0] - b[0]) > 1
-                    dark_green += b[1] < a[1]
-                    dark_blue += b[2] < a[2]
-            expect(red <= 4 and dark_green >= 100 and dark_blue >= 100, f'Universal tint mismatch: red={red}, green={dark_green}, blue={dark_blue}')
-        import_content(composite)
         if args.editor:
             invoke(args.editor, ['--project', project, '--scene', 'MaterialShowcase.ursascene', '--play', '--hidden', '--frames', '80', '--capture', project / 'Editor.png', '--capture-frame', '70'])
             with Bitmap(project / 'Editor.png') as image:
@@ -87,8 +87,19 @@ def main():
                 capture('ComputePak', pak=package)
                 with Bitmap(project / 'ComputePak.png') as packed:
                     expect(all(image.argb(*point) == packed.argb(*point) for point in points), 'Loose/Pak compute pixels differ')
+        import_content(universal)
+        capture('SnakeUniversal', 'Snake/Snake.ursascene')
+        with Bitmap(project / 'SnakeDefault.png') as baseline, Bitmap(project / 'SnakeUniversal.png') as output:
+            expect(baseline.size == output.size, 'Universal sample changed target dimensions')
+            red = dark_green = dark_blue = 0
+            for y in range(0, baseline.height, 3):
+                for x in range(0, baseline.width, 3):
+                    a, b = baseline.pixel(x, y), output.pixel(x, y)
+                    red += abs(a[0] - b[0]) > 1
+                    dark_green += b[1] < a[1]
+                    dark_blue += b[2] < a[2]
+            expect(red <= 4 and dark_green >= 100 and dark_blue >= 100, f'Universal tint mismatch: red={red}, green={dark_green}, blue={dark_blue}')
         if args.capture:
-            import_content(universal)
             package = project / 'Content-Universal.pak'
             if args.package_tool:
                 invoke(args.package_tool, ['--project-root', project, '--configuration', args.configuration, '--output', package])
