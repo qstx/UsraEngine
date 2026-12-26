@@ -22,7 +22,8 @@ if(URSA_BUILD_EDITOR AND URSA_BUILD_PLAYER)
   set_tests_properties(UrsaGeneratedAssetPlayerWorkflowTests PROPERTIES TIMEOUT 300
     ENVIRONMENT "URSA_USER_DATA_ROOT=${URSA_BINARY_ROOT}/Temp/GeneratedPlayerUser")
   add_test(NAME UrsaScriptedImporterInspectorWorkflowTests COMMAND UrsaManagedAssetImportWorkflowTests --inspector)
-  set_tests_properties(UrsaScriptedImporterInspectorWorkflowTests PROPERTIES TIMEOUT 300
+  # Cold CLI preparation, independent Editor bootstrap and the 90 s Inspector callback deadline.
+  set_tests_properties(UrsaScriptedImporterInspectorWorkflowTests PROPERTIES RESOURCE_LOCK UrsaEditorColdStart TIMEOUT 600
     ENVIRONMENT "URSA_USER_DATA_ROOT=${URSA_BINARY_ROOT}/Temp/ScriptedInspectorUser")
 endif()
 

@@ -10,6 +10,7 @@
 #include <Scripting/ScriptBehaviourComponent.hpp>
 #include <Scene/RenderingComponents.hpp>
 #include <Vfs/PakBuilder.hpp>
+#include <Vfs/RuntimeMountProfile.hpp>
 #include <Vfs/DirectoryFileProvider.hpp>
 #include <filesystem>
 #include <cstdlib>
@@ -117,6 +118,8 @@ void ExpectPublished(AssetDatabase& database, ResourceId guid, const ImportCache
 int Run(const std::string& command, const std::filesystem::path& ready = {}, const std::filesystem::path& capture = {})
 {
 #ifdef _WIN32
+	const auto registry =
+	    ready.empty() ? std::filesystem::path{} : Take(ResolveUserDataDirectory("UrsaCapture")) / "instances";
 	auto text = std::filesystem::u8path(command).wstring();
 	STARTUPINFOW startup{};
 	startup.cb = sizeof(startup);
@@ -136,11 +139,32 @@ int Run(const std::string& command, const std::filesystem::path& ready = {}, con
 	}
 	else
 	{
-		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
+		// Cold import precedes the first Inspector draw. Use the same per-process ready signal as UrsaCapture.
+		const auto registration = registry / (std::to_string(process.dwProcessId) + ".json");
+		const auto started = std::chrono::steady_clock::now();
+		auto deadline = started + std::chrono::seconds(210);
+		bool editorReady = false;
 		bool captured = false;
 		while (WaitForSingleObject(process.hProcess, 20) == WAIT_TIMEOUT)
 		{
-			if (!captured && std::filesystem::exists(ready))
+			if (!editorReady)
+			{
+				std::ifstream input(registration);
+				if (input)
+				{
+					const auto state = nlohmann::json::parse(input, nullptr, false);
+					if (state.is_object() && state.value("Pid", 0ul) == process.dwProcessId &&
+					    state.value("Application", std::string{}) == "Editor" && state.value("Ready", false))
+					{
+						editorReady = true;
+						const auto now = std::chrono::steady_clock::now();
+						std::cout << "Editor ready after " << std::chrono::duration<double>(now - started).count()
+						          << " s\n";
+						deadline = now + std::chrono::seconds(90);
+					}
+				}
+			}
+			if (editorReady && !captured && std::filesystem::exists(ready))
 			{
 				const std::string request = std::string("\"") + URSA_WORKFLOW_CAPTURE + "\" --pid " +
 				                            std::to_string(process.dwProcessId) + " --output \"" + capture.u8string() +
@@ -167,6 +191,12 @@ int Run(const std::string& command, const std::filesystem::path& ready = {}, con
 			}
 			if (std::chrono::steady_clock::now() >= deadline)
 			{
+				std::cerr << "Importer Editor timed out during "
+				          << (!editorReady                     ? "startup"
+				              : captured                       ? "shutdown"
+				              : std::filesystem::exists(ready) ? "capture"
+				                                               : "Inspector callback")
+				          << '\n';
 				TerminateProcess(process.hProcess, 2);
 				WaitForSingleObject(process.hProcess, 10000);
 				break;
