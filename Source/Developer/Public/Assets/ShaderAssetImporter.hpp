@@ -19,6 +19,9 @@ Shader::ShaderCompilerTools DefaultShaderCompilerTools();
 class ShaderAssetImporter final
 {
 public:
+	// Read-only probe: check source, derived dependencies, tool identity, policy and cached artifact.
+	static bool CanReuse(AssetDatabase& database, const VirtualPath& source, const ImportCacheStatus& status);
+
 	static Result<ShaderAssetImportResult> Import(AssetDatabase& database, const VirtualPath& source,
 	                                              Shader::ShaderCompilerTools tools = DefaultShaderCompilerTools(),
 	                                              bool force = false);

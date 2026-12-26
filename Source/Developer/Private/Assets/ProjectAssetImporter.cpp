@@ -816,6 +816,33 @@ Result<AssetImportResult> ProjectAssetImporter::Import(AssetDatabase& database, 
 			}
 		}
 		const auto selected = importers.find(extension);
+		// A warm read-only SDK hit publishes nothing. Validate it before copying the source mount into a
+		// candidate. Project files, changed inputs, forced imports and project callbacks still use isolation.
+		if (!force && source.scheme == engineScheme && !database.Filesystem().CheckWritable(source) &&
+		    !snapshot->processedExtensions.count(extension) &&
+		    (selected == importers.end() || extension == ".ursashader" || extension == ".compute"))
+		{
+			const auto current = database.CurrentImport(source);
+			if (current && current.value.upToDate)
+			{
+				const auto& status = current.value;
+				const bool reusable = selected == importers.end()
+				                          ? status.importer == "ursa.Default" && status.importerVersion == 1 &&
+				                                status.target == "native-v1" &&
+				                                status.settings == metadata.value.importSettings &&
+				                                status.dependencies.empty() && !ResourceKindForPath(source)
+				                          : ShaderAssetImporter::CanReuse(database, source, status);
+				if (reusable && std::atomic_load(&registrations) == snapshot)
+				{
+					return Result<AssetImportResult>::Success({metadata.value.guid,
+					                                           status.artifacts,
+					                                           status.dependencies,
+					                                           true,
+					                                           {},
+					                                           status.mainObjectLocalFileId});
+				}
+			}
+		}
 		const auto scripted = snapshot->scriptedIdentities.find(extension);
 		if (scripted != snapshot->scriptedIdentities.end() && database.Filesystem().CheckWritable(source))
 		{

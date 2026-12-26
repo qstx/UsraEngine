@@ -1,3 +1,4 @@
+#include <Assets/ShaderAssetImporter.hpp>
 #include <Assets/ShaderImportView.hpp>
 #include <Assets/MaterialDraft.hpp>
 #include <Core/StringInterop.hpp>
@@ -195,11 +196,24 @@ int main()
 		    independentMetadata.importSettings, independentDependencies));
 		Expect(initialCache.upToDate && independentCache.upToDate,
 		       "Shader artifacts were not published into the AssetDatabase import cache");
+		Expect(ShaderAssetImporter::CanReuse(*workspace->Database(), sourcePath, initialCache),
+		       "A validated warm shader was not reusable");
+		auto stale = initialCache;
+		stale.settings["bindingPolicy"] = "incompatible";
+		Expect(!ShaderAssetImporter::CanReuse(*workspace->Database(), sourcePath, stale),
+		       "Cache probe ignored a changed shader binding policy");
+		stale = initialCache;
+		stale.dependencies.clear();
+		Expect(!ShaderAssetImporter::CanReuse(*workspace->Database(), sourcePath, stale),
+		       "Cache probe ignored a different include graph");
 		const ResourceId shaderId = initialMetadata.guid;
 		auto location = Take(workspace->Database()->Resolve(shaderId));
 		auto originalAsset = Take(Shader::LoadShaderAssetResource(workspace->Index().Filesystem(), location));
 		WriteText(projectRoot / "Assets" / "Shaders" / "Includes" / "Shared.hlsli",
 		          "float4 ReturnColor() { return float4(0, 1, 0, 1); }\n");
+		Expect(!ShaderAssetImporter::CanReuse(*workspace->Database(), sourcePath,
+		                                      Take(workspace->Database()->CurrentImport(sourcePath))),
+		       "An edited include was incorrectly treated as a warm cache hit");
 		Done(view->Reimport(*workspace));
 		location = Take(workspace->Database()->Resolve(shaderId));
 		auto updatedAsset = Take(Shader::LoadShaderAssetResource(workspace->Index().Filesystem(), location));

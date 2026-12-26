@@ -210,25 +210,26 @@ Shader::ShaderCompilerTools DefaultShaderCompilerTools()
 	        ToolPath(URSA_SPIRV_CROSS_EXECUTABLE, "spirv-cross.exe")};
 }
 
-Result<ShaderAssetImportResult> ShaderAssetImporter::Import(AssetDatabase& database, const VirtualPath& source,
-                                                            Shader::ShaderCompilerTools tools, bool force)
+namespace
+{
+Result<Vector<VirtualPath>> ShaderDependencies(AssetDatabase& database, const VirtualPath& source)
 {
 	auto library = Shader::ShaderSourceLibrary::Load(database.Filesystem(), source.scheme, source);
 	if (!library)
 	{
-		return Result<ShaderAssetImportResult>::Failure(library.error);
+		return Result<Vector<VirtualPath>>::Failure(library.error);
 	}
 	const auto sourceAssets = library.value.Sources();
 	const auto selected = std::find_if(sourceAssets.begin(), sourceAssets.end(),
 	                                   [&](const auto* entry) { return entry->path == source; });
 	if (selected == sourceAssets.end())
 	{
-		return Result<ShaderAssetImportResult>::Failure("Shader source not found: " + source.ToString());
+		return Result<Vector<VirtualPath>>::Failure("Shader source not found: " + source.ToString());
 	}
 	auto report = library.value.ResolveDependencies(database.Filesystem(), (*selected)->source.name);
 	if (!report)
 	{
-		return Result<ShaderAssetImportResult>::Failure(report.error);
+		return Result<Vector<VirtualPath>>::Failure(report.error);
 	}
 	Vector<VirtualPath> dependencies = report.value.includes;
 	for (const auto& reference : report.value.shaderReferences)
@@ -243,7 +244,7 @@ Result<ShaderAssetImportResult> ShaderAssetImporter::Import(AssetDatabase& datab
 	auto files = database.Filesystem().List(source.scheme);
 	if (!files)
 	{
-		return Result<ShaderAssetImportResult>::Failure(files.error);
+		return Result<Vector<VirtualPath>>::Failure(files.error);
 	}
 	for (const auto& entry : files.value)
 	{
@@ -257,7 +258,7 @@ Result<ShaderAssetImportResult> ShaderAssetImporter::Import(AssetDatabase& datab
 			                                     });
 			if (!material)
 			{
-				return Result<ShaderAssetImportResult>::Failure(material.error);
+				return Result<Vector<VirtualPath>>::Failure(material.error);
 			}
 			if (material.value.material->ShaderId() == (*selected)->source.id)
 			{
@@ -265,13 +266,40 @@ Result<ShaderAssetImportResult> ShaderAssetImporter::Import(AssetDatabase& datab
 			}
 		}
 	}
+	return Result<Vector<VirtualPath>>::Success(std::move(dependencies));
+}
+
+bool MatchesShaderCache(const ImportCacheStatus& status, const Vector<VirtualPath>& dependencies,
+                        const nlohmann::json& toolIdentity)
+{
+	return status.upToDate && status.importer == "ursa.Shader" && status.importerVersion == 3 &&
+	       status.target == "vulkan-spv" && status.dependencies == dependencies &&
+	       status.settings.value("bindingPolicy", std::string{}) == Shader::shaderBindingPolicyVersion &&
+	       !status.artifacts.empty() &&
+	       (toolIdentity.empty() || status.settings.value("tools", nlohmann::json::array()) == toolIdentity);
+}
+} // namespace
+
+bool ShaderAssetImporter::CanReuse(AssetDatabase& database, const VirtualPath& source, const ImportCacheStatus& status)
+{
+	const auto dependencies = ShaderDependencies(database, source);
+	return dependencies && MatchesShaderCache(status, dependencies.value, ToolIdentity(DefaultShaderCompilerTools())) &&
+	       static_cast<bool>(Shader::LoadShaderAssetResource(database.Filesystem(), status.artifacts.front().path));
+}
+
+Result<ShaderAssetImportResult> ShaderAssetImporter::Import(AssetDatabase& database, const VirtualPath& source,
+                                                            Shader::ShaderCompilerTools tools, bool force)
+{
+	auto inspected = ShaderDependencies(database, source);
+	if (!inspected)
+	{
+		return Result<ShaderAssetImportResult>::Failure(inspected.error);
+	}
+	auto& dependencies = inspected.value;
 	// A validated importer record is sufficient to reuse bytecode without launching SDK tools.
 	auto previous = database.CurrentImport(source);
 	const auto toolIdentity = ToolIdentity(tools);
-	if (!force && previous && previous.value.upToDate && previous.value.dependencies == dependencies &&
-	    previous.value.settings.value("bindingPolicy", std::string{}) == Shader::shaderBindingPolicyVersion &&
-	    !previous.value.artifacts.empty() &&
-	    (toolIdentity.empty() || previous.value.settings.value("tools", nlohmann::json::array()) == toolIdentity))
+	if (!force && previous && MatchesShaderCache(previous.value, dependencies, toolIdentity))
 	{
 		auto asset = Shader::LoadShaderAssetResource(database.Filesystem(), previous.value.artifacts.front().path);
 		if (!asset)
