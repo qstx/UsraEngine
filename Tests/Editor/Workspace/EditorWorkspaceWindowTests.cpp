@@ -383,23 +383,23 @@ protected:
 			{
 				return Ursa::Result<void>::Failure("Editor workspace is missing a panel dock node");
 			}
-			const bool columnsAligned = hierarchy->Pos.x > scene->Pos.x && project->Pos.x > scene->Pos.x &&
-			                            console->Pos.x < hierarchy->Pos.x && console->Pos.x < project->Pos.x &&
-			                            inspector->Pos.x > hierarchy->Pos.x && inspector->Pos.x > project->Pos.x;
-			const bool rowsAligned =
-			    project->Pos.y > hierarchy->Pos.y && project->Pos.y > scene->Pos.y && console->Pos.y > scene->Pos.y;
-			const bool dockGroups =
-			    game->DockNode == scene->DockNode && hierarchy->DockNode != project->DockNode &&
-			    hierarchy->DockNode != scene->DockNode && project->DockNode != scene->DockNode &&
-			    console->DockNode != scene->DockNode && console->DockNode != project->DockNode &&
-			    console->DockNode != hierarchy->DockNode && inspector->DockNode != scene->DockNode &&
-			    inspector->DockNode != hierarchy->DockNode && inspector->DockNode != project->DockNode &&
-			    inspector->DockNode != console->DockNode;
+			const bool columnsAligned = hierarchy->Pos.x < scene->Pos.x && scene->Pos.x < inspector->Pos.x &&
+			                            scene->Size.x > hierarchy->Size.x && scene->Size.x > inspector->Size.x;
+			const bool rowsAligned = project->Pos.y > hierarchy->Pos.y && project->Pos.y > scene->Pos.y &&
+			                         project->Pos.x == hierarchy->Pos.x && project->Size.x > scene->Size.x &&
+			                         inspector->Size.y > scene->Size.y;
+			const bool dockGroups = game->DockNode == scene->DockNode && console->DockNode == project->DockNode &&
+			                        project->DockNode != scene->DockNode && inspector->DockNode != project->DockNode;
 			if (!columnsAligned || !rowsAligned || !dockGroups)
 			{
-				return Ursa::Result<void>::Failure(
-				    "Editor workspace panel arrangement is incorrect (expected Scene/Console on the left, "
-				    "Hierarchy/Project middle-right, Inspector far right, and Game tabbed with Scene)");
+				return Ursa::Result<void>::Failure("Expected Hierarchy left, Scene/Game center, full-height Inspector "
+				                                   "right and Project/Console below");
+			}
+			const auto* toolbar = ImGui::FindWindowByName("##EditorToolbar");
+			if (!toolbar || toolbar->DC.CursorMaxPos.y > toolbar->Pos.y + toolbar->Size.y ||
+			    toolbar->Pos.y + toolbar->Size.y > scene->Pos.y || ImGui::GetFontSize() > 19.f)
+			{
+				return Ursa::Result<void>::Failure("Editor toolbar or DPI scale does not fit the 1280x720 workspace");
 			}
 			ImGui::DockBuilderDockWindow("Inspector", project->DockNode->ID);
 			dockDragPhase = DockDragPhase::Prepare;

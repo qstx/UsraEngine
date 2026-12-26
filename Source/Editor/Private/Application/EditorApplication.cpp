@@ -866,7 +866,9 @@ Result<void> EditorApplication::Run(Ursa::UInt32 width, Ursa::UInt32 height, con
 				viewportFocused = false;
 			}
 		}
-		if (result && sceneViewPanel && documents && documents->Current())
+		// The startup script build creates the editing render services asynchronously.
+		const bool awaitingRenderer = !play.Active() && !editingScriptSession && scriptBuildJob.valid();
+		if (result && !awaitingRenderer && sceneViewPanel && documents && documents->Current())
 		{
 			auto draft = documents->Current()->Payload<SceneDraft>();
 			if (draft)

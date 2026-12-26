@@ -1698,8 +1698,11 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 				}
 				ImGui::EndPopup();
 			}
-			ImGui::BeginChild("SceneToolRail", ImVec2(40.f, 0.f), true,
+			const float toolSize = std::max(28.f, ImGui::GetFrameHeight());
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+			ImGui::BeginChild("SceneToolRail", ImVec2(toolSize + 10, 0.f), true,
 			                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+			ImGui::PopStyleVar();
 			if (Icons::Button("Hand", Icons::Icon::Move, "Hand tool (Q)", sceneHandTool))
 			{
 				sceneHandTool = true;
@@ -1726,6 +1729,7 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 			Icons::SameLine();
 			ImGui::BeginChild("SceneViewportArea", ImVec2(0.f, 0.f), false,
 			                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+			const bool wideToolbar = ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 39.f;
 			bool requestedTwoDMode = sceneView2DMode;
 			if (ImGui::Checkbox("2D", &requestedTwoDMode))
 			{
@@ -1778,7 +1782,7 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 				settingsChanged = true;
 			}
 			Icons::SameLine();
-			if (Icons::SmallButton("Snap Settings"))
+			if (Icons::Button("Snap Settings", Icons::Icon::Settings, "Snap Settings"))
 			{
 				ImGui::OpenPopup("Scene Snap Settings");
 			}
@@ -1812,7 +1816,7 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 				ImGui::EndPopup();
 			}
 			Icons::SameLine();
-			if (Icons::Button("SceneGizmos", Icons::Icon::Debug, "Gizmos", showSceneGizmos, true))
+			if (Icons::Button("SceneGizmos", Icons::Icon::Debug, "Gizmos", showSceneGizmos, wideToolbar))
 			{
 				showSceneGizmos = !showSceneGizmos;
 				settingsChanged = true;
@@ -1836,7 +1840,7 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 				ImGui::EndPopup();
 			}
 			Icons::SameLine();
-			if (Icons::SmallButton("Camera"))
+			if (Icons::Button("Camera", Icons::Icon::Camera, "Camera", false, wideToolbar))
 			{
 				ImGui::OpenPopup("Scene Camera Settings");
 			}

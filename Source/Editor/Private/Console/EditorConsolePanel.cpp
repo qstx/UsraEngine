@@ -617,7 +617,7 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 			    std::max(1.f, tableContentWidth - 142.f - 100.f - 110.f - 24.f - cellPadding.x * 2.f);
 			const ImVec2 messageSize = ImGui::CalcTextSize(record.message.c_str(), nullptr, false, messageWidth);
 			const Float32 maximumMessageHeight =
-			    ImGui::GetTextLineHeightWithSpacing() * static_cast<Float32>(std::clamp(messageLineCount, 1, 10)) +
+			    ImGui::GetTextLineHeight() * static_cast<Float32>(std::clamp(messageLineCount, 1, 10)) +
 			    cellPadding.y * 2.f;
 			const Float32 messageHeight =
 			    std::min(std::max(ImGui::GetFrameHeight(), messageSize.y + cellPadding.y * 2.f),
@@ -667,6 +667,7 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 			}
 			ImGui::PushID(static_cast<int>(visible.originalIndex));
 			ImGui::TableSetColumnIndex(0);
+			const ImVec2 timestampOrigin = ImGui::GetCursorScreenPos();
 			const bool rowClicked = ImGui::Selectable(
 			    "##ConsoleEntry", selected, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_SpanAllColumns,
 			    {0.f, messageHeight});
@@ -804,7 +805,7 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 				}
 				ImGui::EndPopup();
 			}
-			ImGui::TableSetColumnIndex(0);
+			ImGui::SetCursorScreenPos(timestampOrigin);
 			const String timestamp = FormatTimestamp(record);
 			ImGui::TextUnformatted(timestamp.c_str());
 			ImGui::TableSetColumnIndex(1);
@@ -826,7 +827,8 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 			ImGui::TableSetColumnIndex(3);
 			const ImVec2 messageMinimum = ImGui::GetCursorScreenPos();
 			ImGui::GetWindowDrawList()->PushClipRect(
-			    messageMinimum, {messageMinimum.x + messageWidth, messageMinimum.y + messageHeight}, true);
+			    messageMinimum,
+			    {messageMinimum.x + messageWidth, messageMinimum.y + maximumMessageHeight - cellPadding.y}, true);
 			const Size matchIndex = FindCaseInsensitive(record.message, searchQuery);
 			if (matchIndex != String::npos)
 			{

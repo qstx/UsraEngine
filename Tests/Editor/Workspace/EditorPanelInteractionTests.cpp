@@ -266,6 +266,8 @@ void TestPanels(const std::filesystem::path& root, ResourceKind kind)
 		           diagnostic.empty(),
 		       "Removing a detached Prefab component did not update the Prefab document");
 	}
+	const auto* projectWindow = ImGui::FindWindowByName("Project");
+	Expect(projectWindow && !projectWindow->ScrollbarY, "The Project toolbar forced a redundant outer scrollbar");
 	const auto initialTreeWidth = ProjectChild("ProjectFolderTree")->Size.x;
 	const auto initialContentsWidth = ProjectChild("ProjectFolderContents")->Size.x;
 	const auto selectionRevision = selection.revision;
@@ -294,6 +296,8 @@ void TestPanels(const std::filesystem::path& root, ResourceKind kind)
 	       "The resizable Project tree was not included in saved workspace settings");
 	projectWidth = 300.f;
 	frame();
+	frame();
+	Expect(!projectWindow->ScrollbarY, "The compact Project controls overflowed the panel");
 	Expect(ProjectChild("ProjectFolderContents")->Size.x >= 120.f && ProjectChild("ProjectFolderTree")->Size.x >= 90.f,
 	       "Shrinking Project hid one of its panes behind the resized folder tree");
 }

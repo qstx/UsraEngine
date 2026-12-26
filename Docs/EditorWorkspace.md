@@ -1,6 +1,14 @@
 # UrsaEditor 工作区
 
-UrsaEditor 使用可停靠面板。首次打开项目时，Hierarchy 位于左上，Project 与 Console 位于底部，Scene 与 Game 共享中央区域，Inspector 位于右侧。拖动面板标签可以调整停靠关系；通过 Window 菜单可以显隐面板，Reset Layout 会恢复默认布局。
+首次打开项目或执行 **Window → Reset Layout** 时，Hierarchy 位于左上，Scene 与 Game 在中央共用标签栏，Inspector 独占右侧整列，Project 与 Console 在下方共用标签栏。默认显示 Scene 和 Project。可以拖动标签、调整分隔线，或通过 Window 菜单显隐面板。已有项目保留用户保存的布局。重置会覆盖该项目的自定义停靠位置和面板显隐，不改变文档内容。
+
+编辑器使用深色主题。主窗口按可用宽高限制系统 DPI 放大比例，以 1280×720 和 17 像素基础字号为参照。工具栏左侧显示当前文件及未保存标记，中间为播放、暂停、单步，右侧为脚本编译进度和诊断入口。Scene 宽度不足时，部分设置仅显示图标，悬停可查看说明。
+
+Project 面板较宽时，路径和缩略图大小与导航按钮同行，面包屑与搜索框同行。面板缩窄后，路径和缩放控件移到底部，筛选按钮可换行。选中对象或资源后可在 Inspector 查看其属性。
+
+以下为 Windows 200% 缩放下的 1280×720 实机截图，使用 Demo 的 Range 场景。另见[调整前的工作区](Images/EditorWorkspace/Before.png)和[播放中的 Game 视图](Images/EditorWorkspace/Game.png)。这些截图用于说明界面布局，游戏画面回归仍使用独立的 Game 渲染目标。
+
+![默认 Scene 工作区](Images/EditorWorkspace/Scene.png)
 
 窗口布局按项目保存在当前用户设置中；面板显隐状态保存在项目 `Library/Editor/Workspace/PanelVisibility.json`。清理项目 Library 会重置面板显隐设置；布局文件独立保存在用户数据目录。
 

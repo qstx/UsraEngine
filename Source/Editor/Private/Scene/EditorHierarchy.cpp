@@ -500,8 +500,9 @@ bool DrawHierarchySearchField(std::array<char, 257>& searchText, Float32 trailin
 		ImGui::SetKeyboardFocusHere();
 	}
 	ImGui::SetNextItemWidth(trailingWidth > 0.f ? -trailingWidth : -1.f);
-	ImGui::InputTextWithHint("##HierarchySearch", "Search Hierarchy (t:Type)", searchText.data(), searchText.size(),
+	ImGui::InputTextWithHint("##HierarchySearch", "Search", searchText.data(), searchText.size(),
 	                         ImGuiInputTextFlags_EscapeClearsAll);
+	ImGui::SetItemTooltip("Search Hierarchy (Ctrl+F) or filter by component with t:Type");
 	return ImGui::IsItemActive();
 }
 
@@ -1675,7 +1676,9 @@ void EditorHierarchy::DrawEmpty(bool* open)
 	if (ImGui::Begin("Hierarchy", open))
 	{
 		Icons::DrawPanelContextMenu("EmptyHierarchyPanelActions", open);
-		ImGui::TextDisabled("Open a scene or Prefab from Project.");
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::TextWrapped("Open a scene or Prefab from Project.");
+		ImGui::PopStyleColor();
 	}
 	ImGui::End();
 }
@@ -2555,9 +2558,11 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 		ImGui::EndPopup();
 	}
 	Icons::SameLine();
-	const bool searchFieldActive = DrawHierarchySearchField(searchText, 34.f, ConsumeSearchFocusRequest());
-	Icons::SameLine();
-	if (Icons::SmallButton("..."))
+	const bool searchFieldActive = DrawHierarchySearchField(
+	    searchText, std::max(28.f, ImGui::GetFrameHeight()) + ImGui::GetStyle().ItemSpacing.x + 1.f,
+	    ConsumeSearchFocusRequest());
+	ImGui::SameLine();
+	if (Icons::Button("...", Icons::Icon::More, "Hierarchy options"))
 	{
 		ImGui::OpenPopup("HierarchyOptions");
 	}

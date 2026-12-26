@@ -84,6 +84,7 @@ void Draw(Icon icon, ImVec2 position, Float32 size, ImVec4 color);
 void Inline(Icon icon);
 void Text(Icon icon, const char* label);
 void Section(Icon icon, const char* label);
+void EmptyInspector();
 void SameLine(Float32 requiredWidth = 36.f);
 bool Button(const char* id, Icon icon, const char* label, bool selected = false, bool showText = false);
 bool Button(const char* label, const ImVec2& size = {});

@@ -32,6 +32,63 @@ namespace Ursa::Editor
 {
 namespace
 {
+constexpr Float32 editorFontSize = 17.f;
+
+void ApplyEditorStyle(ImGuiStyle& style)
+{
+	style.FontSizeBase = editorFontSize;
+	style.WindowPadding = {8, 7};
+	style.FramePadding = {6, 4};
+	style.ItemSpacing = {5, 5};
+	style.ItemInnerSpacing = {4, 4};
+	style.IndentSpacing = 16;
+	style.ScrollbarSize = 11;
+	style.GrabMinSize = 10;
+	style.FrameRounding = 4;
+	style.GrabRounding = 3;
+	style.PopupRounding = 5;
+	style.ChildRounding = 4;
+	style.TabRounding = 3;
+	style.TabBarBorderSize = 0;
+	style.TabCloseButtonMinWidthSelected = 0;
+	style.DockingSeparatorSize = 3;
+	style.DisabledAlpha = 0.5f;
+
+	auto* colors = style.Colors;
+	const auto rgb = [](int hex)
+	{ return ImVec4(((hex >> 16) & 255) / 255.f, ((hex >> 8) & 255) / 255.f, (hex & 255) / 255.f, 1.f); };
+	const auto accent = rgb(0x62b6ff);
+	const auto panel = rgb(0x21252d);
+	const auto strip = rgb(0x181b22);
+	const auto hover = rgb(0x3c5067);
+	const auto active = rgb(0x255580);
+	colors[ImGuiCol_Text] = rgb(0xe6ebf3);
+	colors[ImGuiCol_TextDisabled] = rgb(0x9caabc);
+	colors[ImGuiCol_WindowBg] = panel;
+	colors[ImGuiCol_PopupBg] = rgb(0x292f39);
+	colors[ImGuiCol_MenuBarBg] = colors[ImGuiCol_TitleBg] = colors[ImGuiCol_TitleBgActive] = strip;
+	colors[ImGuiCol_Border] = colors[ImGuiCol_Separator] = rgb(0x373f4b);
+	colors[ImGuiCol_FrameBg] = colors[ImGuiCol_ScrollbarBg] = rgb(0x171b22);
+	colors[ImGuiCol_Button] = rgb(0x313946);
+	colors[ImGuiCol_FrameBgHovered] = colors[ImGuiCol_ButtonHovered] = colors[ImGuiCol_HeaderHovered] = hover;
+	colors[ImGuiCol_FrameBgActive] = colors[ImGuiCol_ButtonActive] = colors[ImGuiCol_HeaderActive] = active;
+	colors[ImGuiCol_Header] = rgb(0x304660);
+	colors[ImGuiCol_ScrollbarGrab] = rgb(0x474f5c);
+	colors[ImGuiCol_ScrollbarGrabHovered] = rgb(0x5c6878);
+	colors[ImGuiCol_ScrollbarGrabActive] = rgb(0x758498);
+	colors[ImGuiCol_CheckMark] = colors[ImGuiCol_SliderGrab] = colors[ImGuiCol_TabSelectedOverline] = accent;
+	colors[ImGuiCol_SliderGrabActive] = rgb(0x9cd4ff);
+	colors[ImGuiCol_Tab] = colors[ImGuiCol_TabDimmed] = strip;
+	colors[ImGuiCol_TabHovered] = hover;
+	colors[ImGuiCol_TabSelected] = rgb(0x303b4b);
+	colors[ImGuiCol_TabDimmedSelected] = panel;
+	colors[ImGuiCol_TabDimmedSelectedOverline] = rgb(0x52657a);
+	colors[ImGuiCol_DockingEmptyBg] = rgb(0x101319);
+	colors[ImGuiCol_TableHeaderBg] = strip;
+	colors[ImGuiCol_TableBorderStrong] = colors[ImGuiCol_Border];
+	colors[ImGuiCol_TableBorderLight] = rgb(0x2c323b);
+}
+
 String LayoutSettingsName(const String& layoutKey)
 {
 	if (layoutKey.empty())
@@ -275,6 +332,7 @@ Result<void> ImGuiBridge::Initialize()
 	io.BackendRendererName = "Ursa RHI";
 	io.BackendPlatformName = "Ursa Window";
 	io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
+	ApplyEditorStyle(ImGui::GetStyle());
 	io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 	io.ConfigDpiScaleFonts = true;
 	io.ConfigDpiScaleViewports = true;
@@ -472,7 +530,7 @@ Result<void> ImGuiBridge::Initialize()
 		ImFontConfig editorFontConfig{};
 		std::memcpy(editorFontConfig.Name, "Noto Sans SC", sizeof("Noto Sans SC"));
 		editorFontConfig.FontDataOwnedByAtlas = false;
-		editorFontConfig.RasterizerMultiply = 1.5f;
+		editorFontConfig.RasterizerMultiply = 2.2f;
 		io.FontDefault = io.Fonts->AddFontFromMemoryTTF(
 		    editorFontBytes.data(), static_cast<int>(editorFontBytes.size()), 0.0f, &editorFontConfig);
 		if (io.FontDefault)
@@ -656,6 +714,10 @@ Result<void> ImGuiBridge::BeginFrame(Ursa::Float32 deltaSeconds, Ursa::UInt32 wi
 			}
 		}
 	}
+	// Keep per-monitor DPI scaling, but reserve enough room for the workspace in a small main window.
+	const float dpi = std::max(1.f, ImGui::GetMainViewport()->DpiScale);
+	const float density = std::max(1.f, std::min(io.DisplaySize.x / 1280.f, io.DisplaySize.y / 720.f));
+	ImGui::GetStyle().FontScaleMain = std::min(1.f, density / dpi);
 	ImGui::NewFrame();
 	ImGuizmo::BeginFrame();
 	return {};

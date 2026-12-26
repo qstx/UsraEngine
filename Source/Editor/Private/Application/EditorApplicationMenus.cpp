@@ -671,7 +671,7 @@ void EditorApplication::DrawMainMenuBar()
 	}
 	if (ImGui::BeginMainMenuBar())
 	{
-		ImGui::TextUnformatted("Ursa Editor");
+		ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_TabSelectedOverline), "Ursa Editor");
 		ImGui::Separator();
 		EditorCommands fileCommands;
 		fileCommands.Register({"file.save", "Save", "Ctrl+S",
@@ -1514,11 +1514,15 @@ void EditorApplication::DrawMainMenuBar()
 			DrawManagedMenus("Scripts");
 			ImGui::EndMenu();
 		}
-		ImGui::Separator();
 		if (workspace)
 		{
 			const auto name = PathToUrsaString(workspace->ProjectRoot().filename());
-			ImGui::Text("Project: %s", name.c_str());
+			const float position = ImGui::GetWindowWidth() - ImGui::CalcTextSize(name.c_str()).x - 14.f;
+			if (position > ImGui::GetCursorPosX() + 16.f)
+			{
+				ImGui::SetCursorPosX(position);
+				ImGui::TextDisabled("%s", name.c_str());
+			}
 		}
 		ImGui::EndMainMenuBar();
 		if (editorShortcutsAllowed && !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive())

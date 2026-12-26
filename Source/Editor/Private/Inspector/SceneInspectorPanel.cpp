@@ -3922,7 +3922,7 @@ Result<bool> DrawSceneInspector(
 		Icons::DrawPanelContextMenu("SceneInspectorPanelActions", inspectorOpen);
 		if (!selected)
 		{
-			ImGui::TextDisabled("Select a node in Hierarchy to edit its properties.");
+			Icons::EmptyInspector();
 		}
 		else
 		{

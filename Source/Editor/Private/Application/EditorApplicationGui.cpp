@@ -28,7 +28,9 @@ namespace
 {
 Float32 EditorToolbarHeight(Float32 width)
 {
-	return width < 180.f ? 112.f : width < 300.f ? 76.f : 44.f;
+	const float button = std::max(28.f, ImGui::GetFrameHeight());
+	const float rows = width < button * 2.f + 24.f ? 4.f : width < button * 4.f + 36.f ? 2.f : 1.f;
+	return button * rows + (rows - 1.f) * ImGui::GetStyle().ItemSpacing.y + 2.f * ImGui::GetStyle().WindowPadding.y;
 }
 
 String ProjectSettingsKey(const std::filesystem::path& projectRoot)
@@ -595,7 +597,26 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 	                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
 	                                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 	ImGui::Begin("##EditorToolbar", nullptr, toolbarFlags);
-	ImGui::SetCursorPosX(std::max(0.0f, (ImGui::GetWindowWidth() - 110.0f) * 0.5f));
+	const float button = std::max(28.f, ImGui::GetFrameHeight());
+	const float groupWidth = button * 3.f + ImGui::GetStyle().ItemSpacing.x * 2.f;
+	const float start = (ImGui::GetWindowWidth() - groupWidth) * 0.5f;
+	if (selectedDocument && start > 140.f)
+	{
+		const auto name = selectedDocument->Path().FileName() + (selectedDocument->Dirty() ? " *" : "");
+		const float extent = std::max(18.f, ImGui::GetFontSize());
+		const auto origin = ImGui::GetCursorScreenPos();
+		Icons::Draw(Icons::ForAsset(false, selectedDocument->Kind(), {}, name),
+		            {origin.x + 4, origin.y + (button - extent) * .5f}, extent,
+		            ImGui::GetStyleColorVec4(ImGuiCol_TabSelectedOverline));
+		ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(),
+		                          {origin.x + extent + 12, origin.y + (button - ImGui::GetTextLineHeight()) * .5f},
+		                          {origin.x + start - 20, origin.y + button}, origin.x + start - 20, name.c_str(),
+		                          nullptr, nullptr);
+	}
+	if (start > button + 16.f)
+	{
+		ImGui::SetCursorPosX(start);
+	}
 	const bool canRun = selectedDocument && selectedDocument->Kind() == ResourceKind::Scene &&
 	                    !documents->PromptPending() && !scriptIdeJob.valid() && !ideGenerationRequested;
 	if (!play.Active() && (requestRun || runAfterScriptBuild) &&
@@ -857,7 +878,7 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 	ImGui::EndDisabled();
 	ImGui::BeginDisabled(!play.Active());
 	{
-		Icons::SameLine();
+		Icons::SameLine(button);
 		const bool pauseShortcut = playShortcutInputAllowed && shortcutCtrl && playInput.KeyShift &&
 		                           !playInput.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_P, false) && play.Active();
 		if (Icons::Button("Pause", Icons::Icon::Pause, play.Paused() ? "Resume" : "Pause", play.Paused()) ||
@@ -872,7 +893,7 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 				play.Pause();
 			}
 		}
-		Icons::SameLine();
+		Icons::SameLine(button);
 		ImGui::BeginDisabled(!play.Paused());
 		const bool stepShortcut = playShortcutInputAllowed && shortcutCtrl && !playInput.KeyShift && playInput.KeyAlt &&
 		                          ImGui::IsKeyPressed(ImGuiKey_P, false) && play.Paused();
@@ -885,7 +906,23 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 	ImGui::EndDisabled();
 	if (!scriptBuildStatus.empty())
 	{
-		Icons::SameLine();
+		const float margin = ImGui::GetStyle().WindowPadding.x;
+		const float diagnosticX = ImGui::GetWindowWidth() - margin - button;
+		const float labelWidth = ImGui::CalcTextSize("Compiling scripts").x;
+		if (diagnosticX - labelWidth > start + groupWidth + 24.f)
+		{
+			if (scriptBuildJob.valid())
+			{
+				ImGui::SameLine(diagnosticX - labelWidth - 8);
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("Compiling scripts");
+			}
+			ImGui::SameLine(diagnosticX);
+		}
+		else
+		{
+			Icons::SameLine(button);
+		}
 		const bool compiling = scriptBuildJob.valid();
 		const bool buildFailed =
 		    !scriptDiagnostics.empty() &&
@@ -1034,27 +1071,31 @@ Result<void> EditorApplication::OnGui()
 		    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
 		    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
 		    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_DockingEmptyBg));
 		ImGui::Begin("##UrsaEditorDockspaceHost", nullptr, dockspaceHostFlags);
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar(2);
 		const ImGuiID dockspace = ImGui::GetID("UrsaEditorDockspace");
-		ImGui::DockSpace(dockspace, ImGui::GetContentRegionAvail());
 		if (!dockLayoutInitialized)
 		{
 			ImGui::DockBuilderRemoveNode(dockspace);
 			ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
 			ImGui::DockBuilderSetNodeSize(dockspace, dockspaceSize);
-			ImGuiID inspectorDock = 0;
-			ImGuiID leftDock = 0;
-			ImGui::DockBuilderSplitNode(dockspace, ImGuiDir_Right, 0.20f, &inspectorDock, &leftDock);
-			ImGuiID hierarchyProjectDock = 0;
-			ImGuiID sceneDock = 0;
-			ImGui::DockBuilderSplitNode(leftDock, ImGuiDir_Right, 0.275f, &hierarchyProjectDock, &sceneDock);
-			ImGuiID consoleDock = 0;
-			ImGui::DockBuilderSplitNode(sceneDock, ImGuiDir_Down, 0.30f, &consoleDock, &sceneDock);
-			ImGuiID projectDock = 0;
-			ImGuiID hierarchyDock = 0;
-			ImGui::DockBuilderSplitNode(hierarchyProjectDock, ImGuiDir_Down, 0.515f, &projectDock, &hierarchyDock);
-			ImGui::DockBuilderDockWindow("Project", projectDock);
-			ImGui::DockBuilderDockWindow("Console", consoleDock);
+			ImGuiID inspectorDock, workspaceDock, browserDock, hierarchyDock, sceneDock;
+			const float inspectorWidth = std::clamp(dockspaceSize.x * 0.24f, 290.f, 460.f);
+			const float browserHeight = std::clamp(dockspaceSize.y * 0.31f, 210.f, 360.f);
+			ImGui::DockBuilderSplitNode(dockspace, ImGuiDir_Right, std::min(0.32f, inspectorWidth / dockspaceSize.x),
+			                            &inspectorDock, &workspaceDock);
+			ImGui::DockBuilderSplitNode(workspaceDock, ImGuiDir_Down, std::min(0.38f, browserHeight / dockspaceSize.y),
+			                            &browserDock, &workspaceDock);
+			ImGui::DockBuilderSplitNode(
+			    workspaceDock, ImGuiDir_Left,
+			    std::clamp(230.f / std::max(1.f, dockspaceSize.x - inspectorWidth), 0.20f, 0.27f), &hierarchyDock,
+			    &sceneDock);
+			ImGui::DockBuilderDockWindow("Project", browserDock);
+			ImGui::DockBuilderDockWindow("Console", browserDock);
 			ImGui::DockBuilderDockWindow("Hierarchy", hierarchyDock);
 			ImGui::DockBuilderDockWindow("Scene", sceneDock);
 			ImGui::DockBuilderDockWindow("Game", sceneDock);
@@ -1062,9 +1103,11 @@ Result<void> EditorApplication::OnGui()
 			ImGui::DockBuilderFinish(dockspace);
 			dockLayoutInitialized = true;
 		}
+		ImGui::DockSpace(dockspace, ImGui::GetContentRegionAvail(), ImGuiDockNodeFlags_NoCloseButton);
 		ImGui::End();
 	};
 	DrawMainMenuBar();
+	const bool applyDefaultTabs = !dockLayoutInitialized;
 	drawDockspace();
 	DrawExternalTools();
 	DrawGraphicsSettings();
@@ -1728,7 +1771,7 @@ Result<void> EditorApplication::OnGui()
 		if (panels.showInspectorPanel)
 		{
 			ImGui::Begin("Inspector", &panels.showInspectorPanel);
-			ImGui::TextDisabled("Select a node in Hierarchy to edit its properties.");
+			Icons::EmptyInspector();
 			ImGui::End();
 		}
 	}
@@ -2065,6 +2108,18 @@ Result<void> EditorApplication::OnGui()
 	if (documents)
 	{
 		documents->DrawUnsavedPrompt();
+	}
+	if (applyDefaultTabs)
+	{
+		// Clicking Reset Layout and a fresh workspace should open the editing tabs.
+		if (panels.showProjectPanel)
+		{
+			ImGui::SetWindowFocus("Project");
+		}
+		if (panels.showScenePanel && !play.Active() && !startupPlay)
+		{
+			ImGui::SetWindowFocus("Scene");
+		}
 	}
 	if (!startupWindow.empty() && ImGui::FindWindowByName(startupWindow.c_str()))
 	{

@@ -109,7 +109,9 @@ void RowImage(Icon icon, ImVec2 origin, Float32 offset)
 
 String Padded(const char* label)
 {
-	const Float32 spaces = std::ceil((Extent() + ImGui::GetStyle().ItemInnerSpacing.x) / ImGui::CalcTextSize(" ").x);
+	// A single space is rounded up by CalcTextSize. Measure a run to avoid crowding proportional fonts.
+	const float spaceWidth = ImGui::CalcTextSize("                ").x / 16.f;
+	const Float32 spaces = std::ceil((Extent() + ImGui::GetStyle().ItemInnerSpacing.x) / std::max(1.f, spaceWidth));
 	return String(static_cast<Size>(spaces), ' ') + label;
 }
 } // namespace
@@ -183,6 +185,12 @@ ImVec4 Color(Icon icon)
 	ImVec4 color = ImGui::GetStyleColorVec4(ImGuiCol_Text);
 	switch (icon)
 	{
+		case Icon::Play:
+			color = {0.42f, 0.88f, 0.67f, 1.f};
+			break;
+		case Icon::Stop:
+			color = {1.f, .54f, .5f, 1.f};
+			break;
 		case Icon::Folder:
 			color = {0.94f, 0.75f, 0.38f, 1.f};
 			break;
@@ -502,6 +510,32 @@ void Text(Icon icon, const char* label)
 		Inline(icon);
 	}
 	ImGui::TextUnformatted(label);
+}
+
+void EmptyInspector()
+{
+	const auto available = ImGui::GetContentRegionAvail();
+	const auto start = ImGui::GetCursorPos();
+	const float iconSize = ImGui::GetFontSize() * 1.6f;
+	const float y = start.y + std::min(60.f, available.y * .1f);
+	if (Available())
+	{
+		ImGui::SetCursorPos({start.x + (available.x - iconSize) * .5f, y});
+		Draw(Icon::Inspector, ImGui::GetCursorScreenPos(), iconSize, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::Dummy({iconSize, iconSize});
+		ImGui::Spacing();
+	}
+	const char* heading = "No selection";
+	ImGui::SetCursorPosX(start.x + std::max(0.f, (available.x - ImGui::CalcTextSize(heading).x) * .5f));
+	ImGui::TextUnformatted(heading);
+	ImGui::Spacing();
+	ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+	for (const char* line : {"Select an object in Hierarchy", "or an asset in Project."})
+	{
+		ImGui::SetCursorPosX(start.x + std::max(0.f, (available.x - ImGui::CalcTextSize(line).x) * .5f));
+		ImGui::TextWrapped("%s", line);
+	}
+	ImGui::PopStyleColor();
 }
 
 void Section(Icon icon, const char* label)
