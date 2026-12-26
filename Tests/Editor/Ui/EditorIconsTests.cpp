@@ -324,18 +324,18 @@ void TestConsoleFilters(const DevicePtr& device)
 		Expect(table != nullptr, "Console table was not submitted");
 		if (frame == 1)
 		{
-			Expect(table->CurrentRow == 5, "Default Console filters should show all retained log groups");
+			Expect(table->CurrentRow + 1 == 5, "Default Console filters should show all retained log groups");
 			ImGui::FocusWindow(window);
 			ImGui::ActivateItemByID(ImHashStr("Messages", 0, window->ID));
 		}
 		if (frame == 2)
 		{
-			Expect(table->CurrentRow == 2, "The Messages filter did not hide message-level records");
+			Expect(table->CurrentRow + 1 == 2, "The Messages filter did not hide message-level records");
 			ImGui::ActivateItemByID(ImHashStr("Warnings", 0, window->ID));
 		}
 		if (frame == 3)
 		{
-			Expect(table->CurrentRow == 1, "The Warnings filter did not hide warning records");
+			Expect(table->CurrentRow + 1 == 1, "The Warnings filter did not hide warning records");
 			Expect(EditorConsolePanel::Counts(panel.Records()) == Array<Size, 3>{3, 1, 1},
 			       "Filtering mutated retained severity counts");
 			ImGui::ActivateItemByID(ImHashStr("Clear", 0, window->ID));

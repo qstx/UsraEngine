@@ -116,6 +116,22 @@ struct EditorPlayToolbarTest
 		drawFrame();
 		const auto idleColors = drawFrame();
 		Expect(!idleColors.empty(), "The Play toolbar did not render");
+		const auto displaySize = ImGui::GetIO().DisplaySize;
+		const auto* toolbar = ImGui::FindWindowByName("##EditorToolbar");
+		const Float32 nominalHeight = toolbar->Size.y;
+		editor.scriptBuildStatus = "Build diagnostic is available";
+		for (const Float32 width : {280.f, 320.f, 420.f, 600.f})
+		{
+			ImGui::GetIO().DisplaySize.x = width;
+			drawFrame();
+			drawFrame();
+			Expect(toolbar->Size.y == nominalHeight && toolbar->DC.CursorMaxPos.x <= toolbar->WorkRect.Max.x + 1.f,
+			       "The Play controls or status overran the single toolbar row");
+		}
+		editor.scriptBuildStatus.clear();
+		ImGui::GetIO().DisplaySize = displaySize;
+		drawFrame();
+		drawFrame();
 		const auto runId = ImGui::FindWindowByName("##EditorToolbar")->GetID("Run");
 		for (UInt32 scan = 0; scan < 3; ++scan)
 		{

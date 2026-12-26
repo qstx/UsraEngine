@@ -607,6 +607,96 @@ bool Button(const char* id, Icon icon, const char* label, bool selected, bool sh
 	return ActionButton(id, icon, label, selected, showText, {});
 }
 
+Float32 ToolbarButtonSize()
+{
+	return std::max(24.f, ImGui::GetFrameHeight());
+}
+
+namespace
+{
+bool ToolbarButtonFrame(const char* id, bool selected, Float32 width)
+{
+	if (selected)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+	}
+	ImGui::PushOverrideID(ImGui::GetID(id));
+	const bool clicked = ImGui::Button("", {width, ToolbarButtonSize()});
+	ImGui::PopID();
+	if (selected)
+	{
+		ImGui::PopStyleColor();
+	}
+	return clicked;
+}
+} // namespace
+
+bool ToolbarButton(const char* id, Icon icon, const char* tooltip, bool selected, Float32 width, const char* caption,
+                   const char* fallback)
+{
+	const Float32 size = ToolbarButtonSize();
+	const bool image = Available();
+	const Float32 extent = std::min(size - 4.f, std::max(14.f, ImGui::GetFontSize()));
+	const auto& style = ImGui::GetStyle();
+	const Float32 captionWidth = caption ? ImGui::CalcTextSize(caption).x : 0.f;
+	const Float32 actualWidth = width > 0.f ? width : size + (caption ? captionWidth + style.ItemInnerSpacing.x : 0.f);
+	const bool clicked = ToolbarButtonFrame(id, selected, actualWidth);
+	if (ImGui::IsItemVisible())
+	{
+		const auto min = ImGui::GetItemRectMin();
+		const auto max = ImGui::GetItemRectMax();
+		ImGui::PushClipRect(min, max, true);
+		const Float32 iconX = caption ? min.x + (size - extent) * .5f : (min.x + max.x - extent) * .5f;
+		if (image)
+		{
+			Draw(icon, {iconX, (min.y + max.y - extent) * .5f}, extent, Color(icon));
+		}
+		else if (fallback || !caption)
+		{
+			const char* text = fallback ? fallback : Name(icon);
+			const ImVec2 end = caption ? ImVec2{min.x + size, max.y} : max;
+			ImGui::RenderTextClipped(min, end, text, nullptr, nullptr, {.5f, .5f});
+		}
+		if (caption)
+		{
+			const Float32 left = image || fallback ? min.x + size - 2.f : min.x + style.FramePadding.x;
+			ImGui::RenderTextClipped({left, min.y}, max, caption, nullptr, nullptr, {0.f, .5f});
+		}
+		ImGui::PopClipRect();
+	}
+	Hint(tooltip);
+	return clicked;
+}
+
+bool HandToolButton(bool selected, Float32 width)
+{
+	const bool clicked = ToolbarButtonFrame("Hand", selected, width);
+	if (width > 4.f && ImGui::IsItemVisible())
+	{
+		const auto min = ImGui::GetItemRectMin();
+		const auto max = ImGui::GetItemRectMax();
+		const ImVec2 center{(min.x + max.x) * .5f, (min.y + max.y) * .5f};
+		const Float32 unit = std::min({ImGui::GetFontSize(), ToolbarButtonSize() - 4.f, width - 4.f}) / 16.f;
+		// Outline of an open hand, not the transform tool's four-way arrows.
+		const ImVec2 outline[]{{-4, 6}, {-7, 1}, {-7, -1}, {-5, -1}, {-3, 1}, {-3, -6}, {-1, -6}, {-1, -2}, {-1, -7},
+		                       {1, -7}, {1, -2}, {1, -6},  {3, -6},  {3, -2}, {3, -4},  {5, -4},  {5, 2},   {3, 6}};
+		ImVec2 points[std::size(outline)];
+		for (Size index = 0; index < std::size(outline); ++index)
+		{
+			points[index] = {center.x + outline[index].x * unit, center.y + outline[index].y * unit};
+		}
+		ImGui::GetWindowDrawList()->AddPolyline(points, static_cast<Int32>(std::size(points)),
+		                                        ImGui::GetColorU32(ImGuiCol_Text), ImDrawFlags_Closed, unit * 1.2f);
+	}
+	Hint("Hand tool (Q)");
+	return clicked;
+}
+
+Float32 TreeNodeLabelOffset()
+{
+	return ImGui::GetTreeNodeToLabelSpacing() + (Available() ? Extent() + ImGui::GetStyle().ItemInnerSpacing.x : 0.f);
+}
+
 bool Button(const char* label, const ImVec2& size)
 {
 	return ActionButton(label, ForCommand(label), label, false, true, size);
@@ -636,10 +726,12 @@ bool Selectable(Icon icon, const char* label, bool selected, ImGuiSelectableFlag
 	return clicked;
 }
 
-bool TreeNode(const char* id, ImGuiTreeNodeFlags flags, Icon icon, const char* label, Float32 rowHeight)
+bool TreeNode(const char* id, ImGuiTreeNodeFlags flags, Icon icon, const char* label, Float32 rowHeight,
+              Float32 trailingWidth)
 {
 	const auto origin = ImGui::GetCursorScreenPos();
-	const String padded = Available() ? Padded(label) : String(label);
+	const bool bounded = trailingWidth >= 0.f;
+	const String padded = bounded ? String{} : Available() ? Padded(label) : String(label);
 	if (rowHeight > 0.f)
 	{
 		const ImVec2 framePadding = ImGui::GetStyle().FramePadding;
@@ -653,12 +745,33 @@ bool TreeNode(const char* id, ImGuiTreeNodeFlags flags, Icon icon, const char* l
 	{
 		ImGui::PopStyleVar();
 	}
-	if (Available())
+	if (ImGui::IsItemVisible())
 	{
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 maximum = ImGui::GetItemRectMax();
-		Draw(icon, {origin.x + ImGui::GetTreeNodeToLabelSpacing(), (minimum.y + maximum.y - Extent()) * 0.5f}, Extent(),
-		     Color(icon));
+		const Float32 end = maximum.x - std::max(0.f, trailingWidth);
+		const Float32 iconX = origin.x + ImGui::GetTreeNodeToLabelSpacing();
+		if (Available() && (!bounded || end > iconX))
+		{
+			if (bounded)
+			{
+				ImGui::PushClipRect(minimum, {end, maximum.y}, true);
+			}
+			Draw(icon, {iconX, (minimum.y + maximum.y - Extent()) * 0.5f}, Extent(), Color(icon));
+			if (bounded)
+			{
+				ImGui::PopClipRect();
+			}
+		}
+		const ImVec2 text{origin.x + TreeNodeLabelOffset(), (minimum.y + maximum.y - ImGui::GetTextLineHeight()) * .5f};
+		if (bounded && label[0] && end > text.x)
+		{
+			ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), text, {end, maximum.y}, end, label, nullptr, nullptr);
+			if (ImGui::CalcTextSize(label).x > end - text.x && ImGui::IsMouseHoveringRect(text, {end, maximum.y}))
+			{
+				ImGui::SetItemTooltip("%s", label);
+			}
+		}
 	}
 	return open;
 }

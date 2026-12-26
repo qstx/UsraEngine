@@ -1,6 +1,8 @@
 # 编辑器 Scene/Game 视口
 
-Scene 的移动、旋转和缩放使用图标按钮，当前工具有按下背景；悬停可查看操作名。Game 的 Fit 和分辨率预设编辑等入口使用统一图标，分辨率名称、Scale 数值及保存/取消文字继续显示。窄面板按钮换行后，画面和 Gizmo 的实际区域仍按工具栏下方剩余空间计算；工具栏和弹出菜单不接收游戏输入。
+Scene 顶栏使用一行工具按钮。Q 是手形，W/E/R 依次为移动、旋转和缩放；右侧保留 2D 和 Gizmos 开关，网格、坐标与吸附、Gizmos 细项、相机集中在视图设置菜单。Game 顶栏保留分辨率、Scale 和 Fit，自定义预设的编辑/删除、Statistics、Gizmos 与播放行为放入更多菜单。
+
+Scene 和 Game 都按工具栏下方的实际可用区域布置渲染目标。拾取、Gizmo、缩放和平移按实际可见画面裁剪，不穿过工具栏、留黑或弹出菜单。Game HUD 不属于编辑器工具栏。
 
 Scene 与 Game 分别持有颜色目标、预览渲染器和 ImGui 纹理注册。Scene 使用编辑器相机；Game 使用场景活动相机。Edit 模式从 SceneDraft 收集画面，Run/Pause 从 PlaySession 的运行场景收集画面。
 

@@ -1,4 +1,5 @@
 #include <Assets/ProjectBrowserPanel.hpp>
+#include <Ui/EditorIcons.hpp>
 #include <Assets/ExternalProjectImport.hpp>
 #include <Core/StringInterop.hpp>
 #include <Inspector/SceneInspectorPanel.hpp>
@@ -143,9 +144,11 @@ void TestPanels(const std::filesystem::path& root, ResourceKind kind)
 	frame();
 	auto& io = ImGui::GetIO();
 	const auto row = ImGui::FindWindowByName("Hierarchy")->DC.CursorStartPos;
-	const float toolbarAndGroupHeight = ImGui::GetFrameHeightWithSpacing() * (kind == ResourceKind::Scene ? 2.f : 1.f) +
-	                                    (kind == ResourceKind::Scene ? ImGui::GetTextLineHeight() * 2.5f : 0.f);
-	io.AddMousePosEvent(row.x + 100.f, row.y + toolbarAndGroupHeight + ImGui::GetTextLineHeight() * 0.5f);
+	const float rowHeight = (std::max)(18.f, ImGui::GetTextLineHeight());
+	const float gap = ImGui::GetStyle().ItemSpacing.y;
+	const float objectRowY = kind == ResourceKind::Scene ? Icons::ToolbarButtonSize() + gap + rowHeight + gap
+	                                                     : ImGui::GetFrameHeightWithSpacing();
+	io.AddMousePosEvent(row.x + 100.f, row.y + objectRowY + rowHeight * .5f);
 	frame();
 	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
 	frame();

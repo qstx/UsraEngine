@@ -26,11 +26,9 @@ namespace Ursa::Editor
 {
 namespace
 {
-Float32 EditorToolbarHeight(Float32 width)
+Float32 EditorToolbarHeight()
 {
-	const float button = std::max(28.f, ImGui::GetFrameHeight());
-	const float rows = width < button * 2.f + 24.f ? 4.f : width < button * 4.f + 36.f ? 2.f : 1.f;
-	return button * rows + (rows - 1.f) * ImGui::GetStyle().ItemSpacing.y + 2.f * ImGui::GetStyle().WindowPadding.y;
+	return Icons::ToolbarButtonSize() + 2.f * ImGui::GetStyle().WindowPadding.y;
 }
 
 String ProjectSettingsKey(const std::filesystem::path& projectRoot)
@@ -592,31 +590,36 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 	const auto* selectedDocument = current;
 	const ImGuiViewport* viewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(viewport->WorkPos, ImGuiCond_Always);
-	ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, EditorToolbarHeight(viewport->WorkSize.x)), ImGuiCond_Always);
+	ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, EditorToolbarHeight()), ImGuiCond_Always);
 	constexpr ImGuiWindowFlags toolbarFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
 	                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
 	                                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 	ImGui::Begin("##EditorToolbar", nullptr, toolbarFlags);
-	const float button = std::max(28.f, ImGui::GetFrameHeight());
-	const float groupWidth = button * 3.f + ImGui::GetStyle().ItemSpacing.x * 2.f;
-	const float start = (ImGui::GetWindowWidth() - groupWidth) * 0.5f;
-	if (selectedDocument && start > 140.f)
+	const auto& style = ImGui::GetStyle();
+	const Float32 available = ImGui::GetContentRegionAvail().x;
+	const Float32 gap = style.ItemSpacing.x;
+	const Float32 button = std::clamp((available - 3.f * gap) / 4.f, 1.f, Icons::ToolbarButtonSize());
+	const Float32 groupWidth = button * 3.f + gap * 2.f;
+	const Float32 left = ImGui::GetCursorPosX();
+	const Float32 statusX = left + available - button;
+	const Float32 start = left + std::max(0.f, (available - groupWidth) * .5f);
+	const Float32 groupX =
+	    scriptBuildStatus.empty() ? start : std::max(left, std::min(start, statusX - gap - groupWidth));
+	if (selectedDocument && groupX - left >= ImGui::GetFontSize() * 4.f)
 	{
 		const auto name = selectedDocument->Path().FileName() + (selectedDocument->Dirty() ? " *" : "");
-		const float extent = std::max(18.f, ImGui::GetFontSize());
+		const Float32 extent = ImGui::GetFontSize();
+		const Float32 height = Icons::ToolbarButtonSize();
 		const auto origin = ImGui::GetCursorScreenPos();
 		Icons::Draw(Icons::ForAsset(false, selectedDocument->Kind(), {}, name),
-		            {origin.x + 4, origin.y + (button - extent) * .5f}, extent,
+		            {origin.x, origin.y + (height - extent) * .5f}, extent,
 		            ImGui::GetStyleColorVec4(ImGuiCol_TabSelectedOverline));
+		const Float32 right = origin.x + groupX - left - gap;
 		ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(),
-		                          {origin.x + extent + 12, origin.y + (button - ImGui::GetTextLineHeight()) * .5f},
-		                          {origin.x + start - 20, origin.y + button}, origin.x + start - 20, name.c_str(),
-		                          nullptr, nullptr);
+		                          {origin.x + extent + gap, origin.y + (height - extent) * .5f},
+		                          {right, origin.y + height}, right, name.c_str(), nullptr, nullptr);
 	}
-	if (start > button + 16.f)
-	{
-		ImGui::SetCursorPosX(start);
-	}
+	ImGui::SetCursorPosX(groupX);
 	const bool canRun = selectedDocument && selectedDocument->Kind() == ResourceKind::Scene &&
 	                    !documents->PromptPending() && !scriptIdeJob.valid() && !ideGenerationRequested;
 	if (!play.Active() && (requestRun || runAfterScriptBuild) &&
@@ -635,11 +638,11 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 	                                !playInput.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_P, false) &&
 	                                (play.Active() || canRun || awaitingPlay);
 	ImGui::BeginDisabled(!play.Active() && !canRun);
-	const bool runClicked = Icons::Button("Run", playingOrRequested ? Icons::Icon::Stop : Icons::Icon::Play,
-	                                      play.Active()  ? "Stop"
-	                                      : awaitingPlay ? "Cancel Play"
-	                                                     : "Play",
-	                                      playingOrRequested) ||
+	const bool runClicked = Icons::ToolbarButton("Run", playingOrRequested ? Icons::Icon::Stop : Icons::Icon::Play,
+	                                             play.Active()  ? "Stop"
+	                                             : awaitingPlay ? "Cancel Play"
+	                                                            : "Play",
+	                                             playingOrRequested, button, nullptr, playingOrRequested ? "■" : "▶") ||
 	                        playToggleShortcut;
 	const bool runAction = runClicked || requestRun;
 	if (runClicked && awaitingPlay)
@@ -878,10 +881,11 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 	ImGui::EndDisabled();
 	ImGui::BeginDisabled(!play.Active());
 	{
-		Icons::SameLine(button);
+		ImGui::SameLine();
 		const bool pauseShortcut = playShortcutInputAllowed && shortcutCtrl && playInput.KeyShift &&
 		                           !playInput.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_P, false) && play.Active();
-		if (Icons::Button("Pause", Icons::Icon::Pause, play.Paused() ? "Resume" : "Pause", play.Paused()) ||
+		if (Icons::ToolbarButton("Pause", Icons::Icon::Pause, play.Paused() ? "Resume" : "Pause", play.Paused(), button,
+		                         nullptr, "Ⅱ") ||
 		    pauseShortcut)
 		{
 			if (play.Paused())
@@ -893,11 +897,11 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 				play.Pause();
 			}
 		}
-		Icons::SameLine(button);
+		ImGui::SameLine();
 		ImGui::BeginDisabled(!play.Paused());
 		const bool stepShortcut = playShortcutInputAllowed && shortcutCtrl && !playInput.KeyShift && playInput.KeyAlt &&
 		                          ImGui::IsKeyPressed(ImGuiKey_P, false) && play.Paused();
-		if (Icons::Button("Step", Icons::Icon::Step, "Step") || stepShortcut)
+		if (Icons::ToolbarButton("Step", Icons::Icon::Step, "Step", false, button, nullptr, "›") || stepShortcut)
 		{
 			play.Step();
 		}
@@ -906,33 +910,24 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 	ImGui::EndDisabled();
 	if (!scriptBuildStatus.empty())
 	{
-		const float margin = ImGui::GetStyle().WindowPadding.x;
-		const float diagnosticX = ImGui::GetWindowWidth() - margin - button;
-		const float labelWidth = ImGui::CalcTextSize("Compiling scripts").x;
-		if (diagnosticX - labelWidth > start + groupWidth + 24.f)
-		{
-			if (scriptBuildJob.valid())
-			{
-				ImGui::SameLine(diagnosticX - labelWidth - 8);
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextDisabled("Compiling scripts");
-			}
-			ImGui::SameLine(diagnosticX);
-		}
-		else
-		{
-			Icons::SameLine(button);
-		}
 		const bool compiling = scriptBuildJob.valid();
+		const Float32 labelWidth = ImGui::CalcTextSize("Compiling scripts").x;
+		if (compiling && statusX - labelWidth - gap > groupX + groupWidth + gap)
+		{
+			ImGui::SameLine(statusX - labelWidth - gap);
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("Compiling scripts");
+		}
+		ImGui::SameLine(statusX);
 		const bool buildFailed =
 		    !scriptDiagnostics.empty() &&
 		    std::any_of(scriptDiagnostics.begin(), scriptDiagnostics.end(), [](const ScriptDiagnostic& diagnostic)
 		                { return diagnostic.severity == "error" || diagnostic.severity == "Error"; });
-		if (Icons::Button("ScriptBuildStatus",
-		                  compiling     ? Icons::Icon::Build
-		                  : buildFailed ? Icons::Icon::Error
-		                                : Icons::Icon::Info,
-		                  "Script build diagnostics"))
+		if (Icons::ToolbarButton("ScriptBuildStatus",
+		                         compiling     ? Icons::Icon::Build
+		                         : buildFailed ? Icons::Icon::Error
+		                                       : Icons::Icon::Info,
+		                         "Script build diagnostics", false, button, nullptr, "…"))
 		{
 			ImGui::OpenPopup("Script Build Diagnostics");
 		}
@@ -940,9 +935,10 @@ void EditorApplication::DrawPlayToolbar(const EditorDocument* current)
 		{
 			ImGui::SetTooltip("%s", scriptBuildStatus.c_str());
 		}
+		ImGui::SetNextWindowSize({std::min(700.f, viewport->WorkSize.x), std::min(360.f, viewport->WorkSize.y)},
+		                         ImGuiCond_Appearing);
 		if (ImGui::BeginPopup("Script Build Diagnostics"))
 		{
-			ImGui::SetNextWindowSize({700.0f, 360.0f}, ImGuiCond_Appearing);
 			for (Size index = 0; index < scriptDiagnostics.size(); ++index)
 			{
 				const auto& diagnostic = scriptDiagnostics[index];
@@ -1062,7 +1058,7 @@ Result<void> EditorApplication::OnGui()
 	const auto drawDockspace = [this]
 	{
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		const Float32 toolbarHeight = EditorToolbarHeight(viewport->WorkSize.x);
+		const Float32 toolbarHeight = EditorToolbarHeight();
 		const ImVec2 dockspacePosition(viewport->WorkPos.x, viewport->WorkPos.y + toolbarHeight);
 		const ImVec2 dockspaceSize(viewport->WorkSize.x, std::max(1.0f, viewport->WorkSize.y - toolbarHeight));
 		ImGui::SetNextWindowPos(dockspacePosition, ImGuiCond_Always);

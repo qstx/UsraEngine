@@ -170,7 +170,7 @@ void TestSceneRows()
 	Scene scene;
 	const auto parent = Take(scene.CreateGameObject("Parent"));
 	const auto child = Take(scene.CreateGameObject("Child"));
-	const auto last = Take(scene.CreateGameObject("Last"));
+	const auto last = Take(scene.CreateGameObject(String(130, 'L').c_str()));
 	Done(scene.SetParent(child, parent));
 	const auto document = ResourceId::Generate();
 	const auto parentId = Take(scene.PersistentId(parent));
@@ -183,7 +183,7 @@ void TestSceneRows()
 	{
 		ImGui::NewFrame();
 		ImGui::SetNextWindowPos({0, 0});
-		ImGui::SetNextWindowSize({520, 600});
+		ImGui::SetNextWindowSize({280, 600});
 		const bool changed =
 		    Take(hierarchy.Draw(scene, &open, nullptr, &selection, document, false, 0, {}, {}, {}, "Demo.ursascene"));
 		Expect(!changed, "Viewing the hierarchy or toggling view controls changed authoring data");
@@ -193,6 +193,8 @@ void TestSceneRows()
 	auto* window = ImGui::FindWindowByName("Hierarchy");
 	const auto sceneIcons = IconRects(*window->DrawList, Icons::Icon::Scene);
 	const auto roots = IconRects(*window->DrawList, Icons::Icon::GameObject);
+	Expect(!window->ScrollbarX && window->DC.CursorMaxPos.x <= window->WorkRect.Max.x + 1.f,
+	       "A long name or the search toolbar extended past the narrow Hierarchy");
 	Expect(sceneIcons.size() == 1 && roots.size() == 2, "Scene and root rows were not initially visible");
 	Expect(roots.front().Min.x >= sceneIcons.front().Min.x + 13.f,
 	       "Scene roots were drawn beside the scene header instead of below it with one indent");

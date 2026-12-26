@@ -303,6 +303,7 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 						showWarnings = json.value("showWarnings", true);
 						showErrors = json.value("showErrors", true);
 						collapse = json.value("collapse", false);
+						showRowContext = json.value("showRowContext", false);
 						errorPause = json.value("errorPause", false);
 						clearOnPlay = json.value("clearOnPlay", true);
 						clearOnBuild = json.value("clearOnBuild", false);
@@ -358,42 +359,42 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 		}
 		ImGui::EndPopup();
 	}
-	if (Icons::Button("Clear", Icons::Icon::Delete, "Clear console"))
+	const Float32 button = Icons::ToolbarButtonSize();
+	const auto& style = ImGui::GetStyle();
+	const Float32 gap = style.ItemSpacing.x;
+	const auto counts = Counts(snapshot);
+	const char* labels[]{"Messages", "Warnings", "Errors"};
+	const char* fallback[]{"i", "!", "×"};
+	const Icons::Icon icons[]{Icons::Icon::Info, Icons::Icon::Warning, Icons::Icon::Error};
+	bool* filters[]{&showMessages, &showWarnings, &showErrors};
+	Array<String, 3> captions;
+	Array<String, 3> tooltips;
+	Float32 trailingWidth = button + gap;
+	for (Size level = 0; level < counts.size(); ++level)
+	{
+		captions[level] = ToUrsaString(std::to_string(counts[level]));
+		tooltips[level] = String(labels[level]) + " " + captions[level];
+		trailingWidth += button + ImGui::CalcTextSize(captions[level].c_str()).x + style.ItemInnerSpacing.x + gap;
+	}
+	const auto checkboxWidth = [&](const char* label)
+	{ return ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(label).x + gap; };
+	const bool wideToolbar =
+	    ImGui::GetContentRegionAvail().x >= button + gap + trailingWidth + checkboxWidth("Collapse") +
+	                                            checkboxWidth("Error Pause") + ImGui::GetFontSize() * 9.f;
+	const bool wasCollapsed = collapse;
+	if (Icons::ToolbarButton("Clear", Icons::Icon::Delete, "Clear console", false, 0.f, nullptr, "×"))
 	{
 		Clear();
 	}
-	Icons::SameLine();
-	if (ImGui::ArrowButton("##ClearOptions", ImGuiDir_Down))
+	if (wideToolbar)
 	{
-		ImGui::OpenPopup("ConsoleClearOptions");
+		ImGui::SameLine();
+		settingsChanged |= ImGui::Checkbox("Collapse", &collapse);
+		ImGui::SameLine();
+		settingsChanged |= ImGui::Checkbox("Error Pause", &errorPause);
 	}
-	if (ImGui::BeginPopup("ConsoleClearOptions"))
-	{
-		if (ImGui::MenuItem("Clear"))
-		{
-			Clear();
-		}
-		ImGui::Separator();
-		settingsChanged |= ImGui::MenuItem("Clear on Play", nullptr, &clearOnPlay);
-		settingsChanged |= ImGui::MenuItem("Clear on Build", nullptr, &clearOnBuild);
-		settingsChanged |= ImGui::MenuItem("Clear on Recompile", nullptr, &clearOnRecompile);
-		ImGui::EndPopup();
-	}
-	Icons::SameLine();
-	const bool wasCollapsed = collapse;
-	settingsChanged |= ImGui::Checkbox("Collapse", &collapse);
-	const bool collapseChanged = wasCollapsed != collapse;
-	if (collapseChanged)
-	{
-		selectedRecord.reset();
-		selectedRecords.clear();
-		selectionAnchor.reset();
-		searchRestoreRecord.reset();
-	}
-	Icons::SameLine();
-	settingsChanged |= ImGui::Checkbox("Error Pause", &errorPause);
-	Icons::SameLine();
-	ImGui::SetNextItemWidth(std::min(220.0f, ImGui::GetContentRegionAvail().x));
+	ImGui::SameLine();
+	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - trailingWidth));
 	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
 	    (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_F, false))
 	{
@@ -401,6 +402,7 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 	}
 	ImGui::InputTextWithHint("##ConsoleSearch", "Search", searchText.data(), searchText.size(),
 	                         ImGuiInputTextFlags_EscapeClearsAll);
+	const bool searchInputActive = ImGui::IsItemActive();
 	const String searchQuery(searchText.data());
 	if (previousSearch.empty() && !searchQuery.empty())
 	{
@@ -420,42 +422,40 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 		searchRestoreRecord.reset();
 	}
 	previousSearch = searchQuery;
-	const bool searchInputActive = ImGui::IsItemActive();
 	bool focusConsoleRows = searchInputActive && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
 	                                              ImGui::IsKeyPressed(ImGuiKey_UpArrow, false) ||
 	                                              ImGui::IsKeyPressed(ImGuiKey_DownArrow, false));
 	const bool navigateConsoleRows = focusConsoleRows && (ImGui::IsKeyPressed(ImGuiKey_UpArrow, false) ||
 	                                                      ImGui::IsKeyPressed(ImGuiKey_DownArrow, false));
-	const auto counts = Counts(snapshot);
-	const char* labels[]{"Messages", "Warnings", "Errors"};
-	const Icons::Icon icons[]{Icons::Icon::Info, Icons::Icon::Warning, Icons::Icon::Error};
-	bool* filters[]{&showMessages, &showWarnings, &showErrors};
 	bool logFiltersChanged = false;
-	for (Size level = 0; level < 3; ++level)
+	for (Size level = 0; level < counts.size(); ++level)
 	{
-		const String label = String(labels[level]) + " " + ToUrsaString(std::to_string(counts[level]));
-		Icons::SameLine(ImGui::CalcTextSize(label.c_str()).x + 48.f);
-		if (Icons::Button(labels[level], icons[level], label.c_str(), *filters[level], true))
+		ImGui::SameLine();
+		if (Icons::ToolbarButton(labels[level], icons[level], tooltips[level].c_str(), *filters[level], 0.f,
+		                         captions[level].c_str(), fallback[level]))
 		{
 			*filters[level] = !*filters[level];
 			logFiltersChanged = true;
 			settingsChanged = true;
 		}
 	}
-	if (logFiltersChanged)
-	{
-		selectedRecord.reset();
-		selectedRecords.clear();
-		selectionAnchor.reset();
-		searchRestoreRecord.reset();
-	}
-	Icons::SameLine();
-	if (Icons::Button("ConsoleOptions", Icons::Icon::More, "Console options"))
+	ImGui::SameLine();
+	if (Icons::ToolbarButton("ConsoleOptions", Icons::Icon::More, "Console options", false, 0.f, nullptr, "…"))
 	{
 		ImGui::OpenPopup("ConsoleOptions");
 	}
 	if (ImGui::BeginPopup("ConsoleOptions"))
 	{
+		if (!wideToolbar)
+		{
+			settingsChanged |= ImGui::MenuItem("Collapse", nullptr, &collapse);
+			settingsChanged |= ImGui::MenuItem("Error Pause", nullptr, &errorPause);
+		}
+		settingsChanged |= ImGui::MenuItem("Show Time and Source", nullptr, &showRowContext);
+		ImGui::Separator();
+		settingsChanged |= ImGui::MenuItem("Clear on Play", nullptr, &clearOnPlay);
+		settingsChanged |= ImGui::MenuItem("Clear on Build", nullptr, &clearOnBuild);
+		settingsChanged |= ImGui::MenuItem("Clear on Recompile", nullptr, &clearOnRecompile);
 		if (Icons::BeginMenu("Log Entry"))
 		{
 			for (Int32 lines = 1; lines <= 10; ++lines)
@@ -470,6 +470,15 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 			ImGui::EndMenu();
 		}
 		ImGui::EndPopup();
+	}
+
+	const bool collapseChanged = wasCollapsed != collapse;
+	if (collapseChanged || logFiltersChanged)
+	{
+		selectedRecord.reset();
+		selectedRecords.clear();
+		selectionAnchor.reset();
+		searchRestoreRecord.reset();
 	}
 
 	struct VisibleRecord
@@ -519,9 +528,8 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 		                                    ImGui::GetColorU32(ImGuiCol_TextDisabled), message.c_str());
 		ImGui::Dummy(emptyRegionSize);
 	}
-	const Float32 tableContentWidth = ImGui::GetContentRegionAvail().x;
-	const Float32 detailHeight =
-	    selectedRecord ? std::clamp(ImGui::GetContentRegionAvail().y * 0.3f, 88.f, 180.f) : 0.f;
+	const Float32 contentHeight = ImGui::GetContentRegionAvail().y;
+	const Float32 detailHeight = selectedRecord ? std::min(180.f, std::max(1.f, contentHeight * .38f)) : 0.f;
 	const ImGuiIO& consoleInput = ImGui::GetIO();
 	const bool openConsoleRow =
 	    ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !consoleInput.WantTextInput &&
@@ -529,20 +537,16 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 	    (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
 	const LogRecord* returnTargetRecord = nullptr;
 	if (!(visibleRecords.empty() && !searchQuery.empty()) &&
-	    ImGui::BeginTable("ConsoleEntries", 4,
-	                      ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable |
-	                          ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp,
+	    ImGui::BeginTable("ConsoleEntries", 1,
+	                      ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY |
+	                          ImGuiTableFlags_NoSavedSettings,
 	                      {0.f, selectedRecord ? -detailHeight : 0.f}))
 	{
 		if (collapseChanged)
 		{
 			ImGui::SetScrollY(ImGui::GetScrollMaxY());
 		}
-		ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 142.0f);
-		ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 100.0f);
-		ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthFixed, 110.0f);
 		ImGui::TableSetupColumn("Message", ImGuiTableColumnFlags_WidthStretch);
-		ImGui::TableHeadersRow();
 
 		Size keyboardTargetIndex = visibleRecords.size();
 		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
@@ -612,17 +616,20 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 				ImGui::SetKeyboardFocusHere();
 				focusConsoleRows = false;
 			}
-			const ImVec2 cellPadding = ImGui::GetStyle().CellPadding;
-			const Float32 messageWidth =
-			    std::max(1.f, tableContentWidth - 142.f - 100.f - 110.f - 24.f - cellPadding.x * 2.f);
+			ImGui::TableNextRow();
+			ImGui::TableSetColumnIndex(0);
+			const ImVec2 rowOrigin = ImGui::GetCursorScreenPos();
+			const Float32 rowWidth = ImGui::GetContentRegionAvail().x;
+			const Float32 textHeight = ImGui::GetTextLineHeight();
+			const Float32 iconWidth = textHeight + style.ItemInnerSpacing.x;
+			const String count = visible.count > 1 ? "×" + ToUrsaString(std::to_string(visible.count)) : String{};
+			const Float32 countWidth =
+			    count.empty() ? 0.f : ImGui::CalcTextSize(count.c_str()).x + style.ItemInnerSpacing.x;
+			const Float32 messageWidth = std::max(1.f, rowWidth - iconWidth - countWidth);
 			const ImVec2 messageSize = ImGui::CalcTextSize(record.message.c_str(), nullptr, false, messageWidth);
-			const Float32 maximumMessageHeight =
-			    ImGui::GetTextLineHeight() * static_cast<Float32>(std::clamp(messageLineCount, 1, 10)) +
-			    cellPadding.y * 2.f;
-			const Float32 messageHeight =
-			    std::min(std::max(ImGui::GetFrameHeight(), messageSize.y + cellPadding.y * 2.f),
-			             std::max(ImGui::GetFrameHeight(), maximumMessageHeight));
-			ImGui::TableNextRow(ImGuiTableRowFlags_None, messageHeight);
+			const Float32 maximumMessageHeight = textHeight * static_cast<Float32>(messageLineCount);
+			const Float32 messageHeight = std::clamp(messageSize.y, textHeight, maximumMessageHeight);
+			const Float32 rowHeight = messageHeight + (showRowContext ? textHeight + 2.f : 0.f);
 			if (keyboardSelected)
 			{
 				if (consoleInput.KeyShift)
@@ -666,11 +673,9 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 				ImGui::SetScrollHereY(0.5f);
 			}
 			ImGui::PushID(static_cast<int>(visible.originalIndex));
-			ImGui::TableSetColumnIndex(0);
-			const ImVec2 timestampOrigin = ImGui::GetCursorScreenPos();
 			const bool rowClicked = ImGui::Selectable(
 			    "##ConsoleEntry", selected, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_SpanAllColumns,
-			    {0.f, messageHeight});
+			    {0.f, rowHeight});
 			if (openConsoleRow && ImGui::IsItemFocused())
 			{
 				returnTargetRecord = &record;
@@ -805,30 +810,38 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 				}
 				ImGui::EndPopup();
 			}
-			ImGui::SetCursorScreenPos(timestampOrigin);
-			const String timestamp = FormatTimestamp(record);
-			ImGui::TextUnformatted(timestamp.c_str());
-			ImGui::TableSetColumnIndex(1);
-			const ImVec4 color = LevelColor(record.level);
 			const auto icon = record.level == LogLevel::Trace   ? Icons::Icon::Trace
 			                  : record.level == LogLevel::Debug ? Icons::Icon::Debug
 			                  : record.level == LogLevel::Info  ? Icons::Icon::Info
 			                  : record.level == LogLevel::Warn  ? Icons::Icon::Warning
 			                                                    : Icons::Icon::Error;
-			Icons::Inline(icon);
-			ImGui::TextColored(color, "%s", LevelLabel(record.level));
-			if (visible.count > 1)
+			auto* drawList = ImGui::GetWindowDrawList();
+			if (Icons::Available())
 			{
-				ImGui::SameLine();
-				ImGui::TextDisabled("x%zu", visible.count);
+				Icons::Draw(icon, rowOrigin, textHeight, Icons::Color(icon));
 			}
-			ImGui::TableSetColumnIndex(2);
-			ImGui::TextUnformatted(record.category.c_str());
-			ImGui::TableSetColumnIndex(3);
-			const ImVec2 messageMinimum = ImGui::GetCursorScreenPos();
-			ImGui::GetWindowDrawList()->PushClipRect(
-			    messageMinimum,
-			    {messageMinimum.x + messageWidth, messageMinimum.y + maximumMessageHeight - cellPadding.y}, true);
+			else
+			{
+				const char* level = LevelLabel(record.level);
+				drawList->AddText(rowOrigin, ImGui::GetColorU32(LevelColor(record.level)), level, level + 1);
+			}
+			if (!count.empty())
+			{
+				drawList->AddText({rowOrigin.x + rowWidth - countWidth, rowOrigin.y},
+				                  ImGui::GetColorU32(ImGuiCol_TextDisabled), count.c_str());
+			}
+			const ImVec2 messageMinimum{rowOrigin.x + iconWidth, rowOrigin.y};
+			const ImVec2 messageMax{messageMinimum.x + messageWidth, messageMinimum.y + messageHeight};
+			if (showRowContext)
+			{
+				const String context = FormatTimestamp(record) + "   " + record.category;
+				const ImVec2 contextMin{messageMinimum.x, messageMax.y + 2.f};
+				ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_TextDisabled]);
+				ImGui::RenderTextEllipsis(drawList, contextMin, {rowOrigin.x + rowWidth, contextMin.y + textHeight},
+				                          rowOrigin.x + rowWidth, context.c_str(), nullptr, nullptr);
+				ImGui::PopStyleColor();
+			}
+			drawList->PushClipRect(messageMinimum, messageMax, true);
 			const Size matchIndex = FindCaseInsensitive(record.message, searchQuery);
 			if (matchIndex != String::npos)
 			{
@@ -839,8 +852,8 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 				const ImVec2 matchSize = ImGui::CalcTextSize(match, matchEnd, false, messageWidth);
 				const Float32 lineHeight = ImGui::GetTextLineHeight();
 				const Float32 lineIndex = std::max(0.f, std::ceil(prefixSize.y / lineHeight) - 1.f);
-				const Float32 highlightY = messageMinimum.y + cellPadding.y + lineIndex * lineHeight;
-				const Float32 highlightX = messageMinimum.x + cellPadding.x + prefixSize.x;
+				const Float32 highlightY = messageMinimum.y + lineIndex * lineHeight;
+				const Float32 highlightX = messageMinimum.x + prefixSize.x;
 				const Float32 highlightWidth = std::min(matchSize.x, messageWidth - prefixSize.x);
 				if (lineIndex < static_cast<Float32>(std::clamp(messageLineCount, 1, 10)) &&
 				    highlightY + lineHeight <= messageMinimum.y + messageHeight && highlightWidth > 0.f)
@@ -850,8 +863,7 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 					                                          IM_COL32(190, 145, 32, 110), 2.f);
 				}
 			}
-			ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
-			                                    {messageMinimum.x + cellPadding.x, messageMinimum.y + cellPadding.y},
+			ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), messageMinimum,
 			                                    ImGui::GetColorU32(ImGuiCol_Text), record.message.c_str(), nullptr,
 			                                    messageWidth);
 			ImGui::GetWindowDrawList()->PopClipRect();
@@ -868,27 +880,33 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 	if (selectedRecord)
 	{
 		ImGui::Separator();
-		if (ImGui::BeginChild("ConsoleMessageDetails", {0.f, 0.f}, ImGuiChildFlags_None,
-		                      ImGuiWindowFlags_HorizontalScrollbar))
+		if (ImGui::BeginChild("ConsoleMessageDetails", {0.f, 0.f}))
 		{
+			if (Icons::ToolbarButton("CopyConsoleDetails", Icons::Icon::Copy, "Copy Message", false, 0.f, nullptr, "C"))
+			{
+				ImGui::SetClipboardText(selectedRecord->message.c_str());
+			}
+			if (contextHandler &&
+			    (!selectedRecord->context.resourcePath.empty() || !selectedRecord->context.objectId.empty()))
+			{
+				ImGui::SameLine();
+				if (Icons::ToolbarButton("Locate selected message", Icons::Icon::Locate, "Locate selected message",
+				                         false, 0.f, nullptr, "L"))
+				{
+					auto located = contextHandler(*selectedRecord);
+					diagnostic = located ? String{} : located.error;
+				}
+			}
 			ImGui::TextColored(LevelColor(selectedRecord->level), "%s", LevelLabel(selectedRecord->level));
-			ImGui::SameLine();
-			ImGui::TextUnformatted(selectedRecord->category.c_str());
+			ImGui::TextWrapped("%s   %s", FormatTimestamp(*selectedRecord).c_str(), selectedRecord->category.c_str());
 			ImGui::TextWrapped("%s", selectedRecord->message.c_str());
 			if (!selectedRecord->context.resourcePath.empty())
 			{
-				ImGui::TextDisabled("%s", selectedRecord->context.resourcePath.c_str());
+				ImGui::TextWrapped("%s", selectedRecord->context.resourcePath.c_str());
 			}
 			if (!selectedRecord->context.objectId.empty())
 			{
-				ImGui::TextDisabled("Object: %s", selectedRecord->context.objectId.c_str());
-			}
-			if (contextHandler &&
-			    (!selectedRecord->context.resourcePath.empty() || !selectedRecord->context.objectId.empty()) &&
-			    Icons::Button("Locate selected message", Icons::Icon::Locate, "Locate selected message"))
-			{
-				auto located = contextHandler(*selectedRecord);
-				diagnostic = located ? String{} : located.error;
+				ImGui::TextWrapped("Object: %s", selectedRecord->context.objectId.c_str());
 			}
 		}
 		ImGui::EndChild();
@@ -904,6 +922,7 @@ void EditorConsolePanel::Draw(bool& open, String& diagnostic, const ContextHandl
 			    {"showWarnings", showWarnings},
 			    {"showErrors", showErrors},
 			    {"collapse", collapse},
+			    {"showRowContext", showRowContext},
 			    {"errorPause", errorPause},
 			    {"clearOnPlay", clearOnPlay},
 			    {"clearOnBuild", clearOnBuild},

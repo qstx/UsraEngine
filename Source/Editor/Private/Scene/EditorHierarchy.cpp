@@ -489,7 +489,6 @@ void SetHierarchyDescendantsOpen(const GameObject::Ptr& parent, const char* node
 
 bool DrawHierarchySearchField(std::array<char, 257>& searchText, Float32 trailingWidth = 0.f, bool requestFocus = false)
 {
-	Icons::Inline(Icons::Icon::Search);
 	if (requestFocus)
 	{
 		ImGui::SetKeyboardFocusHere();
@@ -499,7 +498,7 @@ bool DrawHierarchySearchField(std::array<char, 257>& searchText, Float32 trailin
 	{
 		ImGui::SetKeyboardFocusHere();
 	}
-	ImGui::SetNextItemWidth(trailingWidth > 0.f ? -trailingWidth : -1.f);
+	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - trailingWidth));
 	ImGui::InputTextWithHint("##HierarchySearch", "Search", searchText.data(), searchText.size(),
 	                         ImGuiInputTextFlags_EscapeClearsAll);
 	ImGui::SetItemTooltip("Search Hierarchy (Ctrl+F) or filter by component with t:Type");
@@ -575,11 +574,9 @@ void DrawPickGlyph(ImDrawList* drawList, ImVec2 center, Float32 size, bool picka
 
 ImRect SceneRowControlRect(const ImRect& row, Size index)
 {
-	const Float32 size = std::min(15.f, row.GetHeight() - 2.f);
-	const Float32 gap = 2.f;
-	const Float32 x = row.Max.x - (size + gap) * static_cast<Float32>(2 - index);
-	const Float32 y = row.Min.y + (row.GetHeight() - size) * 0.5f;
-	return {{x, y}, {x + size, y + size}};
+	const Float32 size = std::max(0.f, row.GetHeight());
+	const Float32 x = row.Max.x - size * static_cast<Float32>(2 - index);
+	return {{x, row.Min.y}, {x + size, row.Max.y}};
 }
 
 bool DrawSceneRowControl(const char* id, const ImRect& rect, bool eye, bool enabled, const char* tooltip)
@@ -597,11 +594,11 @@ bool DrawSceneRowControl(const char* id, const ImRect& rect, bool eye, bool enab
 	const ImVec2 center{(rect.Min.x + rect.Max.x) * 0.5f, (rect.Min.y + rect.Max.y) * 0.5f};
 	if (eye)
 	{
-		DrawEyeGlyph(ImGui::GetWindowDrawList(), center, rect.GetHeight() - 3.f, enabled, color);
+		DrawEyeGlyph(ImGui::GetWindowDrawList(), center, std::min(16.f, rect.GetHeight() - 3.f), enabled, color);
 	}
 	else
 	{
-		DrawPickGlyph(ImGui::GetWindowDrawList(), center, rect.GetHeight() - 3.f, enabled, color);
+		DrawPickGlyph(ImGui::GetWindowDrawList(), center, std::min(16.f, rect.GetHeight() - 3.f), enabled, color);
 	}
 	if (hovered)
 	{
@@ -1424,7 +1421,7 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 		                            })
 		              : hasContent;
 		ImGuiTreeNodeFlags flags =
-		    ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick;
+		    ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick;
 		if (!hasVisibleChildren)
 		{
 			flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
@@ -1455,7 +1452,7 @@ Result<bool> EditorHierarchy::Draw(PrefabAsset& asset, bool* open, EditorSelecti
 			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f);
 		}
 		const bool open = Icons::TreeNode("##gameObject", flags, Icons::ForObject(object, object == asset.Root()),
-		                                  label.c_str(), 16.f);
+		                                  label.c_str(), 18.f, 0.f);
 		hierarchyRowIds.push_back(ImGui::GetItemID());
 		const bool recursivelyToggleDescendants = ImGui::IsItemToggledOpen() && ImGui::GetIO().KeyAlt;
 		const ImRect rowRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -1726,7 +1723,7 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 		                            return match != searchMatches.end() && match->second;
 	                            })
 	              : hasChildren;
-	ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow |
+	ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_OpenOnArrow |
 	                           ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_AllowOverlap;
 	if (!hasVisibleChildren)
 	{
@@ -1762,9 +1759,10 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 	{
 		ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(125, 195, 255, 255));
 	}
+	const Float32 rowHeight = std::max(18.f, ImGui::GetTextLineHeight());
 	const bool open =
 	    Icons::TreeNode("##node", flags, Icons::ForObject(node, prefabObjects.find(key) != prefabObjects.end()),
-	                    renameTarget == id.value ? "" : display.c_str(), 16.f);
+	                    renameTarget == id.value ? "" : display.c_str(), rowHeight, rowHeight * 2.f + 3.f);
 	hierarchyRowIds.push_back(ImGui::GetItemID());
 	if (isDefaultParent)
 	{
@@ -1772,6 +1770,10 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 	}
 	const bool recursivelyToggleDescendants = ImGui::IsItemToggledOpen() && ImGui::GetIO().KeyAlt;
 	const ImRect rowRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+	const Float32 nameMin = rowStart.x + Icons::TreeNodeLabelOffset();
+	const Float32 nameMax = SceneRowControlRect(rowRect, 0).Min.x - 3.f;
+	const bool overName = mousePosition.x >= nameMin && mousePosition.x < nameMax;
+	const bool renaming = renameTarget == id.value;
 	if (keyboardFocusTarget == id.value)
 	{
 		ImGui::SetScrollHereY(0.5f);
@@ -1782,20 +1784,19 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 	const bool rowRightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
 	const bool rowHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem |
 	                                             ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-	const bool rowLabelDoubleClicked =
-	    rowHovered && ImGui::GetIO().MousePos.x >= rowRect.Min.x + ImGui::GetTreeNodeToLabelSpacing() &&
-	    ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+	const bool rowLabelDoubleClicked = rowHovered && overName && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 	bool inlineRenameChanged = false;
 	if (active && !active.value)
 	{
 		ImGui::PopStyleVar();
 	}
-	if (renameTarget == id.value)
+	if (renaming && nameMax - nameMin >= ImGui::GetFontSize())
 	{
-		const Float32 renameX = rowRect.Min.x + ImGui::GetTreeNodeToLabelSpacing();
+		const Float32 renameX = nameMin;
 		const Float32 renameY = rowRect.Min.y;
+		const ImGuiWindowTempData rowLayout = ImGui::GetCurrentWindow()->DC;
 		ImGui::SetCursorScreenPos({renameX, renameY});
-		ImGui::SetNextItemWidth(std::max(40.f, rowRect.Max.x - renameX - 44.f));
+		ImGui::SetNextItemWidth(nameMax - renameX);
 		const ImVec2 framePadding = ImGui::GetStyle().FramePadding;
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
 		                    {framePadding.x, std::max(0.f, (rowRect.GetHeight() - ImGui::GetTextLineHeight()) * 0.5f)});
@@ -1809,11 +1810,7 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 		ImGui::PopStyleVar();
 		const bool cancel = ImGui::IsItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 		const bool finish = submit || ImGui::IsItemDeactivated();
-		// SetCursorScreenPos overlays the input on the TreeNode row. Submit a trailing item so
-		// Dear ImGui accounts for the adjusted cursor when calculating the window/parent bounds.
-		const ImVec2 cursorAfterInput = ImGui::GetCursorScreenPos();
-		ImGui::Dummy({0.f, 0.f});
-		ImGui::SetCursorScreenPos(cursorAfterInput);
+		ImGui::GetCurrentWindow()->DC = rowLayout;
 		if (cancel)
 		{
 			renameTarget = {};
@@ -1832,7 +1829,8 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 	}
 	const bool visibleInScene = SceneObjectVisible(id.value);
 	const bool pickableInScene = SceneObjectPickable(id.value);
-	const bool showSceneControls = rowHovered || !visibleInScene || !pickableInScene;
+	const bool showSceneControls =
+	    rowRect.GetWidth() > rowHeight * 2.f && (rowHovered || !visibleInScene || !pickableInScene);
 	bool sceneControlHovered = false;
 	if (showSceneControls)
 	{
@@ -1841,10 +1839,10 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 		sceneControlHovered = visibilityRect.Contains(mouse) || pickabilityRect.Contains(mouse);
 	}
-	if (rowClicked && !sceneControlHovered)
+	if (rowClicked && !sceneControlHovered && !(renaming && overName))
 	{
 		const ImGuiIO& clickInput = ImGui::GetIO();
-		const bool labelClicked = clickInput.MousePos.x >= rowRect.Min.x + ImGui::GetTreeNodeToLabelSpacing();
+		const bool labelClicked = overName;
 		bool control = clickInput.KeyCtrl || clickInput.KeySuper;
 		bool shift = clickInput.KeyShift;
 		bool singleUnmodifiedClick =
@@ -1905,7 +1903,7 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 		renameClickReleasedAt = -1.0;
 		RequestFocusSelection();
 	}
-	if (!sceneControlHovered && ImGui::BeginDragDropSource())
+	if (!sceneControlHovered && !renaming && ImGui::BeginDragDropSource())
 	{
 		const auto drag =
 		    selection ? BeginHierarchyDragSession(*selection, entry, visibleRows) : BeginEditorDragSession({entry}, 0);
@@ -1949,16 +1947,17 @@ Result<bool> EditorHierarchy::DrawGameObject(Scene& scene, GameObject::Ptr node,
 	const auto targetPrefabInstance = prefabInstanceByObject.find(key);
 	const bool allowHierarchyDrop =
 	    !playSession && (editableScene || targetPrefabInstance != prefabInstanceByObject.end());
+	const ImRect dropRect(rowRect.Min, {std::max(rowRect.Min.x, nameMax), rowRect.Max.y});
 	const auto dropZone = DrawHierarchyRowDropFeedback(
-	    rowRect, documentId, playSession, parentOf, allowHierarchyDrop,
-	    [this, &scene, &visibleRows, &parentOf, rowRect, documentId, targetId = id.value, &changed, editableScene,
+	    dropRect, documentId, playSession, parentOf, allowHierarchyDrop && !renaming && dropRect.GetWidth() > 0.f,
+	    [this, &scene, &visibleRows, &parentOf, rowStart, documentId, targetId = id.value, &changed, editableScene,
 	     targetInstance = targetPrefabInstance == prefabInstanceByObject.end()
 	                          ? String{}
 	                          : targetPrefabInstance->second](const EditorDragSession& drag, HierarchyDropZone zone)
 	    {
 		    const auto [dropTargetId, dropZone] = ResolveHierarchyDropAtCursor(
 		        visibleRows, documentId, false, parentOf, drag, targetId, zone, ImGui::GetIO().MousePos.x,
-		        rowRect.Min.x + ImGui::GetTreeNodeToLabelSpacing(), ImGui::GetStyle().IndentSpacing);
+		        rowStart.x + ImGui::GetTreeNodeToLabelSpacing(), ImGui::GetStyle().IndentSpacing);
 		    if (!editableScene)
 		    {
 			    if (targetInstance.empty() ||
@@ -2543,7 +2542,7 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 	const bool editableScene = linked == nullptr && !playSession;
 	bool createRootRequested = false;
 	bool createChildRequested = false;
-	if (Icons::Button("CreateRoot", Icons::Icon::Add, "Create"))
+	if (Icons::ToolbarButton("CreateRoot", Icons::Icon::Add, "Create", false, 0.f, nullptr, "+"))
 	{
 		ImGui::OpenPopup("HierarchyCreateRoot");
 	}
@@ -2557,12 +2556,11 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 		createChildRequested = Icons::MenuItem("Create Empty Child", "Alt+Shift+N", false, canCreateChild);
 		ImGui::EndPopup();
 	}
-	Icons::SameLine();
-	const bool searchFieldActive = DrawHierarchySearchField(
-	    searchText, std::max(28.f, ImGui::GetFrameHeight()) + ImGui::GetStyle().ItemSpacing.x + 1.f,
-	    ConsumeSearchFocusRequest());
 	ImGui::SameLine();
-	if (Icons::Button("...", Icons::Icon::More, "Hierarchy options"))
+	const bool searchFieldActive = DrawHierarchySearchField(
+	    searchText, Icons::ToolbarButtonSize() + ImGui::GetStyle().ItemSpacing.x, ConsumeSearchFocusRequest());
+	ImGui::SameLine();
+	if (Icons::ToolbarButton("...", Icons::Icon::More, "Hierarchy options", false, 0.f, nullptr, "…"))
 	{
 		ImGui::OpenPopup("HierarchyOptions");
 	}
@@ -2628,9 +2626,9 @@ Result<bool> EditorHierarchy::Draw(Scene& scene, bool* open, const LinkedSceneRe
 	ImGui::PushID(groupKey.c_str());
 	const bool showSceneRoots = Icons::TreeNode(
 	    "##sceneGroup",
-	    ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
+	    ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
 	        ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_NoTreePushOnOpen,
-	    Icons::Icon::Scene, sceneName.c_str(), 16.f);
+	    Icons::Icon::Scene, sceneName.c_str(), 18.f, 0.f);
 	ImGui::PopID();
 	if (!ImGui::GetDragDropPayload())
 	{

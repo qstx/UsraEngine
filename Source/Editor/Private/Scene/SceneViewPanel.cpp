@@ -1258,21 +1258,20 @@ void SceneViewPanel::DrawGameToolbar(VirtualFileSystem* userFiles, const String&
 	                                   : gamePresetWidth == 4 && gamePresetHeight == 3   ? "4:3"
 	                                                                                     : "9:16")
 	                                : fixedLabel.c_str();
-	const Float32 toolbarSpacing = ImGui::GetStyle().ItemSpacing.x;
-	const Float32 compactButtonWidth = ImGui::GetFrameHeight();
-	const bool hasCustomSelection = selectedCustom != customPresets.end();
-	const Float32 postScaleControlsWidth = compactButtonWidth * 4.f + toolbarSpacing * 4.f;
-	const Float32 customActionsWidth = hasCustomSelection ? compactButtonWidth * 2.f + toolbarSpacing * 2.f : 0.f;
-	constexpr Float32 scaleLabelWidth = 40.f;
-	constexpr Float32 scaleValueWidth = 40.f;
-	const Float32 availableToolbarWidth = ImGui::GetContentRegionAvail().x;
-	const Float32 selectedValueWidth =
-	    ImGui::CalcTextSize(selectedLabel).x + ImGui::GetStyle().FramePadding.x * 2.f + compactButtonWidth;
-	const Float32 availableResolutionWidth = availableToolbarWidth - scaleLabelWidth - scaleValueWidth -
-	                                         toolbarSpacing * 2.f - postScaleControlsWidth - customActionsWidth;
-	const Float32 resolutionWidth = std::max(selectedValueWidth, std::min(220.f, availableResolutionWidth));
+	const ImVec2 gameContent = ImGui::GetContentRegionAvail();
+	const Float32 gap = ImGui::GetStyle().ItemSpacing.x;
+	const Float32 height = Icons::ToolbarButtonSize();
+	const Float32 button = std::clamp((gameContent.x - 3.f * gap) * .25f, 1.f, height);
+	const Float32 resolutionWidth = std::max(1.f, std::min(220.f, (gameContent.x - 2.f * button - 3.f * gap) * .55f));
+	const Float32 scaleWidth =
+	    std::clamp(gameContent.x - resolutionWidth - 2.f * button - 3.f * gap, 1.f, ImGui::GetFontSize() * 10.f);
 	ImGui::SetNextItemWidth(resolutionWidth);
-	if (ImGui::BeginCombo("##GameResolution", selectedLabel))
+	const bool resolutionOpen = ImGui::BeginCombo("##GameResolution", selectedLabel);
+	if (!resolutionOpen)
+	{
+		ImGui::SetItemTooltip("%s", selectedLabel);
+	}
+	if (resolutionOpen)
 	{
 		if (ImGui::Selectable("Free Aspect", gameSizeMode == GameViewSizeMode::FreeAspect))
 		{
@@ -1349,39 +1348,83 @@ void SceneViewPanel::DrawGameToolbar(VirtualFileSystem* userFiles, const String&
 		}
 		ImGui::EndCombo();
 	}
-	if (!selectedCustomPreset.empty())
+	ImGui::SameLine();
+	const ImVec2 scaleDpi = CurrentViewportFramebufferScale();
+	const Float32 viewHeight = std::max(0.f, gameContent.y - height - ImGui::GetStyle().ItemSpacing.y);
+	const ViewportScaleLimits scaleLimits =
+	    GetViewportScaleLimits({0.f, 0.f, gameContent.x, viewHeight}, scaleDpi.x, gameTarget.size);
+	ImGui::SetNextItemWidth(scaleWidth);
+	if (ImGui::SliderFloat("##GameScale", &gameScale, scaleLimits.minimum, scaleLimits.maximum, "Scale %.2gx",
+	                       ImGuiSliderFlags_Logarithmic))
 	{
-		Icons::SameLine();
-		if (Icons::Button("EditGamePreset", Icons::Icon::Rename, "Edit custom resolution"))
+		gameScale = SnapViewportScale(gameScale, scaleLimits.minimum, scaleLimits.maximum);
+		gameScaleSnapPending = false;
+		gameFit = false;
+		settingsChanged = true;
+	}
+	ImGui::SetItemTooltip("Scale %.2gx", gameScale);
+	ImGui::SameLine();
+	if (Icons::ToolbarButton("Fit", Icons::Icon::Fit, "Fit game view", gameFit, button, nullptr, "Fit"))
+	{
+		gameFit = true;
+		gameScaleSnapPending = false;
+		gamePan = {};
+		settingsChanged = true;
+	}
+	ImGui::SameLine();
+	if (Icons::ToolbarButton("GamePlayMode", Icons::Icon::More, "Game view options", false, button, nullptr, "…"))
+	{
+		ImGui::OpenPopup("Game Play Mode");
+	}
+	if (ImGui::BeginPopup("Game Play Mode"))
+	{
+		settingsChanged |= ImGui::MenuItem("Statistics", nullptr, &showGameStats);
+		settingsChanged |= ImGui::MenuItem("Gizmos", nullptr, &showGameGizmos);
+		if (!selectedCustomPreset.empty())
 		{
-			auto found = std::find_if(customPresets.begin(), customPresets.end(), [this](const GameViewPreset& preset)
-			                          { return preset.id == selectedCustomPreset; });
-			if (found != customPresets.end())
+			if (ImGui::MenuItem("Edit custom resolution"))
 			{
-				customPresetEditingId = found->id;
-				std::memcpy(customPresetName.data(), found->name.data(),
-				            std::min(found->name.size(), customPresetName.size() - 1));
-				customPresetWidth = static_cast<Int32>(found->width);
-				customPresetHeight = static_cast<Int32>(found->height);
-				customPresetMode = found->mode == GameViewSizeMode::AspectRatio ? 1 : 0;
-				editCustomPreset = true;
-				requestOpenCustomPreset = true;
+				auto found =
+				    std::find_if(customPresets.begin(), customPresets.end(),
+				                 [this](const GameViewPreset& preset) { return preset.id == selectedCustomPreset; });
+				if (found != customPresets.end())
+				{
+					customPresetEditingId = found->id;
+					customPresetName.fill(0);
+					std::memcpy(customPresetName.data(), found->name.data(),
+					            std::min(found->name.size(), customPresetName.size() - 1));
+					customPresetWidth = static_cast<Int32>(found->width);
+					customPresetHeight = static_cast<Int32>(found->height);
+					customPresetMode = found->mode == GameViewSizeMode::AspectRatio ? 1 : 0;
+					editCustomPreset = true;
+					requestOpenCustomPreset = true;
+				}
+			}
+			if (ImGui::MenuItem("Delete custom resolution"))
+			{
+				customPresets.erase(std::remove_if(customPresets.begin(), customPresets.end(),
+				                                   [this](const GameViewPreset& preset)
+				                                   { return preset.id == selectedCustomPreset; }),
+				                    customPresets.end());
+				selectedCustomPreset.clear();
+				gameSizeMode = GameViewSizeMode::FreeAspect;
+				gameFit = true;
+				gamePan = {};
+				presetsChanged = true;
+				settingsChanged = true;
 			}
 		}
-		Icons::SameLine();
-		if (Icons::Button("DeleteGamePreset", Icons::Icon::Delete, "Delete custom resolution"))
+		ImGui::Separator();
+		ImGui::TextDisabled("Enter Play Mode");
+		settingsChanged |= ImGui::MenuItem("Focused", nullptr, &focusGameViewOnPlay);
+		settingsChanged |= ImGui::MenuItem("Unity Shortcuts", nullptr, &disableEditorShortcutsInPlay);
+		if (ImGui::MenuItem("Normally", nullptr, !maximizeGameViewOnPlay))
 		{
-			customPresets.erase(std::remove_if(customPresets.begin(), customPresets.end(),
-			                                   [this](const GameViewPreset& preset)
-			                                   { return preset.id == selectedCustomPreset; }),
-			                    customPresets.end());
-			selectedCustomPreset.clear();
-			gameSizeMode = GameViewSizeMode::FreeAspect;
-			gameFit = true;
-			gamePan = {};
-			presetsChanged = true;
+			maximizeGameViewOnPlay = false;
 			settingsChanged = true;
 		}
+		settingsChanged |= ImGui::MenuItem("Maximized", nullptr, &maximizeGameViewOnPlay);
+		ImGui::EndPopup();
 	}
 	if (requestOpenCustomPreset)
 	{
@@ -1460,76 +1503,6 @@ void SceneViewPanel::DrawGameToolbar(VirtualFileSystem* userFiles, const String&
 		{
 			editCustomPreset = false;
 			ImGui::CloseCurrentPopup();
-		}
-		ImGui::EndPopup();
-	}
-	Icons::SameLine();
-	ImGui::TextDisabled("Scale");
-	Icons::SameLine();
-	const Float32 scaleWidth =
-	    std::max(30.f, std::min(150.f, ImGui::GetContentRegionAvail().x - postScaleControlsWidth - scaleValueWidth -
-	                                       toolbarSpacing));
-	const ImVec2 scaleDpi = CurrentViewportFramebufferScale();
-	const ImVec2 gameContent = ImGui::GetContentRegionAvail();
-	const Float32 viewHeight = std::max(0.f, gameContent.y - ImGui::GetFrameHeightWithSpacing());
-	const ViewportScaleLimits scaleLimits =
-	    GetViewportScaleLimits({0.f, 0.f, gameContent.x, viewHeight}, scaleDpi.x, gameTarget.size);
-	ImGui::SetNextItemWidth(scaleWidth);
-	if (ImGui::SliderFloat("##GameScale", &gameScale, scaleLimits.minimum, scaleLimits.maximum, "",
-	                       ImGuiSliderFlags_Logarithmic))
-	{
-		gameScale = SnapViewportScale(gameScale, scaleLimits.minimum, scaleLimits.maximum);
-		gameScaleSnapPending = false;
-		gameFit = false;
-		settingsChanged = true;
-	}
-	Icons::SameLine();
-	ImGui::Text("%.2gx", gameScale);
-	Icons::SameLine();
-	if (Icons::Button("Fit", Icons::Icon::Fit, "Fit game view"))
-	{
-		gameFit = true;
-		gameScaleSnapPending = false;
-		gamePan = {};
-		settingsChanged = true;
-	}
-	Icons::SameLine();
-	if (Icons::Button("GameStats", Icons::Icon::Info, "Statistics", showGameStats))
-	{
-		showGameStats = !showGameStats;
-		settingsChanged = true;
-	}
-	Icons::SameLine();
-	if (Icons::Button("GameGizmos", Icons::Icon::Debug, "Gizmos", showGameGizmos))
-	{
-		showGameGizmos = !showGameGizmos;
-		settingsChanged = true;
-	}
-	Icons::SameLine();
-	if (Icons::Button("GamePlayMode", Icons::Icon::Settings, "Play Mode behavior"))
-	{
-		ImGui::OpenPopup("Game Play Mode");
-	}
-	if (ImGui::BeginPopup("Game Play Mode"))
-	{
-		if (ImGui::MenuItem("Focused", nullptr, &focusGameViewOnPlay))
-		{
-			settingsChanged = true;
-		}
-		if (ImGui::MenuItem("Unity Shortcuts", nullptr, &disableEditorShortcutsInPlay))
-		{
-			settingsChanged = true;
-		}
-		ImGui::Separator();
-		ImGui::TextDisabled("Enter Play Mode");
-		if (ImGui::MenuItem("Normally", nullptr, !maximizeGameViewOnPlay))
-		{
-			maximizeGameViewOnPlay = false;
-			settingsChanged = true;
-		}
-		if (ImGui::MenuItem("Maximized", nullptr, &maximizeGameViewOnPlay))
-		{
-			settingsChanged = true;
 		}
 		ImGui::EndPopup();
 	}
@@ -1698,60 +1671,257 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 				}
 				ImGui::EndPopup();
 			}
-			const float toolSize = std::max(28.f, ImGui::GetFrameHeight());
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
-			ImGui::BeginChild("SceneToolRail", ImVec2(toolSize + 10, 0.f), true,
-			                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-			ImGui::PopStyleVar();
-			if (Icons::Button("Hand", Icons::Icon::Move, "Hand tool (Q)", sceneHandTool))
+			const Float32 buttonHeight = Icons::ToolbarButtonSize();
+			const Float32 gap = ImGui::GetStyle().ItemSpacing.x;
+			const Float32 buttonWidth =
+			    std::clamp((ImGui::GetContentRegionAvail().x - 6.f * gap) / 7.f, 1.f, buttonHeight);
+			if (Icons::HandToolButton(sceneHandTool, buttonWidth))
 			{
 				sceneHandTool = true;
 			}
-			if (Icons::Button("Translate", Icons::Icon::Move, "Move (W)",
-			                  !sceneHandTool && gizmoOperation == GizmoOperation::Translate))
+			ImGui::SameLine();
+			if (Icons::ToolbarButton("Translate", Icons::Icon::Move, "Move (W)",
+			                         !sceneHandTool && gizmoOperation == GizmoOperation::Translate, buttonWidth,
+			                         nullptr, "W"))
 			{
 				sceneHandTool = false;
 				gizmoOperation = GizmoOperation::Translate;
 			}
-			if (Icons::Button("Rotate", Icons::Icon::Rotate, "Rotate (E)",
-			                  !sceneHandTool && gizmoOperation == GizmoOperation::Rotate))
+			ImGui::SameLine();
+			if (Icons::ToolbarButton("Rotate", Icons::Icon::Rotate, "Rotate (E)",
+			                         !sceneHandTool && gizmoOperation == GizmoOperation::Rotate, buttonWidth, nullptr,
+			                         "E"))
 			{
 				sceneHandTool = false;
 				gizmoOperation = GizmoOperation::Rotate;
 			}
-			if (Icons::Button("Scale", Icons::Icon::Scale, "Scale (R)",
-			                  !sceneHandTool && gizmoOperation == GizmoOperation::Scale))
+			ImGui::SameLine();
+			if (Icons::ToolbarButton("Scale", Icons::Icon::Scale, "Scale (R)",
+			                         !sceneHandTool && gizmoOperation == GizmoOperation::Scale, buttonWidth, nullptr,
+			                         "R"))
 			{
 				sceneHandTool = false;
 				gizmoOperation = GizmoOperation::Scale;
 			}
-			ImGui::EndChild();
-			Icons::SameLine();
-			ImGui::BeginChild("SceneViewportArea", ImVec2(0.f, 0.f), false,
-			                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-			const bool wideToolbar = ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 39.f;
-			bool requestedTwoDMode = sceneView2DMode;
-			if (ImGui::Checkbox("2D", &requestedTwoDMode))
+			ImGui::SameLine();
+			if (sceneView2DMode)
+			{
+				ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+			}
+			if (ImGui::Button("2D", {buttonWidth, buttonHeight}))
 			{
 				sceneView2DModePending = true;
-				sceneView2DModePendingTarget = requestedTwoDMode;
+				sceneView2DModePendingTarget = !sceneView2DMode;
 			}
-			Icons::SameLine();
-			if (ImGui::Checkbox("Grid", &showSceneGrid))
+			if (sceneView2DMode)
 			{
+				ImGui::PopStyleColor();
+			}
+			ImGui::SetItemTooltip(sceneView2DMode ? "Switch to 3D (2)" : "Switch to 2D (2)");
+			ImGui::SameLine();
+			if (Icons::ToolbarButton("SceneGizmos", Icons::Icon::Debug, "Gizmos", showSceneGizmos, buttonWidth, nullptr,
+			                         "G"))
+			{
+				showSceneGizmos = !showSceneGizmos;
 				settingsChanged = true;
 			}
-			Icons::SameLine();
-			ImGui::SetNextItemWidth(64.f);
-			if (ImGui::DragFloat("##SceneGridSize", &sceneGridSize, 0.01f, 0.0001f, 10000.f, "%.3g"))
+			ImGui::SameLine();
+			if (Icons::ToolbarButton("SceneViewOptions", Icons::Icon::Settings, "Scene view options", false,
+			                         buttonWidth, nullptr, "…"))
 			{
-				settingsChanged = true;
+				ImGui::OpenPopup("Scene View Options");
 			}
-			if (ImGui::IsItemHovered())
+			if (ImGui::BeginPopup("Scene View Options"))
 			{
-				ImGui::SetTooltip("Grid size");
+				if (ImGui::BeginMenu("Grid"))
+				{
+					settingsChanged |= ImGui::Checkbox("Show Grid", &showSceneGrid);
+					ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.f);
+					settingsChanged |= ImGui::DragFloat("Grid Size", &sceneGridSize, .01f, .0001f, 10000.f, "%.3g");
+					ImGui::EndMenu();
+				}
+				if (ImGui::BeginMenu("Transform Coordinates and Snap"))
+				{
+					if (ImGui::Button(gizmoPivotMode == GizmoPivotMode::Pivot ? "Pivot" : "Center"))
+					{
+						gizmoPivotMode =
+						    gizmoPivotMode == GizmoPivotMode::Pivot ? GizmoPivotMode::Center : GizmoPivotMode::Pivot;
+					}
+					ImGui::SameLine();
+					if (ImGui::Button(gizmoSpace == GizmoSpace::Global ? "Global" : "Local"))
+					{
+						gizmoSpace = gizmoSpace == GizmoSpace::Global ? GizmoSpace::Local : GizmoSpace::Global;
+					}
+					settingsChanged |= ImGui::Checkbox("Snap", &gizmoSnapSettings.enabled);
+					Float32 moveSnap[3]{gizmoSnapSettings.moveX, gizmoSnapSettings.moveY, gizmoSnapSettings.moveZ};
+					if (ImGui::DragFloat3("Move Increment", moveSnap, 0.1f, 0.001f, 10000.f, "%.3f"))
+					{
+						gizmoSnapSettings.moveX = moveSnap[0];
+						gizmoSnapSettings.moveY = moveSnap[1];
+						gizmoSnapSettings.moveZ = moveSnap[2];
+						settingsChanged = true;
+					}
+					if (ImGui::DragFloat("Rotate Increment", &gizmoSnapSettings.rotation, 0.5f, 0.1f, 180.f, "%.2f°"))
+					{
+						settingsChanged = true;
+					}
+					if (ImGui::DragFloat("Scale Increment", &gizmoSnapSettings.scale, 0.01f, 0.001f, 100.f, "%.3f"))
+					{
+						settingsChanged = true;
+					}
+					if (Icons::Button("Reset Snap Values"))
+					{
+						gizmoSnapSettings.moveX = 1.f;
+						gizmoSnapSettings.moveY = 1.f;
+						gizmoSnapSettings.moveZ = 1.f;
+						gizmoSnapSettings.rotation = 15.f;
+						gizmoSnapSettings.scale = 0.1f;
+						settingsChanged = true;
+					}
+					ImGui::EndMenu();
+				}
+				if (ImGui::BeginMenu("Gizmos"))
+				{
+					settingsChanged = ImGui::Checkbox("Cameras", &showSceneCameraGizmos) || settingsChanged;
+					settingsChanged = ImGui::Checkbox("Lights", &showSceneLightGizmos) || settingsChanged;
+					settingsChanged = ImGui::Checkbox("Labels", &showSceneGizmoLabels) || settingsChanged;
+					settingsChanged = ImGui::Checkbox("3D Icons", &sceneGizmo3DIcons) || settingsChanged;
+					if (sceneGizmo3DIcons)
+					{
+						settingsChanged =
+						    ImGui::SliderFloat("Icon Size", &sceneGizmoIconSize, 0.1f, 3.f, "%.1fx") || settingsChanged;
+					}
+					ImGui::EndMenu();
+				}
+				if (ImGui::BeginMenu("Camera", sceneTarget.preview != nullptr))
+				{
+					ImGui::TextUnformatted("Scene Camera");
+					Float32 fieldOfView = sceneCameraFieldOfView;
+					if (ImGui::SliderFloat("Field of View", &fieldOfView, 1.f, 179.f, "%.1f°"))
+					{
+						sceneCameraFieldOfView = fieldOfView;
+						const Float32 sceneAspect =
+						    sceneTarget.size.width > 0 && sceneTarget.size.height > 0
+						        ? static_cast<Float32>(sceneTarget.size.width) / sceneTarget.size.height
+						        : 1.f;
+						sceneTarget.preview->GetCamera().verticalFovRadians =
+						    SceneViewVerticalFovRadians(sceneAspect, fieldOfView);
+						settingsChanged = true;
+					}
+					if (ImGui::Checkbox("Dynamic Clipping", &sceneCameraDynamicClipping))
+					{
+						settingsChanged = true;
+					}
+					ImGui::BeginDisabled(sceneCameraDynamicClipping);
+					Float32 nearClip = sceneCameraNearClip;
+					if (ImGui::DragFloat("Near", &nearClip, 0.01f, 0.01f, 99999.f, "%.2f"))
+					{
+						sceneCameraNearClip = nearClip;
+						if (sceneCameraFarClip <= sceneCameraNearClip)
+						{
+							sceneCameraFarClip = sceneCameraNearClip + 0.01f;
+						}
+						sceneTarget.preview->GetCamera().nearPlane = sceneCameraNearClip;
+						sceneTarget.preview->GetCamera().farPlane = sceneCameraFarClip;
+						settingsChanged = true;
+					}
+					Float32 farClip = sceneCameraFarClip;
+					if (ImGui::DragFloat("Far", &farClip, 1.f, sceneCameraNearClip + 0.01f, 1000000.f, "%.2f"))
+					{
+						sceneCameraFarClip = farClip;
+						sceneTarget.preview->GetCamera().farPlane = sceneCameraFarClip;
+						settingsChanged = true;
+					}
+					ImGui::EndDisabled();
+					ImGui::Separator();
+					ImGui::SetNextItemWidth(190.f);
+					if (ImGui::SliderFloat("Camera Speed", &sceneFlythroughSpeed, sceneFlythroughMinSpeed,
+					                       sceneFlythroughMaxSpeed, "%.2f"))
+					{
+						settingsChanged = true;
+					}
+					if (ImGui::SliderFloat("Speed Modifier", &sceneFlythroughSpeedModifier, 1.1f, 25.f, "%.1f"))
+					{
+						sceneFlythroughSpeedModifier = std::nearbyint(sceneFlythroughSpeedModifier * 10.f) / 10.f;
+						settingsChanged = true;
+					}
+					if (ImGui::Checkbox("Easing", &sceneFlythroughEasingEnabled))
+					{
+						settingsChanged = true;
+					}
+					ImGui::BeginDisabled(!sceneFlythroughEasingEnabled);
+					if (ImGui::SliderFloat("Easing Duration", &sceneFlythroughEasingDuration, 0.1f, 2.f, "%.1f s"))
+					{
+						sceneFlythroughEasingDuration = std::nearbyint(sceneFlythroughEasingDuration * 10.f) / 10.f;
+						settingsChanged = true;
+					}
+					ImGui::EndDisabled();
+					if (ImGui::Checkbox("Acceleration", &sceneFlythroughAccelerationEnabled))
+					{
+						settingsChanged = true;
+					}
+					ImGui::BeginDisabled(!sceneFlythroughAccelerationEnabled);
+					if (ImGui::SliderFloat("Acceleration Speed", &sceneFlythroughAccelerationSpeed, 0.1f, 4.f, "%.1f"))
+					{
+						sceneFlythroughAccelerationSpeed =
+						    std::nearbyint(sceneFlythroughAccelerationSpeed * 10.f) / 10.f;
+						settingsChanged = true;
+					}
+					ImGui::EndDisabled();
+					Float32 minimumSpeed = sceneFlythroughMinSpeed;
+					if (ImGui::DragFloat("Min", &minimumSpeed, 0.01f, 0.0001f, 9999.f, "%.4f"))
+					{
+						sceneFlythroughMinSpeed = minimumSpeed;
+						if (sceneFlythroughMinSpeed >= sceneFlythroughMaxSpeed)
+						{
+							sceneFlythroughMaxSpeed = std::min(10000.f, sceneFlythroughMinSpeed + 0.01f);
+						}
+						sceneFlythroughSpeed =
+						    std::clamp(sceneFlythroughSpeed, sceneFlythroughMinSpeed, sceneFlythroughMaxSpeed);
+						settingsChanged = true;
+					}
+					Float32 maximumSpeed = sceneFlythroughMaxSpeed;
+					if (ImGui::DragFloat("Max", &maximumSpeed, 0.01f, 0.001f, 10000.f, "%.4f"))
+					{
+						sceneFlythroughMaxSpeed = maximumSpeed;
+						if (sceneFlythroughMaxSpeed <= sceneFlythroughMinSpeed)
+						{
+							sceneFlythroughMinSpeed = std::max(0.0001f, sceneFlythroughMaxSpeed - 0.01f);
+						}
+						sceneFlythroughSpeed =
+						    std::clamp(sceneFlythroughSpeed, sceneFlythroughMinSpeed, sceneFlythroughMaxSpeed);
+						settingsChanged = true;
+					}
+					if (Icons::Button("Reset Camera Settings"))
+					{
+						sceneFlythroughSpeed = 1.f;
+						sceneFlythroughMinSpeed = 0.01f;
+						sceneFlythroughMaxSpeed = 2.f;
+						sceneFlythroughSpeedModifier = 5.f;
+						sceneFlythroughEasingEnabled = true;
+						sceneFlythroughEasingDuration = 0.4f;
+						sceneFlythroughAccelerationEnabled = true;
+						sceneFlythroughAccelerationSpeed = 0.8f;
+						sceneCameraDynamicClipping = true;
+						sceneCameraFieldOfView = 60.f;
+						sceneCameraNearClip = 0.1f;
+						sceneCameraFarClip = 100.f;
+						const Float32 sceneAspect =
+						    sceneTarget.size.width > 0 && sceneTarget.size.height > 0
+						        ? static_cast<Float32>(sceneTarget.size.width) / sceneTarget.size.height
+						        : 1.f;
+						sceneTarget.preview->GetCamera().verticalFovRadians =
+						    SceneViewVerticalFovRadians(sceneAspect, sceneCameraFieldOfView);
+						sceneTarget.preview->GetCamera().nearPlane = sceneCameraNearClip;
+						sceneTarget.preview->GetCamera().farPlane = sceneCameraFarClip;
+						settingsChanged = true;
+					}
+					ImGui::EndMenu();
+				}
+				ImGui::EndPopup();
 			}
-			Icons::SameLine();
+			ImGui::BeginChild("SceneViewportArea", ImVec2(0.f, 0.f), false,
+			                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 			const ImGuiIO& sceneSearchInput = ImGui::GetIO();
 			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !sceneSearchInput.WantTextInput &&
 			    (sceneSearchInput.KeyCtrl || sceneSearchInput.KeySuper) && ImGui::IsKeyPressed(ImGuiKey_F, false))
@@ -1762,211 +1932,6 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 			if (draft.Kind() == ResourceKind::Scene)
 			{
 				hierarchy.RefreshSceneSearchMatches(scene, document.Id());
-			}
-			Icons::SameLine();
-			if (Icons::SmallButton(gizmoPivotMode == GizmoPivotMode::Pivot ? "Pivot" : "Center"))
-			{
-				gizmoPivotMode =
-				    gizmoPivotMode == GizmoPivotMode::Pivot ? GizmoPivotMode::Center : GizmoPivotMode::Pivot;
-			}
-			Icons::SameLine();
-			if (Icons::SmallButton(gizmoSpace == GizmoSpace::Global ? "Global" : "Local"))
-			{
-				gizmoSpace = gizmoSpace == GizmoSpace::Global ? GizmoSpace::Local : GizmoSpace::Global;
-			}
-			Icons::SameLine();
-			if (Icons::Button("Snap", Icons::Icon::Trace, "Toggle transform snapping (Ctrl temporarily snaps)",
-			                  gizmoSnapSettings.enabled))
-			{
-				gizmoSnapSettings.enabled = !gizmoSnapSettings.enabled;
-				settingsChanged = true;
-			}
-			Icons::SameLine();
-			if (Icons::Button("Snap Settings", Icons::Icon::Settings, "Snap Settings"))
-			{
-				ImGui::OpenPopup("Scene Snap Settings");
-			}
-			if (ImGui::BeginPopup("Scene Snap Settings"))
-			{
-				Float32 moveSnap[3]{gizmoSnapSettings.moveX, gizmoSnapSettings.moveY, gizmoSnapSettings.moveZ};
-				if (ImGui::DragFloat3("Move Increment", moveSnap, 0.1f, 0.001f, 10000.f, "%.3f"))
-				{
-					gizmoSnapSettings.moveX = moveSnap[0];
-					gizmoSnapSettings.moveY = moveSnap[1];
-					gizmoSnapSettings.moveZ = moveSnap[2];
-					settingsChanged = true;
-				}
-				if (ImGui::DragFloat("Rotate Increment", &gizmoSnapSettings.rotation, 0.5f, 0.1f, 180.f, "%.2f°"))
-				{
-					settingsChanged = true;
-				}
-				if (ImGui::DragFloat("Scale Increment", &gizmoSnapSettings.scale, 0.01f, 0.001f, 100.f, "%.3f"))
-				{
-					settingsChanged = true;
-				}
-				if (Icons::Button("Reset Snap Values"))
-				{
-					gizmoSnapSettings.moveX = 1.f;
-					gizmoSnapSettings.moveY = 1.f;
-					gizmoSnapSettings.moveZ = 1.f;
-					gizmoSnapSettings.rotation = 15.f;
-					gizmoSnapSettings.scale = 0.1f;
-					settingsChanged = true;
-				}
-				ImGui::EndPopup();
-			}
-			Icons::SameLine();
-			if (Icons::Button("SceneGizmos", Icons::Icon::Debug, "Gizmos", showSceneGizmos, wideToolbar))
-			{
-				showSceneGizmos = !showSceneGizmos;
-				settingsChanged = true;
-			}
-			Icons::SameLine();
-			if (ImGui::ArrowButton("##SceneGizmoSettings", ImGuiDir_Down))
-			{
-				ImGui::OpenPopup("Scene Gizmo Settings");
-			}
-			if (ImGui::BeginPopup("Scene Gizmo Settings"))
-			{
-				settingsChanged = ImGui::Checkbox("Cameras", &showSceneCameraGizmos) || settingsChanged;
-				settingsChanged = ImGui::Checkbox("Lights", &showSceneLightGizmos) || settingsChanged;
-				settingsChanged = ImGui::Checkbox("Labels", &showSceneGizmoLabels) || settingsChanged;
-				settingsChanged = ImGui::Checkbox("3D Icons", &sceneGizmo3DIcons) || settingsChanged;
-				if (sceneGizmo3DIcons)
-				{
-					settingsChanged =
-					    ImGui::SliderFloat("Icon Size", &sceneGizmoIconSize, 0.1f, 3.f, "%.1fx") || settingsChanged;
-				}
-				ImGui::EndPopup();
-			}
-			Icons::SameLine();
-			if (Icons::Button("Camera", Icons::Icon::Camera, "Camera", false, wideToolbar))
-			{
-				ImGui::OpenPopup("Scene Camera Settings");
-			}
-			if (ImGui::BeginPopup("Scene Camera Settings"))
-			{
-				ImGui::TextUnformatted("Scene Camera");
-				Float32 fieldOfView = sceneCameraFieldOfView;
-				if (ImGui::SliderFloat("Field of View", &fieldOfView, 1.f, 179.f, "%.1f°"))
-				{
-					sceneCameraFieldOfView = fieldOfView;
-					const Float32 sceneAspect =
-					    sceneTarget.size.width > 0 && sceneTarget.size.height > 0
-					        ? static_cast<Float32>(sceneTarget.size.width) / sceneTarget.size.height
-					        : 1.f;
-					sceneTarget.preview->GetCamera().verticalFovRadians =
-					    SceneViewVerticalFovRadians(sceneAspect, fieldOfView);
-					settingsChanged = true;
-				}
-				if (ImGui::Checkbox("Dynamic Clipping", &sceneCameraDynamicClipping))
-				{
-					settingsChanged = true;
-				}
-				ImGui::BeginDisabled(sceneCameraDynamicClipping);
-				Float32 nearClip = sceneCameraNearClip;
-				if (ImGui::DragFloat("Near", &nearClip, 0.01f, 0.01f, 99999.f, "%.2f"))
-				{
-					sceneCameraNearClip = nearClip;
-					if (sceneCameraFarClip <= sceneCameraNearClip)
-					{
-						sceneCameraFarClip = sceneCameraNearClip + 0.01f;
-					}
-					sceneTarget.preview->GetCamera().nearPlane = sceneCameraNearClip;
-					sceneTarget.preview->GetCamera().farPlane = sceneCameraFarClip;
-					settingsChanged = true;
-				}
-				Float32 farClip = sceneCameraFarClip;
-				if (ImGui::DragFloat("Far", &farClip, 1.f, sceneCameraNearClip + 0.01f, 1000000.f, "%.2f"))
-				{
-					sceneCameraFarClip = farClip;
-					sceneTarget.preview->GetCamera().farPlane = sceneCameraFarClip;
-					settingsChanged = true;
-				}
-				ImGui::EndDisabled();
-				ImGui::Separator();
-				ImGui::SetNextItemWidth(190.f);
-				if (ImGui::SliderFloat("Camera Speed", &sceneFlythroughSpeed, sceneFlythroughMinSpeed,
-				                       sceneFlythroughMaxSpeed, "%.2f"))
-				{
-					settingsChanged = true;
-				}
-				if (ImGui::SliderFloat("Speed Modifier", &sceneFlythroughSpeedModifier, 1.1f, 25.f, "%.1f"))
-				{
-					sceneFlythroughSpeedModifier = std::nearbyint(sceneFlythroughSpeedModifier * 10.f) / 10.f;
-					settingsChanged = true;
-				}
-				if (ImGui::Checkbox("Easing", &sceneFlythroughEasingEnabled))
-				{
-					settingsChanged = true;
-				}
-				ImGui::BeginDisabled(!sceneFlythroughEasingEnabled);
-				if (ImGui::SliderFloat("Easing Duration", &sceneFlythroughEasingDuration, 0.1f, 2.f, "%.1f s"))
-				{
-					sceneFlythroughEasingDuration = std::nearbyint(sceneFlythroughEasingDuration * 10.f) / 10.f;
-					settingsChanged = true;
-				}
-				ImGui::EndDisabled();
-				if (ImGui::Checkbox("Acceleration", &sceneFlythroughAccelerationEnabled))
-				{
-					settingsChanged = true;
-				}
-				ImGui::BeginDisabled(!sceneFlythroughAccelerationEnabled);
-				if (ImGui::SliderFloat("Acceleration Speed", &sceneFlythroughAccelerationSpeed, 0.1f, 4.f, "%.1f"))
-				{
-					sceneFlythroughAccelerationSpeed = std::nearbyint(sceneFlythroughAccelerationSpeed * 10.f) / 10.f;
-					settingsChanged = true;
-				}
-				ImGui::EndDisabled();
-				Float32 minimumSpeed = sceneFlythroughMinSpeed;
-				if (ImGui::DragFloat("Min", &minimumSpeed, 0.01f, 0.0001f, 9999.f, "%.4f"))
-				{
-					sceneFlythroughMinSpeed = minimumSpeed;
-					if (sceneFlythroughMinSpeed >= sceneFlythroughMaxSpeed)
-					{
-						sceneFlythroughMaxSpeed = std::min(10000.f, sceneFlythroughMinSpeed + 0.01f);
-					}
-					sceneFlythroughSpeed =
-					    std::clamp(sceneFlythroughSpeed, sceneFlythroughMinSpeed, sceneFlythroughMaxSpeed);
-					settingsChanged = true;
-				}
-				Float32 maximumSpeed = sceneFlythroughMaxSpeed;
-				if (ImGui::DragFloat("Max", &maximumSpeed, 0.01f, 0.001f, 10000.f, "%.4f"))
-				{
-					sceneFlythroughMaxSpeed = maximumSpeed;
-					if (sceneFlythroughMaxSpeed <= sceneFlythroughMinSpeed)
-					{
-						sceneFlythroughMinSpeed = std::max(0.0001f, sceneFlythroughMaxSpeed - 0.01f);
-					}
-					sceneFlythroughSpeed =
-					    std::clamp(sceneFlythroughSpeed, sceneFlythroughMinSpeed, sceneFlythroughMaxSpeed);
-					settingsChanged = true;
-				}
-				if (Icons::Button("Reset Camera Settings"))
-				{
-					sceneFlythroughSpeed = 1.f;
-					sceneFlythroughMinSpeed = 0.01f;
-					sceneFlythroughMaxSpeed = 2.f;
-					sceneFlythroughSpeedModifier = 5.f;
-					sceneFlythroughEasingEnabled = true;
-					sceneFlythroughEasingDuration = 0.4f;
-					sceneFlythroughAccelerationEnabled = true;
-					sceneFlythroughAccelerationSpeed = 0.8f;
-					sceneCameraDynamicClipping = true;
-					sceneCameraFieldOfView = 60.f;
-					sceneCameraNearClip = 0.1f;
-					sceneCameraFarClip = 100.f;
-					const Float32 sceneAspect =
-					    sceneTarget.size.width > 0 && sceneTarget.size.height > 0
-					        ? static_cast<Float32>(sceneTarget.size.width) / sceneTarget.size.height
-					        : 1.f;
-					sceneTarget.preview->GetCamera().verticalFovRadians =
-					    SceneViewVerticalFovRadians(sceneAspect, sceneCameraFieldOfView);
-					sceneTarget.preview->GetCamera().nearPlane = sceneCameraNearClip;
-					sceneTarget.preview->GetCamera().farPlane = sceneCameraFarClip;
-					settingsChanged = true;
-				}
-				ImGui::EndPopup();
 			}
 			const ImGuiIO& sceneInput = ImGui::GetIO();
 			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !sceneInput.WantTextInput &&
@@ -3299,8 +3264,8 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 					}
 					const bool viewportHovered =
 					    ImGui::IsWindowHovered() &&
-					    ImGui::IsMouseHoveringRect({content.x, content.y},
-					                               {content.x + content.width, content.y + content.height}, false);
+					    ImGui::IsMouseHoveringRect({clipX, clipY},
+					                               {clipX + layout.clipRect.width, clipY + layout.clipRect.height});
 					if (warnIfNoGameCamera)
 					{
 						const char* warning = "The current scene has no active game camera.";
@@ -3393,8 +3358,8 @@ Result<void> SceneViewPanel::Draw(SceneDraft& draft, EditorDocument& document, E
 					ImGui::Image(gameTarget.imageId, {layout.displayRect.width, layout.displayRect.height});
 					const bool viewportHovered =
 					    ImGui::IsWindowHovered() &&
-					    ImGui::IsMouseHoveringRect({content.x, content.y},
-					                               {content.x + content.width, content.y + content.height}, false);
+					    ImGui::IsMouseHoveringRect({clipX, clipY},
+					                               {clipX + layout.clipRect.width, clipY + layout.clipRect.height});
 					const ImGuiIO& gameInput = ImGui::GetIO();
 					if (viewportHovered && gameInput.MouseWheel != 0.f && (!play.Active() || play.Paused()))
 					{

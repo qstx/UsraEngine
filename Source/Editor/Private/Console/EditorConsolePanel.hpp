@@ -58,6 +58,7 @@ private:
 	bool showWarnings = true;
 	bool showErrors = true;
 	bool collapse = false;
+	bool showRowContext = false;
 	bool errorPause = false;
 	bool clearOnPlay = true;
 	bool clearOnBuild = false;

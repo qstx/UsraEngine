@@ -529,34 +529,63 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	{
 		clipboard.Clear();
 	}
-	ImGui::BeginDisabled(!model.CanNavigateBack());
-	if (ImGui::ArrowButton("ProjectNavigateBack", ImGuiDir_Left))
+	const Float32 toolbarButton = Icons::ToolbarButtonSize();
+	const Float32 toolbarGap = ImGui::GetStyle().ItemSpacing.x;
+	const bool showNavigation =
+	    ImGui::GetContentRegionAvail().x >= 6.f * (toolbarButton + toolbarGap) + 7.f * ImGui::GetFontSize();
+	auto refreshAssets = [&]
 	{
-		navigateHistory(true);
+		auto refreshed = actions.refresh();
+		diagnostic = refreshed ? String{} : refreshed.error;
+	};
+	ImGui::BeginDisabled(readOnly);
+	if (Icons::ToolbarButton("Create", Icons::Icon::Add, "Create asset or folder", false, 0.f, nullptr, "+"))
+	{
+		ImGui::OpenPopup("ProjectCreateMenu");
 	}
 	ImGui::EndDisabled();
-	if (ImGui::IsItemHovered())
+	if (showNavigation)
 	{
-		ImGui::SetTooltip("Back");
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!model.CanNavigateBack());
+		if (ImGui::ArrowButtonEx("ProjectNavigateBack", ImGuiDir_Left, {toolbarButton, toolbarButton}))
+		{
+			navigateHistory(true);
+		}
+		ImGui::EndDisabled();
+		ImGui::SetItemTooltip("Back (Alt+Left)");
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!model.CanNavigateForward());
+		if (ImGui::ArrowButtonEx("ProjectNavigateForward", ImGuiDir_Right, {toolbarButton, toolbarButton}))
+		{
+			navigateHistory(false);
+		}
+		ImGui::EndDisabled();
+		ImGui::SetItemTooltip("Forward (Alt+Right)");
 	}
-	Icons::SameLine();
-	ImGui::BeginDisabled(!model.CanNavigateForward());
-	if (ImGui::ArrowButton("ProjectNavigateForward", ImGuiDir_Right))
-	{
-		navigateHistory(false);
-	}
-	ImGui::EndDisabled();
-	if (ImGui::IsItemHovered())
-	{
-		ImGui::SetTooltip("Forward");
-	}
-	Icons::SameLine();
-	if (Icons::Button("ProjectLayout", Icons::Icon::More, "Project layout"))
+	ImGui::SameLine();
+	if (Icons::ToolbarButton("ProjectLayout", Icons::Icon::More, "Project options", false, 0.f, nullptr, "…"))
 	{
 		ImGui::OpenPopup("ProjectLayoutMenu");
 	}
 	if (ImGui::BeginPopup("ProjectLayoutMenu"))
 	{
+		if (!showNavigation)
+		{
+			if (ImGui::MenuItem("Back", "Alt+Left", false, model.CanNavigateBack()))
+			{
+				navigateHistory(true);
+			}
+			if (ImGui::MenuItem("Forward", "Alt+Right", false, model.CanNavigateForward()))
+			{
+				navigateHistory(false);
+			}
+		}
+		if (ImGui::MenuItem("Refresh Assets", "Ctrl+R", false, static_cast<bool>(actions.refresh)))
+		{
+			refreshAssets();
+		}
+		ImGui::Separator();
 		if (ImGui::MenuItem("One Column Layout", nullptr, !settings.TwoColumnLayout()))
 		{
 			settings.SetTwoColumnLayout(false, diagnostic);
@@ -569,8 +598,8 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	if (!settings.TwoColumnLayout() && (!settings.FavoriteSearches().empty() || !settings.FavoriteAssetPaths().empty()))
 	{
-		Icons::SameLine();
-		if (ImGui::SmallButton("Favorites"))
+		ImGui::SameLine();
+		if (Icons::ToolbarButton("Favorites", Icons::Icon::Favorite, "Favorites", false, 0.f, nullptr, "*"))
 		{
 			ImGui::OpenPopup("ProjectFavoritesMenu");
 		}
@@ -632,27 +661,17 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			ImGui::EndPopup();
 		}
 	}
-	Icons::SameLine();
-	ImGui::BeginDisabled(readOnly);
-	if (Icons::Button("Create", Icons::Icon::Add, "Create asset or folder"))
-	{
-		ImGui::OpenPopup("ProjectCreateMenu");
-	}
-	ImGui::EndDisabled();
-	Icons::SameLine();
-	if (actions.refresh && Icons::Button("Refresh", Icons::Icon::Refresh, "Refresh assets (Ctrl+R)"))
-	{
-		auto refreshed = actions.refresh();
-		diagnostic = refreshed ? String{} : refreshed.error;
-	}
 	const auto drawViewControls = [&]
 	{
-		const auto folder = model.CurrentFolder();
-		String path = folder.empty() ? String("Assets") : String("Assets/") + folder;
-		if (const auto* primary = selection.PrimaryEntry();
-		    primary && primary->kind == EditorSelectionKind::Asset && !primary->assetPath.relative.empty())
+		String summary;
+		String tooltip;
+		const auto* primary = selection.PrimaryEntry();
+		if (primary && primary->kind == EditorSelectionKind::Asset)
 		{
-			path = primary->assetPath.relative;
+			tooltip = primary->assetPath.relative;
+			summary = selection.entries.size() == 1
+			              ? primary->assetPath.FileName()
+			              : ToUrsaString(std::to_string(selection.entries.size())) + " assets selected";
 		}
 		const auto origin = ImGui::GetCursorScreenPos();
 		const float width = ImGui::GetContentRegionAvail().x;
@@ -664,9 +683,12 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 			ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(),
 			                          {origin.x, origin.y + ImGui::GetStyle().FramePadding.y}, ImGui::GetItemRectMax(),
-			                          origin.x + pathWidth, path.c_str(), nullptr, nullptr);
+			                          origin.x + pathWidth, summary.c_str(), nullptr, nullptr);
 			ImGui::PopStyleColor();
-			ImGui::SetItemTooltip("%s", path.c_str());
+			if (!tooltip.empty())
+			{
+				ImGui::SetItemTooltip("%s", tooltip.c_str());
+			}
 			ImGui::SameLine();
 		}
 		ImGui::SetNextItemWidth(sliderWidth);
@@ -681,12 +703,73 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		}
 		ImGui::SetItemTooltip("Asset thumbnail size");
 	};
-	const bool inlineViewControls = ImGui::GetItemRectMax().x + 18.f * ImGui::GetFontSize() <
-	                                ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-	if (inlineViewControls)
+	ImGui::SameLine();
+	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - toolbarButton - toolbarGap));
+	const ImGuiIO& projectInput = ImGui::GetIO();
+	const bool focusProjectSearch = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+	                                !projectInput.WantTextInput && (projectInput.KeyCtrl || projectInput.KeySuper) &&
+	                                !projectInput.KeyAlt && !projectInput.KeyShift &&
+	                                ImGui::IsKeyPressed(ImGuiKey_F, false);
+	if (focusProjectSearch)
 	{
-		ImGui::SameLine(0, 14.f);
-		drawViewControls();
+		ImGui::SetKeyboardFocusHere();
+	}
+	ImGui::InputTextWithHint("##ProjectSearch", "Search Assets", searchText.data(), searchText.size(),
+	                         ImGuiInputTextFlags_EscapeClearsAll);
+	const bool projectSearchActive = ImGui::IsItemActive();
+	ImGui::SetItemTooltip("Search Assets (Ctrl+F), t:Type or l:Label");
+	auto hasSearchFilter = [&](const String& filter)
+	{ return ProjectBrowserSearchHasFilter(String(searchText.data()), filter); };
+	auto toggleSearchFilter = [&](const String& filter)
+	{
+		const String updated = ToggleProjectBrowserSearchFilter(String(searchText.data()), filter);
+		std::memset(searchText.data(), 0, searchText.size());
+		std::memcpy(searchText.data(), updated.data(), std::min(updated.size(), searchText.size() - 1));
+	};
+	ImGui::SameLine();
+	if (Icons::ToolbarButton("ProjectFilters", Icons::Icon::Search, "Search filters and favorites", false, 0.f, nullptr,
+	                         "F"))
+	{
+		ImGui::OpenPopup("ProjectSearchFilters");
+	}
+	if (ImGui::BeginPopup("ProjectSearchFilters"))
+	{
+		if (ImGui::BeginMenu("Type"))
+		{
+			for (const auto& type : ProjectBrowserSearchTypeFilters(workspace.Database()))
+			{
+				const String filter = String("t:") + type.second;
+				if (ImGui::MenuItem(type.first.c_str(), nullptr, hasSearchFilter(filter)))
+				{
+					toggleSearchFilter(filter);
+				}
+			}
+			ImGui::EndMenu();
+		}
+		if (ImGui::BeginMenu("Label"))
+		{
+			const Vector<String> labels = CollectProjectBrowserLabels(model);
+			if (labels.empty())
+			{
+				ImGui::TextDisabled("No asset labels in this project");
+			}
+			for (const String& label : labels)
+			{
+				const String filter = String("l:") + label;
+				if (ImGui::MenuItem(label.c_str(), nullptr, hasSearchFilter(filter)))
+				{
+					toggleSearchFilter(filter);
+				}
+			}
+			ImGui::EndMenu();
+		}
+		const String currentSearch(searchText.data());
+		const bool isFavorite = !currentSearch.empty() && settings.IsFavoriteSearch(currentSearch);
+		if (ImGui::MenuItem("Add Search to Favorites", nullptr, isFavorite, !currentSearch.empty() && !isFavorite))
+		{
+			settings.AddFavoriteSearch(currentSearch, diagnostic);
+		}
+		ImGui::EndPopup();
 	}
 	if (ImGui::BeginPopup("ProjectCreateMenu"))
 	{
@@ -863,8 +946,7 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	}
 	ImGui::Separator();
 	const float availableWidth = std::max(1.0f, ImGui::GetContentRegionAvail().x);
-	const float projectFooterHeight =
-	    inlineViewControls ? 0.f : ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + 1.f;
+	const float projectFooterHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + 1.f;
 	const float minimumTreeWidth = std::min(100.0f, availableWidth * 0.4f);
 	const float minimumContentsWidth = std::min(160.0f, availableWidth * 0.5f);
 	const float maximumTreeWidth =
@@ -1020,11 +1102,6 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		}
 		if (favoritesOpen)
 		{
-			if (settings.FavoriteSearches().empty() && settings.FavoriteAssetPaths().empty())
-			{
-				ImGui::TextDisabled("Drop folders here");
-				ImGui::SetItemTooltip("Drag Project folders here or save a search.");
-			}
 			for (Size index = 0; index < settings.FavoriteSearches().size();)
 			{
 				const String query = settings.FavoriteSearches()[index];
@@ -1183,123 +1260,49 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	{
 		columnFocusRequest = ColumnFocusRequest::FolderTree;
 	}
-	const Size pathParts =
-	    currentFolder.empty() ? 0 : 1 + static_cast<Size>(std::count(currentFolder.begin(), currentFolder.end(), '/'));
-	const Float32 breadcrumbWidth = ImGui::CalcTextSize("Assets").x + ImGui::CalcTextSize(currentFolder.c_str()).x +
-	                                static_cast<Float32>(pathParts + 1) * 48.f;
-	ImGui::SetNextWindowContentSize({breadcrumbWidth, 0.f});
-	const bool inlineSearch = ImGui::GetContentRegionAvail().x > 32.f * ImGui::GetFontSize();
-	const float pathWidth = inlineSearch ? ImGui::GetContentRegionAvail().x * 0.37f : ImGui::GetContentRegionAvail().x;
-	const Float32 breadcrumbHeight =
-	    std::max(28.f, ImGui::GetFrameHeight()) + (breadcrumbWidth > pathWidth ? ImGui::GetStyle().ScrollbarSize : 0.f);
-	ImGui::BeginChild("ProjectBreadcrumbs", ImVec2(pathWidth, breadcrumbHeight), ImGuiChildFlags_None,
-	                  ImGuiWindowFlags_HorizontalScrollbar);
-	if (Icons::Button("Assets", Icons::Icon::Folder, "Assets", false, true))
+	const Float32 breadcrumbHeight = Icons::ToolbarButtonSize();
+	const Float32 breadcrumbGap = ImGui::GetStyle().ItemSpacing.x;
+	const Float32 rootWidth = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 4.f);
+	if (ImGui::Button("Assets", {rootWidth, breadcrumbHeight}))
 	{
 		selectFolder({});
 	}
-	String breadcrumbPath;
-	Size cursor = 0;
-	while (cursor < currentFolder.size())
+	if (!currentFolder.empty())
 	{
-		const Size separator = currentFolder.find('/', cursor);
-		const String part = currentFolder.substr(cursor, separator == String::npos ? String::npos : separator - cursor);
-		breadcrumbPath = breadcrumbPath.empty() ? part : breadcrumbPath + "/" + part;
-		Icons::SameLine();
-		if (Icons::Button(part.c_str(), Icons::Icon::Folder, part.c_str(), false, true))
+		const auto separator = currentFolder.rfind('/');
+		if (separator != String::npos)
 		{
-			selectFolder(breadcrumbPath);
-		}
-		if (separator == String::npos)
-		{
-			break;
-		}
-		cursor = separator + 1;
-	}
-	ImGui::EndChild();
-	if (inlineSearch)
-	{
-		ImGui::SameLine();
-	}
-	Icons::Inline(Icons::Icon::Search);
-	const Float32 searchButtonsWidth = ImGui::CalcTextSize("Type").x + ImGui::CalcTextSize("Label").x +
-	                                   ImGui::CalcTextSize("☆").x + ImGui::GetStyle().FramePadding.x * 6.f +
-	                                   ImGui::GetStyle().ItemSpacing.x * 3.f + 2.f;
-	const float searchWidth = ImGui::GetContentRegionAvail().x;
-	const bool inlineFilters = searchWidth >= searchButtonsWidth + 80.f;
-	ImGui::SetNextItemWidth(inlineFilters ? searchWidth - searchButtonsWidth : -1.f);
-	const ImGuiIO& projectInput = ImGui::GetIO();
-	const bool focusProjectSearch = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-	                                !projectInput.WantTextInput && (projectInput.KeyCtrl || projectInput.KeySuper) &&
-	                                !projectInput.KeyAlt && !projectInput.KeyShift &&
-	                                ImGui::IsKeyPressed(ImGuiKey_F, false);
-	if (focusProjectSearch)
-	{
-		ImGui::SetKeyboardFocusHere();
-	}
-	ImGui::InputTextWithHint("##ProjectSearch", "Search Assets (t:Type, l:Label)", searchText.data(),
-	                         searchText.size());
-	const bool projectSearchActive = ImGui::IsItemActive();
-	if (inlineFilters)
-	{
-		ImGui::SameLine();
-	}
-	auto hasSearchFilter = [&](const String& filter)
-	{ return ProjectBrowserSearchHasFilter(String(searchText.data()), filter); };
-	auto toggleSearchFilter = [&](const String& filter)
-	{
-		const String updated = ToggleProjectBrowserSearchFilter(String(searchText.data()), filter);
-		std::memset(searchText.data(), 0, searchText.size());
-		std::memcpy(searchText.data(), updated.data(), std::min(updated.size(), searchText.size() - 1));
-	};
-	if (ImGui::Button("Type"))
-	{
-		ImGui::OpenPopup("ProjectSearchTypeFilter");
-	}
-	if (ImGui::BeginPopup("ProjectSearchTypeFilter"))
-	{
-		for (const auto& type : ProjectBrowserSearchTypeFilters(workspace.Database()))
-		{
-			const String filter = String("t:") + type.second;
-			if (ImGui::MenuItem(type.first.c_str(), nullptr, hasSearchFilter(filter)))
+			ImGui::SameLine();
+			if (Icons::ToolbarButton("ProjectAncestorFolders", Icons::Icon::More, "Parent folders", false, 0.f, nullptr,
+			                         "…"))
 			{
-				toggleSearchFilter(filter);
+				ImGui::OpenPopup("ProjectAncestorFolders");
+			}
+			if (ImGui::BeginPopup("ProjectAncestorFolders"))
+			{
+				for (Size slash = currentFolder.find('/'); slash != String::npos;
+				     slash = currentFolder.find('/', slash + 1))
+				{
+					const String ancestor = currentFolder.substr(0, slash);
+					if (ImGui::MenuItem(ancestor.c_str()))
+					{
+						selectFolder(ancestor);
+					}
+				}
+				ImGui::EndPopup();
 			}
 		}
-		ImGui::EndPopup();
-	}
-	Icons::SameLine(ImGui::CalcTextSize("Label").x + 2.f * ImGui::GetStyle().FramePadding.x);
-	if (ImGui::Button("Label"))
-	{
-		ImGui::OpenPopup("ProjectSearchLabelFilter");
-	}
-	if (ImGui::BeginPopup("ProjectSearchLabelFilter"))
-	{
-		const Vector<String> labels = CollectProjectBrowserLabels(model);
-		if (labels.empty())
+		ImGui::SameLine(0.f, breadcrumbGap);
+		const String leaf = currentFolder.substr(separator == String::npos ? 0 : separator + 1);
+		const String label = leaf + "###ProjectCurrentFolder";
+		const Float32 width = std::max(1.f, ImGui::GetContentRegionAvail().x);
+		if (ImGui::Button(label.c_str(), {std::min(width, ImGui::CalcTextSize(leaf.c_str()).x +
+		                                                      ImGui::GetStyle().FramePadding.x * 2.f),
+		                                  breadcrumbHeight}))
 		{
-			ImGui::TextDisabled("No asset labels in this project");
+			selectFolder(currentFolder);
 		}
-		for (const String& label : labels)
-		{
-			const String filter = String("l:") + label;
-			if (ImGui::MenuItem(label.c_str(), nullptr, hasSearchFilter(filter)))
-			{
-				toggleSearchFilter(filter);
-			}
-		}
-		ImGui::EndPopup();
-	}
-	Icons::SameLine(ImGui::CalcTextSize("☆").x + 2.f * ImGui::GetStyle().FramePadding.x);
-	const String currentSearch(searchText.data());
-	const bool isFavorite = !currentSearch.empty() && settings.IsFavoriteSearch(currentSearch);
-	if (ImGui::Button(isFavorite ? "★" : "☆") && !currentSearch.empty() && !isFavorite)
-	{
-		settings.AddFavoriteSearch(currentSearch, diagnostic);
-	}
-	if (ImGui::IsItemHovered())
-	{
-		ImGui::SetTooltip(isFavorite ? "Search is in Favorites" : "Add current search to Favorites");
+		ImGui::SetItemTooltip("Assets/%s", currentFolder.c_str());
 	}
 	const String search(searchText.data());
 	Vector<EditorSelectionEntry> visibleRows =
@@ -1410,8 +1413,8 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 	    projectSearchActive && !projectInput.KeyCtrl && !projectInput.KeySuper && !projectInput.KeyAlt &&
 	    (ImGui::IsKeyPressed(ImGuiKey_UpArrow, false) || ImGui::IsKeyPressed(ImGuiKey_DownArrow, false));
 	std::optional<EditorSelectionEntry> projectKeyboardFocusTarget;
-	if (ImGui::IsWindowFocused() && (!projectInput.WantTextInput || searchNavigationKey) && !projectInput.KeyAlt &&
-	    !visibleRows.empty())
+	if ((ImGui::IsWindowFocused() || searchNavigationKey) && (!projectInput.WantTextInput || searchNavigationKey) &&
+	    !projectInput.KeyAlt && !visibleRows.empty())
 	{
 		const bool up = ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
 		const bool down = ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
@@ -2537,11 +2540,8 @@ Result<void> ProjectBrowserPanel::Draw(ProjectWorkspace& workspace, ProjectBrows
 		auto pasted = pasteAssetClipboard(pasteMenuDestination);
 		diagnostic = pasted ? String{} : pasted.error;
 	}
-	if (!inlineViewControls)
-	{
-		ImGui::Separator();
-		drawViewControls();
-	}
+	ImGui::Separator();
+	drawViewControls();
 	if (deleteRequested)
 	{
 		ImGui::OpenPopup("Delete Project Assets");

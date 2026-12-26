@@ -87,10 +87,16 @@ void Section(Icon icon, const char* label);
 void EmptyInspector();
 void SameLine(Float32 requiredWidth = 36.f);
 bool Button(const char* id, Icon icon, const char* label, bool selected = false, bool showText = false);
+Float32 ToolbarButtonSize();
+bool ToolbarButton(const char* id, Icon icon, const char* tooltip, bool selected = false, Float32 width = 0.f,
+                   const char* caption = nullptr, const char* fallback = nullptr);
+bool HandToolButton(bool selected, Float32 width);
+Float32 TreeNodeLabelOffset();
 bool Button(const char* label, const ImVec2& size = {});
 bool SmallButton(const char* label);
 bool Selectable(Icon icon, const char* label, bool selected = false, ImGuiSelectableFlags flags = 0, ImVec2 size = {});
-bool TreeNode(const char* id, ImGuiTreeNodeFlags flags, Icon icon, const char* label, Float32 rowHeight = 0.f);
+bool TreeNode(const char* id, ImGuiTreeNodeFlags flags, Icon icon, const char* label, Float32 rowHeight = 0.f,
+              Float32 trailingWidth = -1.f);
 bool MenuItem(const char* label, const char* shortcut = nullptr, bool selected = false, bool enabled = true);
 bool MenuItem(const char* label, const char* shortcut, bool* selected, bool enabled = true);
 bool BeginMenu(const char* label, bool enabled = true);
