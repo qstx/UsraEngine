@@ -360,7 +360,8 @@ void TestConsoleCounts()
 		records.push_back(record);
 	}
 	const auto counts = EditorConsolePanel::Counts(records);
-	Expect(counts == Array<Size, 3>{3, 1, 2}, "Message, Warning, and Error counts must include their levels and exclude Off");
+	Expect(counts == Array<Size, 3>{3, 1, 2},
+	       "Message, Warning, and Error counts must include their levels and exclude Off");
 	Expect(EditorConsolePanel::Counts({}) == Array<Size, 3>{}, "Empty history counts must be zero");
 	EditorConsolePanel panel;
 	Log::Write(LogLevel::Info, "IconTests", u8"资源图标验收");
@@ -373,8 +374,8 @@ void TestConsoleCounts()
 		String diagnostic = "Clear retained IconTests log entry:";
 		for (const auto& record : clearedRecords)
 		{
-			diagnostic += " [" + record.category + ":" + record.message + ", compiler=" +
-			              (record.compilerMessage ? "true" : "false") + "]";
+			diagnostic += " [" + record.category + ":" + record.message +
+			              ", compiler=" + (record.compilerMessage ? "true" : "false") + "]";
 		}
 		throw std::runtime_error(ToStdString(diagnostic));
 	}
@@ -402,8 +403,7 @@ void TestConsoleCounts()
 	writer.join();
 	Log::SetLevel(originalLevel);
 	const auto bounded = panel.Records();
-	Expect(bounded.size() == 10000 &&
-	           EditorConsolePanel::Counts(bounded) == Array<Size, 3>{6000, 2000, 2000},
+	Expect(bounded.size() == 10000 && EditorConsolePanel::Counts(bounded) == Array<Size, 3>{6000, 2000, 2000},
 	       "Evicted log entries still contribute to filter counts");
 	panel.Clear();
 	Expect(EditorConsolePanel::Counts(panel.Records()) == Array<Size, 3>{}, "Clear retained severity counts");
@@ -662,12 +662,11 @@ void TestConsoleKeyboardFocus(const DevicePtr& device)
 	if (locateCount != 1)
 	{
 		const auto* imgui = ImGui::GetCurrentContext();
-		throw std::runtime_error("Escape did not restore the selected Console row for keyboard navigation and Enter " +
-		                         std::string("(locateCount=") + std::to_string(locateCount) +
-		                         ", navId=" + std::to_string(imgui->NavId) +
-		                         ", activeId=" + std::to_string(imgui->ActiveId) +
-		                         ", searchId=" + std::to_string(searchInput) +
-		                         ", navWindow=" + (imgui->NavWindow ? imgui->NavWindow->Name : "<none>") + ")");
+		throw std::runtime_error(
+		    "Escape did not restore the selected Console row for keyboard navigation and Enter " +
+		    std::string("(locateCount=") + std::to_string(locateCount) + ", navId=" + std::to_string(imgui->NavId) +
+		    ", activeId=" + std::to_string(imgui->ActiveId) + ", searchId=" + std::to_string(searchInput) +
+		    ", navWindow=" + (imgui->NavWindow ? imgui->NavWindow->Name : "<none>") + ")");
 	}
 	Expect(diagnostic.empty() && ImGui::GetCurrentContext()->OpenPopupStack.empty(),
 	       "Console keyboard navigation left a diagnostic or popup behind");

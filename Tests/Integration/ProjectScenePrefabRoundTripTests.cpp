@@ -165,8 +165,8 @@ int main(int count, char** arguments)
 		Expect(linked.document.value("instances", nlohmann::json::array()).size() == 1,
 		       "Snake Scene lost its Board Prefab reference");
 		ValidatePresentation(*linked.scene);
-		const ResourceId prefabInstance = Take(ResourceId::Parse(
-		    ToUrsaString(linked.document["instances"][0]["id"].get<std::string>())));
+		const ResourceId prefabInstance =
+		    Take(ResourceId::Parse(ToUrsaString(linked.document["instances"][0]["id"].get<std::string>())));
 		const auto instanceScope = linked.scopedIds.find(prefabInstance.ToString());
 		Expect(instanceScope != linked.scopedIds.end() && !instanceScope->second.empty(),
 		       "Loaded Board Prefab instance has no source-to-instance object map");
